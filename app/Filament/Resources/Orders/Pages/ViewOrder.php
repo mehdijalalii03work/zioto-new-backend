@@ -23,8 +23,10 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
+use Illuminate\Validation\ValidationException;
 
 class ViewOrder extends ViewRecord
 {
@@ -530,10 +532,55 @@ class ViewOrder extends ViewRecord
                             'characteristics' => [$parcel['characteristic']],
                         ], $data['parcels'] ?? [], array_keys($data['parcels'] ?? []));
                     }
-                    $shipping = app(DigiExpressShipmentService::class)->register($record, $preparation);
+
+                    try {
+                        $shipping = app(DigiExpressShipmentService::class)->register($record, $preparation);
+                    } catch (\Throwable $exception) {
+                        if ($exception instanceof ValidationException) {
+                            $message = collect($exception->errors())->flatten()->first() ?? 'اطلاعات ثبت مرسوله معتبر نیست.';
+                            Log::notice('DigiExpress shipment registration was rejected', [
+                                'order_id' => $record->id,
+                                'validation_errors' => $exception->errors(),
+                            ]);
+                        } else {
+                            $message = 'ثبت مرسوله با خطا روبه‌رو شد. جزئیات در لاگ برنامه ثبت شد.';
+                            Log::error('DigiExpress shipment registration action failed', [
+                                'order_id' => $record->id,
+                                'exception' => $exception,
+                            ]);
+                        }
+
+                        Notification::make()
+                            ->title('ثبت مرسوله انجام نشد')
+                            ->body($message)
+                            ->danger()
+                            ->persistent()
+                            ->send();
+
+                        $this->getMountedAction()?->halt();
+
+                        return;
+                    }
+
+                    if (($shipping->shipping_status === 'manual_review') || blank($shipping->provider_shipment_id)) {
+                        Notification::make()
+                            ->title('ثبت مرسوله انجام نشد')
+                            ->body('ثبت مرسوله تأیید نشد و سفارش برای بررسی دستی علامت‌گذاری شد. جزئیات خطا در صفحهٔ سفارش ذخیره شده است.')
+                            ->danger()
+                            ->persistent()
+                            ->send();
+
+                        $this->refreshFormData(['shipping']);
+                        $this->getMountedAction()?->halt();
+
+                        return;
+                    }
+
                     Notification::make()
-                        ->title($shipping->shipping_status === 'manual_review' ? 'ثبت مرسوله ناموفق بود؛ سفارش در صف بررسی دستی قرار گرفت' : 'مرسوله ثبت شد')
-                        ->color($shipping->shipping_status === 'manual_review' ? 'danger' : 'success')
+                        ->title('مرسوله در دیجی‌اکسپرس ثبت شد')
+                        ->body('شناسه مرسوله: '.$shipping->provider_shipment_id)
+                        ->success()
+                        ->persistent()
                         ->send();
                     $this->refreshFormData(['shipping']);
                 }),

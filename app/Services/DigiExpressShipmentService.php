@@ -7,6 +7,7 @@ use App\Models\DigiExpressParcel;
 use App\Models\OrderShipping;
 use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\Order\Models\Order;
@@ -19,7 +20,7 @@ class DigiExpressShipmentService
     /** @param array<string, mixed> $preparation */
     public function register(Order $order, array $preparation = []): OrderShipping
     {
-        return DB::transaction(function () use ($order, $preparation): OrderShipping {
+        $shipping = DB::transaction(function () use ($order, $preparation): OrderShipping {
             $shipping = OrderShipping::query()->where('order_id', $order->id)->lockForUpdate()->firstOrFail();
             if ($shipping->shippingMethod?->code !== 'digiexpress_address') {
                 throw ValidationException::withMessages(['shipping' => 'این سفارش با روش ارسال به آدرس ثبت نشده است.']);
@@ -75,6 +76,22 @@ class DigiExpressShipmentService
 
             return $shipping->refresh();
         });
+
+        $context = [
+            'order_id' => $order->id,
+            'order_shipping_id' => $shipping->id,
+            'provider_shipment_id' => $shipping->provider_shipment_id,
+            'provider_reference_id' => $shipping->provider_reference_id,
+            'shipping_status' => $shipping->shipping_status,
+        ];
+
+        if ($shipping->shipping_status === 'manual_review') {
+            Log::warning('DigiExpress shipment requires manual review', $context);
+        } else {
+            Log::info('DigiExpress shipment registered', $context);
+        }
+
+        return $shipping;
     }
 
     /** @param list<array{weight_grams:int,dimensions_cm:list<int>,consignor_reference_id?:string}> $parcels */
