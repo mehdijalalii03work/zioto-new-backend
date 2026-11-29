@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Controllers;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Order\Models\Order;
 use Tests\TestCase;
@@ -215,6 +216,33 @@ class TapsiWebhookControllerTest extends TestCase
             'existing_note' => 'keep',
             'customer_name' => 'علی رضایی',
         ], json_decode($order->refresh()->notes, true));
+    }
+
+    public function test_webhook_completes_existing_tapsi_user_details_for_an_existing_order(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'علی',
+            'first_name' => null,
+            'last_name' => null,
+            'phone' => '09121234567',
+            'national_code' => null,
+            'platform' => 'tapsi',
+        ]);
+        Order::factory()->create([
+            'platform' => 'tapsi',
+            'tapsi_order_id' => '999999999',
+            'order_number' => '405060999999',
+            'user_id' => $user->id,
+        ]);
+
+        $this->postJson('/api/tapsi/webhook', $this->validPayload(), [
+            'Tapsi-Shop-Hub-Authorization' => 'test-token-123',
+        ])->assertOk();
+
+        $this->assertSame('علی رضایی', $user->refresh()->name);
+        $this->assertSame('علی', $user->first_name);
+        $this->assertSame('رضایی', $user->last_name);
+        $this->assertSame('1234567890', $user->national_code);
     }
 
     public function test_webhook_returns_400_without_order_detail(): void

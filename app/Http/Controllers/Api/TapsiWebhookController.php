@@ -63,14 +63,19 @@ class TapsiWebhookController extends Controller
                     $order = $this->createOrder($tapsiOrderId, $orderDetail, $items);
                 }
                 if ((int) $changeType === 1 && $order && ! $order->wasRecentlyCreated) {
-                    $customerName = trim((string) ($orderDetail['customerFullName'] ?? ''));
-                    if ($customerName !== '') {
-                        $notes = json_decode($order->notes ?? '', true);
-                        $notes = is_array($notes) ? $notes : [];
-                        $notes['customer_name'] = $customerName;
-                        $order->notes = json_encode($notes, JSON_UNESCAPED_UNICODE);
-                        $order->save();
+                    $user = $this->findOrCreateUser($orderDetail);
+                    if (! $order->user_id && $user) {
+                        $order->user_id = $user->id;
                     }
+
+                    $customerName = trim((string) ($orderDetail['customerFullName'] ?? ''));
+                    $notes = json_decode($order->notes ?? '', true);
+                    $notes = is_array($notes) ? $notes : [];
+                    if ($customerName !== '') {
+                        $notes['customer_name'] = $customerName;
+                    }
+                    $order->notes = json_encode($notes, JSON_UNESCAPED_UNICODE);
+                    $order->save();
                 }
                 if ((int) $changeType === 1 && $order->wasRecentlyCreated) {
                     foreach ($items as $item) {
@@ -213,6 +218,24 @@ class TapsiWebhookController extends Controller
             ->first();
 
         if ($user) {
+            $firstName = trim((string) ($orderDetail['customerFirstName'] ?? ''));
+            $lastName = trim((string) ($orderDetail['customerLastName'] ?? ''));
+            $fullName = trim((string) ($orderDetail['customerFullName'] ?? ''));
+            if ($fullName === '') {
+                $fullName = trim($firstName.' '.$lastName);
+            }
+
+            $userData = array_filter([
+                'name' => $fullName,
+                'first_name' => $firstName,
+                'last_name' => $lastName,
+                'national_code' => trim((string) ($orderDetail['customerNationalCode'] ?? '')),
+            ], static fn (?string $value): bool => $value !== null && $value !== '');
+
+            if ($userData !== []) {
+                $user->fill($userData)->save();
+            }
+
             return $user;
         }
 
