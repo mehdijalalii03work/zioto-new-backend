@@ -96,7 +96,9 @@ class TokenikoDirectSyncService
 
             if (! empty($product->tapsi_product_id)) {
                 $tapsiPrice = $this->tapsiShop->calculateTapsiPrice($newPrice);
-                $availableStock = $emergencyActive ? 0 : ($product->sellable_stock ?? $product->stock_quantity ?? 0);
+                $availableStock = $emergencyActive
+                    ? 0
+                    : max(0, (int) ($product->sellable_stock ?? $product->stock_quantity ?? 0) - 3);
 
                 $candidates[$product->id] = [
                     'id' => $product->tapsi_product_id,
