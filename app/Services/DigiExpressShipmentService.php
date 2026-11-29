@@ -136,6 +136,25 @@ class DigiExpressShipmentService
     /** @param array<string, mixed> $preparation @return array<string, mixed> */
     private function shipmentPayload(Order $order, object $address, DigiExpressCityMapping $mapping, string $reference, array $preparation, bool $estimatedMode): array
     {
+        if (filled($address->receiver_name)) {
+            $recipientNameParts = preg_split('/\s+/u', trim((string) $address->receiver_name), 2) ?: [];
+            $recipientFirstName = $recipientNameParts[0] ?? null;
+            $recipientLastName = $recipientNameParts[1] ?? null;
+        } else {
+            $recipientFirstName = $order->user?->first_name;
+            $recipientLastName = $order->user?->last_name;
+
+            if (! filled($recipientFirstName) || ! filled($recipientLastName)) {
+                $userNameParts = preg_split('/\s+/u', trim((string) $order->user?->name), 2) ?: [];
+                $recipientFirstName = filled($recipientFirstName) ? $recipientFirstName : ($userNameParts[0] ?? null);
+                $recipientLastName = filled($recipientLastName) ? $recipientLastName : ($userNameParts[1] ?? null);
+            }
+        }
+
+        if (! filled($recipientFirstName) || ! filled($recipientLastName)) {
+            throw ValidationException::withMessages(['shipping' => 'نام و نام خانوادگی گیرنده برای ثبت مرسوله اجباری است.']);
+        }
+
         $payload = [
             'consignor_unique_reference_id' => $reference,
             'cargo_ready_date_time' => now()->addDay()->format('Y-m-d H:i:s'),
@@ -165,8 +184,8 @@ class DigiExpressShipmentService
                 'longitude' => $address->longitude,
             ],
             'recipient_person' => [
-                'first_name' => $address->receiver_name ?: $order->user?->name,
-                'last_name' => '',
+                'first_name' => $recipientFirstName,
+                'last_name' => $recipientLastName,
                 'national_code' => $address->receiver_national_code,
                 'first_mobile' => $address->receiver_phone ?: $order->user?->phone,
                 'phone' => $address->receiver_phone ?: $order->user?->phone,
