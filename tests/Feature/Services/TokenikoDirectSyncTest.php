@@ -102,11 +102,11 @@ class TokenikoDirectSyncTest extends TestCase
 
         $changedPayload = collect($payload)->firstWhere('id', 'ZGB5-0001-0');
         $this->assertSame(306_000_000, $changedPayload['price']);
-        $this->assertSame(1, $changedPayload['stock']);
+        $this->assertSame(2, $changedPayload['stock']);
 
         $unchangedPayload = collect($payload)->firstWhere('id', 'ZSB9-0005-0');
         $this->assertSame(27_489_000, $unchangedPayload['price']);
-        $this->assertSame(2, $unchangedPayload['stock']);
+        $this->assertSame(3, $unchangedPayload['stock']);
     }
 
     public function test_sync_sends_products_to_tapsi_even_when_prices_unchanged(): void
@@ -282,7 +282,7 @@ class TokenikoDirectSyncTest extends TestCase
             'id' => 'ZGB5-100-3',
             'price' => 42_268_800,
             'specialprice' => 42_268_800,
-            'stock' => 23,
+            'stock' => 24,
         ], collect($tapsiRequests[0]->data()['products'][0])->only(['id', 'price', 'specialprice', 'stock'])->all());
         $this->assertSame(42_268_800, Cache::get('tapsi:last_pushed_payload')['products'][$product->id]['price']);
     }
@@ -309,7 +309,7 @@ class TokenikoDirectSyncTest extends TestCase
 
         $this->service->syncTapsi();
         $this->assertCount(1, $tapsiRequests);
-        $this->assertSame(1, $tapsiRequests[0]->data()['products'][0]['stock']);
+        $this->assertSame(2, $tapsiRequests[0]->data()['products'][0]['stock']);
 
         Setting::create([
             'key' => 'tapsi_emergency_status',
@@ -326,8 +326,9 @@ class TokenikoDirectSyncTest extends TestCase
         $this->assertSame(0, $tapsiRequests[1]->data()['products'][0]['stock']);
     }
 
-    public function test_sync_tapsi_keeps_products_with_three_or_fewer_units_unavailable(): void
+    public function test_sync_tapsi_keeps_products_with_two_or_fewer_units_unavailable(): void
     {
+        $this->product(null, 'STOCK-2', 10_000, physical: 2, reserved: 0);
         $this->product(null, 'STOCK-3', 10_000, physical: 3, reserved: 0);
         $this->product(null, 'STOCK-4', 10_000, physical: 4, reserved: 0);
         $this->product(null, 'STOCK-7', 10_000, physical: 7, reserved: 0);
@@ -337,11 +338,12 @@ class TokenikoDirectSyncTest extends TestCase
 
         $result = $this->service->syncTapsi();
 
-        $this->assertSame(3, $result['tapsi_sent']);
+        $this->assertSame(4, $result['tapsi_sent']);
         $payload = collect($tapsiRequests[0]->data()['products'])->keyBy('id');
-        $this->assertSame(0, $payload['STOCK-3']['stock']);
-        $this->assertSame(1, $payload['STOCK-4']['stock']);
-        $this->assertSame(4, $payload['STOCK-7']['stock']);
+        $this->assertSame(0, $payload['STOCK-2']['stock']);
+        $this->assertSame(1, $payload['STOCK-3']['stock']);
+        $this->assertSame(2, $payload['STOCK-4']['stock']);
+        $this->assertSame(5, $payload['STOCK-7']['stock']);
     }
 
     public function test_sync_tapsi_skips_when_disabled(): void
