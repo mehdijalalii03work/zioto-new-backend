@@ -129,7 +129,12 @@ class DigiExpressShipmentService
         if (! filled($shipping->provider_shipment_id)) {
             throw ValidationException::withMessages(['shipping' => 'مرسوله ثبت‌شده‌ای برای لغو وجود ندارد.']);
         }
-        $this->api->cancelShipment($shipping->provider_shipment_id);
+        $response = $this->api->cancelShipment($shipping->provider_shipment_id);
+        Log::info('DigiExpress shipment cancellation succeeded', [
+            'order_shipping_id' => $shipping->id,
+            'provider_shipment_id' => $shipping->provider_shipment_id,
+            'provider_response' => $response,
+        ]);
         $shipping->forceFill(['shipping_status' => 'cancelled', 'provider_status_updated_at' => now()])->save();
     }
 
