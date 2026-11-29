@@ -58,6 +58,10 @@ return [
         'sender_national_code' => env('DIGIEXPRESS_SENDER_NATIONAL_CODE'),
         'sender_mobile' => env('DIGIEXPRESS_SENDER_MOBILE'),
         'sender_phone' => env('DIGIEXPRESS_SENDER_PHONE'),
+        'estimated_weight_grams' => env('DIGIEXPRESS_ESTIMATED_WEIGHT_GRAMS'),
+        'estimated_length_cm' => env('DIGIEXPRESS_ESTIMATED_LENGTH_CM'),
+        'estimated_width_cm' => env('DIGIEXPRESS_ESTIMATED_WIDTH_CM'),
+        'estimated_height_cm' => env('DIGIEXPRESS_ESTIMATED_HEIGHT_CM'),
     ],
 
 ];

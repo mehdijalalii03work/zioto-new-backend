@@ -494,14 +494,16 @@ class ViewOrder extends ViewRecord
                 ->authorize(Permission::ShippingEdit->value)
                 ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address' && blank($record->shipping?->provider_shipment_id))
                 ->modalHeading('ثبت مرسوله')
+                ->modal(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'specified' || ! $this->hasDigiExpressEstimatedCapacityDefaults())
+                ->fillForm(fn (): array => $this->digiExpressEstimatedCapacityDefaults())
                 ->form([
-                    TextInput::make('weight_grams')->label('وزن تخمینی (گرم)')->numeric()->minValue(1)
+                    TextInput::make('weight_grams')->label('وزن تخمینی (گرم)')->numeric()->minValue(1)->required()
                         ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'estimated'),
-                    TextInput::make('length_cm')->label('طول (سانتی‌متر)')->numeric()->minValue(1)
+                    TextInput::make('length_cm')->label('طول (سانتی‌متر)')->numeric()->minValue(1)->required()
                         ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated')),
-                    TextInput::make('width_cm')->label('عرض (سانتی‌متر)')->numeric()->minValue(1)
+                    TextInput::make('width_cm')->label('عرض (سانتی‌متر)')->numeric()->minValue(1)->required()
                         ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated')),
-                    TextInput::make('height_cm')->label('ارتفاع (سانتی‌متر)')->numeric()->minValue(1)
+                    TextInput::make('height_cm')->label('ارتفاع (سانتی‌متر)')->numeric()->minValue(1)->required()
                         ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated')),
                     Repeater::make('parcels')->label('پارسل‌ها')->schema([
                         TextInput::make('weight_grams')->label('وزن (گرم)')->numeric()->minValue(1)->required(),
@@ -516,13 +518,15 @@ class ViewOrder extends ViewRecord
                 ->action(function ($record, array $data): void {
                     $preparation = [];
                     if (Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'estimated') {
-                        $dims = array_filter([$data['length_cm'] ?? null, $data['width_cm'] ?? null, $data['height_cm'] ?? null], fn ($value): bool => filled($value));
-                        if (count($dims) === 3) {
-                            $preparation['dimensions_cm'] = array_map('intval', array_values($dims));
-                        }
-                        if (filled($data['weight_grams'] ?? null)) {
-                            $preparation['weight_grams'] = (int) $data['weight_grams'];
-                        }
+                        $defaults = $this->digiExpressEstimatedCapacityDefaults();
+                        $dimensions = [
+                            $data['length_cm'] ?? $defaults['length_cm'],
+                            $data['width_cm'] ?? $defaults['width_cm'],
+                            $data['height_cm'] ?? $defaults['height_cm'],
+                        ];
+
+                        $preparation['dimensions_cm'] = array_map('intval', $dimensions);
+                        $preparation['weight_grams'] = (int) ($data['weight_grams'] ?? $defaults['weight_grams']);
                     } else {
                         $preparation['parcels'] = array_map(fn (array $parcel, int $index): array => [
                             'consignor_reference_id' => $record->id.'-'.($index + 1),
@@ -623,6 +627,28 @@ class ViewOrder extends ViewRecord
                 }),
 
         ];
+    }
+
+    /** @return array{weight_grams: mixed, length_cm: mixed, width_cm: mixed, height_cm: mixed} */
+    private function digiExpressEstimatedCapacityDefaults(): array
+    {
+        return [
+            'weight_grams' => config('services.digiexpress.estimated_weight_grams'),
+            'length_cm' => config('services.digiexpress.estimated_length_cm'),
+            'width_cm' => config('services.digiexpress.estimated_width_cm'),
+            'height_cm' => config('services.digiexpress.estimated_height_cm'),
+        ];
+    }
+
+    private function hasDigiExpressEstimatedCapacityDefaults(): bool
+    {
+        foreach ($this->digiExpressEstimatedCapacityDefaults() as $value) {
+            if (! is_numeric($value) || (int) $value < 1) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     protected function getHeaderActions(): array
