@@ -18,6 +18,7 @@ use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Actions as SchemaActions;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -289,96 +290,6 @@ class ViewOrder extends ViewRecord
 
                                     ])->columnSpanFull(),
 
-                                Section::make('عملیات ارسال')
-                                    ->columnSpanFull()
-                                    ->headerActions([
-                                        Action::make('registerDigiExpressShipment')
-                                            ->label('ثبت در دیجی‌اکسپرس')
-                                            ->icon('heroicon-o-truck')
-                                            ->color('primary')
-                                            ->authorize(Permission::ShippingEdit->value)
-                                            ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address' && blank($record->shipping?->provider_shipment_id))
-                                            ->modalHeading('ثبت مرسوله')
-                                            ->form([
-                                                TextInput::make('weight_grams')->label('وزن تخمینی (گرم)')->numeric()->minValue(1)
-                                                    ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'estimated'),
-                                                TextInput::make('length_cm')->label('طول (سانتی‌متر)')->numeric()->minValue(1)
-                                                    ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated')),
-                                                TextInput::make('width_cm')->label('عرض (سانتی‌متر)')->numeric()->minValue(1)
-                                                    ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated')),
-                                                TextInput::make('height_cm')->label('ارتفاع (سانتی‌متر)')->numeric()->minValue(1)
-                                                    ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated')),
-                                                Repeater::make('parcels')->label('پارسل‌ها')->schema([
-                                                    TextInput::make('weight_grams')->label('وزن (گرم)')->numeric()->minValue(1)->required(),
-                                                    TextInput::make('length_cm')->label('طول')->numeric()->minValue(1)->required(),
-                                                    TextInput::make('width_cm')->label('عرض')->numeric()->minValue(1)->required(),
-                                                    TextInput::make('height_cm')->label('ارتفاع')->numeric()->minValue(1)->required(),
-                                                    Select::make('packaging_type')->label('نوع بسته‌بندی')->options(['box' => 'جعبه', 'packet' => 'پاکت'])->required(),
-                                                    Select::make('characteristic')->label('ماهیت کالا')->options(['normal' => 'عادی', 'gold' => 'طلا'])->required(),
-                                                ])->columns(3)->minItems(1)
-                                                    ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'specified'),
-                                            ])
-                                            ->action(function ($record, array $data): void {
-                                                $preparation = [];
-                                                if (Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'estimated') {
-                                                    $dims = array_filter([$data['length_cm'] ?? null, $data['width_cm'] ?? null, $data['height_cm'] ?? null], fn ($value): bool => filled($value));
-                                                    if (count($dims) === 3) {
-                                                        $preparation['dimensions_cm'] = array_map('intval', array_values($dims));
-                                                    }
-                                                    if (filled($data['weight_grams'] ?? null)) {
-                                                        $preparation['weight_grams'] = (int) $data['weight_grams'];
-                                                    }
-                                                } else {
-                                                    $preparation['parcels'] = array_map(fn (array $parcel, int $index): array => [
-                                                        'consignor_reference_id' => $record->id.'-'.($index + 1),
-                                                        'dimensionsInCMs' => [(string) $parcel['length_cm'], (string) $parcel['width_cm'], (string) $parcel['height_cm']],
-                                                        'weight_grams' => (string) $parcel['weight_grams'],
-                                                        'packaging_type' => $parcel['packaging_type'],
-                                                        'characteristics' => [$parcel['characteristic']],
-                                                    ], $data['parcels'] ?? [], array_keys($data['parcels'] ?? []));
-                                                }
-                                                $shipping = app(DigiExpressShipmentService::class)->register($record, $preparation);
-                                                Notification::make()
-                                                    ->title($shipping->shipping_status === 'manual_review' ? 'ثبت مرسوله ناموفق بود؛ سفارش در صف بررسی دستی قرار گرفت' : 'مرسوله ثبت شد')
-                                                    ->color($shipping->shipping_status === 'manual_review' ? 'danger' : 'success')
-                                                    ->send();
-                                                $this->refreshFormData(['shipping']);
-                                            }),
-
-                                        Action::make('saveManualCarrier')
-                                            ->label('ثبت شرکت حمل جایگزین و شماره رهگیری')
-                                            ->icon('heroicon-o-pencil-square')
-                                            ->authorize(Permission::ShippingEdit->value)
-                                            ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address')
-                                            ->form([
-                                                TextInput::make('carrier_code')->label('شرکت حمل')->required()->maxLength(50),
-                                                TextInput::make('tracking_number')->label('شماره رهگیری')->maxLength(100),
-                                                TextInput::make('tracking_url')->label('لینک رهگیری')->url()->maxLength(500),
-                                            ])
-                                            ->action(function ($record, array $data): void {
-                                                $record->shipping?->forceFill($data + ['shipping_status' => 'manual_fallback'])->save();
-                                                Notification::make()->title('اطلاعات شرکت جایگزین ذخیره شد')->success()->send();
-                                                $this->refreshFormData(['shipping']);
-                                            }),
-
-                                        Action::make('recoverDigiExpressEvents')
-                                            ->label('به‌روزرسانی وضعیت ارسال از دیجی‌اکسپرس')
-                                            ->icon('heroicon-o-arrow-path-rounded-square')
-                                            ->authorize(Permission::ShippingEdit->value)
-                                            ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address')
-                                            ->action(function ($record): void {
-                                                $shipping = $record->shipping;
-                                                if (filled($shipping?->provider_reference_id)) {
-                                                    $feed = app(DigiExpressService::class)->webhookFeed([$shipping->provider_reference_id]);
-                                                    app(DigiExpressWebhookService::class)->ingestFeed($feed);
-                                                }
-                                                $count = app(DigiExpressWebhookService::class)->replayUnprocessed();
-                                                Notification::make()->title("رخدادهای بازیابی‌شده: {$count}")->success()->send();
-                                                $this->refreshFormData(['shipping']);
-                                            }),
-
-                                    ]),
-
                                 // ---------- اقلام سفارش ----------
                                 Fieldset::make('اقلام سفارش')
                                     ->schema([
@@ -462,98 +373,209 @@ class ViewOrder extends ViewRecord
                             ]),
 
                         // ==========================================
-                        // سایدبار (ستون سمت راست - ۱ ستون از ۴)
+                        // سایدبار (ستون چپ در چیدمان راست‌به‌چپ)
                         // ==========================================
-                        Section::make('یادداشت‌ها')
-                            ->icon('heroicon-o-document-text')
+                        Grid::make(1)
                             ->columnSpan(1)
                             ->schema([
-                                TextEntry::make('notes')
-                                    ->label('یادداشت‌ها')
-                                    ->formatStateUsing(function ($state): HtmlString {
-                                        if (! $state) {
-                                            return new HtmlString('<span class="text-muted-foreground">—</span>');
-                                        }
-
-                                        $data = json_decode($state, true);
-                                        if (! is_array($data)) {
-                                            return new HtmlString('<span class="text-muted-foreground">'.e($state).'</span>');
-                                        }
-
-                                        $items = [];
-                                        if (isset($data['name'])) {
-                                            $items[] = '<strong>نام:</strong> '.e($data['name']);
-                                        }
-                                        if (isset($data['phone'])) {
-                                            $items[] = '<strong>تلفن:</strong> '.e($data['phone']);
-                                        }
-                                        if (isset($data['national_code'])) {
-                                            $items[] = '<strong>کد ملی:</strong> '.e($data['national_code']);
-                                        }
-                                        // if (isset($data['installment_fee'])) {
-                                        //     $items[] = '<strong>کارمزد اقساط:</strong> ' . number_format($data['installment_fee']) . ' ریال';
-                                        // }
-
-                                        return new HtmlString(implode('<br>', $items) ?: '<span class="text-muted-foreground">—</span>');
-                                    }),
-
-                                Grid::make(1)
+                                Section::make('لجستیک')
+                                    ->icon('heroicon-o-truck')
+                                    ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address')
                                     ->schema([
-                                        TextEntry::make('hesabfa_contact_code')
-                                            ->label('کد مشتری حسابفا')
-                                            ->placeholder('—'),
-
-                                        TextEntry::make('hesabfa_invoice_number')
-                                            ->label('شماره فاکتور حسابفا')
-                                            ->placeholder('—'),
-
-                                        TextEntry::make('hesabfa_synced_at')
-                                            ->label('تاریخ همگام‌سازی حسابفا')
-                                            ->placeholder('—'),
+                                        SchemaActions::make($this->getLogisticsActions())
+                                            ->fullWidth()
+                                            ->extraAttributes(['class' => 'order-logistics-actions']),
                                     ]),
 
-                                Grid::make(1)
-                                    ->visible(fn ($record): bool => $record->platform === Platform::TAPSI)
+                                Section::make('یادداشت‌ها')
+                                    ->icon('heroicon-o-document-text')
                                     ->schema([
-                                        TextEntry::make('tapsi_order_id')
-                                            ->label('شناسه سفارش تپسی')
-                                            ->placeholder('—'),
+                                        TextEntry::make('notes')
+                                            ->label('یادداشت‌ها')
+                                            ->formatStateUsing(function ($state): HtmlString {
+                                                if (! $state) {
+                                                    return new HtmlString('<span class="text-muted-foreground">—</span>');
+                                                }
 
-                                        TextEntry::make('tapsi_order_number')
-                                            ->label('شماره سفارش تپسی')
-                                            ->placeholder('—'),
+                                                $data = json_decode($state, true);
+                                                if (! is_array($data)) {
+                                                    return new HtmlString('<span class="text-muted-foreground">'.e($state).'</span>');
+                                                }
 
-                                        TextEntry::make('tapsi_shipment_bundle')
-                                            ->label('شماره مرسوله')
-                                            ->placeholder('—'),
+                                                $items = [];
+                                                if (isset($data['name'])) {
+                                                    $items[] = '<strong>نام:</strong> '.e($data['name']);
+                                                }
+                                                if (isset($data['phone'])) {
+                                                    $items[] = '<strong>تلفن:</strong> '.e($data['phone']);
+                                                }
+                                                if (isset($data['national_code'])) {
+                                                    $items[] = '<strong>کد ملی:</strong> '.e($data['national_code']);
+                                                }
+                                                // if (isset($data['installment_fee'])) {
+                                                //     $items[] = '<strong>کارمزد اقساط:</strong> ' . number_format($data['installment_fee']) . ' ریال';
+                                                // }
 
-                                        TextEntry::make('tapsi_delivery_method')
-                                            ->label('روش ارسال')
-                                            ->badge()
-                                            ->color(fn (?string $state): string => match ($state) {
-                                                'vendor' => 'info',
-                                                'platform' => 'primary',
-                                                'pickup' => 'success',
-                                                default => 'gray',
-                                            })
-                                            ->formatStateUsing(fn (?string $state): string => match ($state) {
-                                                'vendor' => 'فروشنده',
-                                                'platform' => 'پلتفرم',
-                                                'pickup' => 'حضوری',
-                                                default => '—',
+                                                return new HtmlString(implode('<br>', $items) ?: '<span class="text-muted-foreground">—</span>');
                                             }),
 
-                                        TextEntry::make('tapsi_service_fee')
-                                            ->label('کارمزد سرویس')
-                                            ->formatStateUsing(fn ($state): string => $state ? number_format($state).' تومان' : '—'),
+                                        Grid::make(1)
+                                            ->schema([
+                                                TextEntry::make('hesabfa_contact_code')
+                                                    ->label('کد مشتری حسابفا')
+                                                    ->placeholder('—'),
 
-                                        TextEntry::make('tapsi_voucher_fee')
-                                            ->label('تخفیف واوچر')
-                                            ->formatStateUsing(fn ($state): string => $state ? number_format($state).' تومان' : '—'),
+                                                TextEntry::make('hesabfa_invoice_number')
+                                                    ->label('شماره فاکتور حسابفا')
+                                                    ->placeholder('—'),
+
+                                                TextEntry::make('hesabfa_synced_at')
+                                                    ->label('تاریخ همگام‌سازی حسابفا')
+                                                    ->placeholder('—'),
+                                            ]),
+
+                                        Grid::make(1)
+                                            ->visible(fn ($record): bool => $record->platform === Platform::TAPSI)
+                                            ->schema([
+                                                TextEntry::make('tapsi_order_id')
+                                                    ->label('شناسه سفارش تپسی')
+                                                    ->placeholder('—'),
+
+                                                TextEntry::make('tapsi_order_number')
+                                                    ->label('شماره سفارش تپسی')
+                                                    ->placeholder('—'),
+
+                                                TextEntry::make('tapsi_shipment_bundle')
+                                                    ->label('شماره مرسوله')
+                                                    ->placeholder('—'),
+
+                                                TextEntry::make('tapsi_delivery_method')
+                                                    ->label('روش ارسال')
+                                                    ->badge()
+                                                    ->color(fn (?string $state): string => match ($state) {
+                                                        'vendor' => 'info',
+                                                        'platform' => 'primary',
+                                                        'pickup' => 'success',
+                                                        default => 'gray',
+                                                    })
+                                                    ->formatStateUsing(fn (?string $state): string => match ($state) {
+                                                        'vendor' => 'فروشنده',
+                                                        'platform' => 'پلتفرم',
+                                                        'pickup' => 'حضوری',
+                                                        default => '—',
+                                                    }),
+
+                                                TextEntry::make('tapsi_service_fee')
+                                                    ->label('کارمزد سرویس')
+                                                    ->formatStateUsing(fn ($state): string => $state ? number_format($state).' تومان' : '—'),
+
+                                                TextEntry::make('tapsi_voucher_fee')
+                                                    ->label('تخفیف واوچر')
+                                                    ->formatStateUsing(fn ($state): string => $state ? number_format($state).' تومان' : '—'),
+                                            ]),
                                     ]),
                             ]),
                     ]),
             ]);
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getLogisticsActions(): array
+    {
+        return [
+            Action::make('registerDigiExpressShipment')
+                ->label('ثبت در دیجی‌اکسپرس')
+                ->icon('heroicon-o-truck')
+                ->color('primary')
+                ->authorize(Permission::ShippingEdit->value)
+                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address' && blank($record->shipping?->provider_shipment_id))
+                ->modalHeading('ثبت مرسوله')
+                ->form([
+                    TextInput::make('weight_grams')->label('وزن تخمینی (گرم)')->numeric()->minValue(1)
+                        ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'estimated'),
+                    TextInput::make('length_cm')->label('طول (سانتی‌متر)')->numeric()->minValue(1)
+                        ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated')),
+                    TextInput::make('width_cm')->label('عرض (سانتی‌متر)')->numeric()->minValue(1)
+                        ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated')),
+                    TextInput::make('height_cm')->label('ارتفاع (سانتی‌متر)')->numeric()->minValue(1)
+                        ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated')),
+                    Repeater::make('parcels')->label('پارسل‌ها')->schema([
+                        TextInput::make('weight_grams')->label('وزن (گرم)')->numeric()->minValue(1)->required(),
+                        TextInput::make('length_cm')->label('طول')->numeric()->minValue(1)->required(),
+                        TextInput::make('width_cm')->label('عرض')->numeric()->minValue(1)->required(),
+                        TextInput::make('height_cm')->label('ارتفاع')->numeric()->minValue(1)->required(),
+                        Select::make('packaging_type')->label('نوع بسته‌بندی')->options(['box' => 'جعبه', 'packet' => 'پاکت'])->required(),
+                        Select::make('characteristic')->label('ماهیت کالا')->options(['normal' => 'عادی', 'gold' => 'طلا'])->required(),
+                    ])->columns(3)->minItems(1)
+                        ->visible(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'specified'),
+                ])
+                ->action(function ($record, array $data): void {
+                    $preparation = [];
+                    if (Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'estimated') {
+                        $dims = array_filter([$data['length_cm'] ?? null, $data['width_cm'] ?? null, $data['height_cm'] ?? null], fn ($value): bool => filled($value));
+                        if (count($dims) === 3) {
+                            $preparation['dimensions_cm'] = array_map('intval', array_values($dims));
+                        }
+                        if (filled($data['weight_grams'] ?? null)) {
+                            $preparation['weight_grams'] = (int) $data['weight_grams'];
+                        }
+                    } else {
+                        $preparation['parcels'] = array_map(fn (array $parcel, int $index): array => [
+                            'consignor_reference_id' => $record->id.'-'.($index + 1),
+                            'dimensionsInCMs' => [(string) $parcel['length_cm'], (string) $parcel['width_cm'], (string) $parcel['height_cm']],
+                            'weight_grams' => (string) $parcel['weight_grams'],
+                            'packaging_type' => $parcel['packaging_type'],
+                            'characteristics' => [$parcel['characteristic']],
+                        ], $data['parcels'] ?? [], array_keys($data['parcels'] ?? []));
+                    }
+                    $shipping = app(DigiExpressShipmentService::class)->register($record, $preparation);
+                    Notification::make()
+                        ->title($shipping->shipping_status === 'manual_review' ? 'ثبت مرسوله ناموفق بود؛ سفارش در صف بررسی دستی قرار گرفت' : 'مرسوله ثبت شد')
+                        ->color($shipping->shipping_status === 'manual_review' ? 'danger' : 'success')
+                        ->send();
+                    $this->refreshFormData(['shipping']);
+                }),
+
+            Action::make('saveManualCarrier')
+                ->label('ثبت شرکت جایگزین')
+                ->modalHeading('ثبت شرکت حمل جایگزین')
+                ->modalDescription('نام شرکت حمل و شماره یا لینک رهگیری را وارد کنید.')
+                ->icon('heroicon-o-pencil-square')
+                ->color('gray')
+                ->authorize(Permission::ShippingEdit->value)
+                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address')
+                ->form([
+                    TextInput::make('carrier_code')->label('شرکت حمل')->required()->maxLength(50),
+                    TextInput::make('tracking_number')->label('شماره رهگیری')->maxLength(100),
+                    TextInput::make('tracking_url')->label('لینک رهگیری')->url()->maxLength(500),
+                ])
+                ->action(function ($record, array $data): void {
+                    $record->shipping?->forceFill($data + ['shipping_status' => 'manual_fallback'])->save();
+                    Notification::make()->title('اطلاعات شرکت جایگزین ذخیره شد')->success()->send();
+                    $this->refreshFormData(['shipping']);
+                }),
+
+            Action::make('recoverDigiExpressEvents')
+                ->label('به‌روزرسانی وضعیت')
+                ->tooltip('دریافت رخدادهای ارسال از دیجی‌اکسپرس و به‌روزرسانی وضعیت سفارش')
+                ->icon('heroicon-o-arrow-path-rounded-square')
+                ->color('gray')
+                ->authorize(Permission::ShippingEdit->value)
+                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address')
+                ->action(function ($record): void {
+                    $shipping = $record->shipping;
+                    if (filled($shipping?->provider_reference_id)) {
+                        $feed = app(DigiExpressService::class)->webhookFeed([$shipping->provider_reference_id]);
+                        app(DigiExpressWebhookService::class)->ingestFeed($feed);
+                    }
+                    $count = app(DigiExpressWebhookService::class)->replayUnprocessed();
+                    Notification::make()->title("رخدادهای بازیابی‌شده: {$count}")->success()->send();
+                    $this->refreshFormData(['shipping']);
+                }),
+
+        ];
     }
 
     protected function getHeaderActions(): array

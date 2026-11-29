@@ -74,6 +74,10 @@
 }
 
 @layer components {
+    .order-logistics-actions .fi-ac {
+        @apply grid-cols-1;
+    }
+
     .fi-sidebar {
         @apply bg-white lg:bg-white;
     }
