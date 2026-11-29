@@ -69,7 +69,12 @@ class DigiExpressShipmentService
                 }
             } catch (\Throwable $exception) {
                 $shipping->forceFill(['carrier_code' => 'digiexpress', 'provider_reference_id' => $reference, 'shipping_status' => 'manual_review', 'provider_error' => mb_substr($exception->getMessage(), 0, 65000)])->save();
-                report($exception);
+                Log::channel('digiexpress')->error('DigiExpress shipment registration failed', [
+                    'order_id' => $order->id,
+                    'order_shipping_id' => $shipping->id,
+                    'provider_reference_id' => $reference,
+                    'exception' => $exception->getMessage(),
+                ]);
 
                 return $shipping->refresh();
             }
@@ -86,9 +91,9 @@ class DigiExpressShipmentService
         ];
 
         if ($shipping->shipping_status === 'manual_review') {
-            Log::warning('DigiExpress shipment requires manual review', $context);
+            Log::channel('digiexpress')->warning('DigiExpress shipment requires manual review', $context);
         } else {
-            Log::info('DigiExpress shipment registered', $context);
+            Log::channel('digiexpress')->info('DigiExpress shipment registered', $context);
         }
 
         return $shipping;
@@ -100,6 +105,11 @@ class DigiExpressShipmentService
         if (! filled($shipping->provider_shipment_id)) {
             throw ValidationException::withMessages(['parcels' => 'ابتدا مرسوله را ثبت کنید.']);
         }
+        Log::channel('digiexpress')->info('DigiExpress parcel registration started', [
+            'order_shipping_id' => $shipping->id,
+            'provider_shipment_id' => $shipping->provider_shipment_id,
+            'parcels' => $parcels,
+        ]);
         $response = $this->api->addParcel($shipping->provider_shipment_id, ['parcels' => $parcels]);
         $created = data_get($response, 'data.new_added_parcels', data_get($response, 'new_added_parcels', []));
         foreach ($created as $index => $parcel) {
@@ -109,6 +119,12 @@ class DigiExpressShipmentService
                 ['provider_parcel_id' => data_get($parcel, 'parcel_id'), 'parcel_code' => data_get($parcel, 'parcel_code'), 'weight_grams' => $input['weight_grams'], 'dimensions_cm' => $input['dimensionsInCMs'], 'status' => data_get($parcel, 'status')],
             );
         }
+
+        Log::channel('digiexpress')->info('DigiExpress parcel registration completed', [
+            'order_shipping_id' => $shipping->id,
+            'provider_shipment_id' => $shipping->provider_shipment_id,
+            'provider_response' => $response,
+        ]);
     }
 
     public function downloadParcelLabel(DigiExpressParcel $parcel): string
@@ -121,6 +137,15 @@ class DigiExpressShipmentService
         Storage::disk('local')->put($path, $contents);
         $parcel->forceFill(['label_path' => $path])->save();
 
+        Log::channel('digiexpress')->info('DigiExpress parcel label stored', [
+            'order_shipping_id' => $parcel->order_shipping_id,
+            'parcel_id' => $parcel->id,
+            'provider_parcel_id' => $parcel->provider_parcel_id,
+            'parcel_code' => $parcel->parcel_code,
+            'label_path' => $path,
+            'label_bytes' => strlen($contents),
+        ]);
+
         return $path;
     }
 
@@ -130,7 +155,7 @@ class DigiExpressShipmentService
             throw ValidationException::withMessages(['shipping' => 'مرسوله ثبت‌شده‌ای برای لغو وجود ندارد.']);
         }
         $response = $this->api->cancelShipment($shipping->provider_shipment_id);
-        Log::info('DigiExpress shipment cancellation succeeded', [
+        Log::channel('digiexpress')->info('DigiExpress shipment cancellation succeeded', [
             'order_shipping_id' => $shipping->id,
             'provider_shipment_id' => $shipping->provider_shipment_id,
             'provider_response' => $response,

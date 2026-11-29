@@ -8,6 +8,7 @@ use App\Services\DigiExpressCitySyncService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class ListDigiExpressCityMappings extends ListRecords
@@ -30,7 +31,9 @@ class ListDigiExpressCityMappings extends ListRecords
                             ->success()
                             ->send();
                     } catch (Throwable $exception) {
-                        report($exception);
+                        Log::channel('digiexpress')->error('DigiExpress city synchronization action failed', [
+                            'exception' => $exception->getMessage(),
+                        ]);
                         Notification::make()
                             ->title('دریافت فهرست شهرها انجام نشد؛ تنظیمات اتصال را بررسی کنید')
                             ->danger()

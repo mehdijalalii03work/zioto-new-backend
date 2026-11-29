@@ -67,19 +67,29 @@ class DigiExpressService
     private function send(string $method, string $path, array $payload = [], array $headers = [], bool $retryAfterUnauthorized = true): Response
     {
         $url = $this->baseUrl().'/'.ltrim($path, '/');
-
         $requestHeaders = $headers + ['Authorization' => $this->accessToken()];
+        $logger = Log::channel('digiexpress');
+        $logger->info('DigiExpress outbound request', [
+            'method' => strtoupper($method),
+            'url' => $url,
+            'headers' => $requestHeaders,
+            'payload' => $payload,
+            'curl' => $this->curlCommand($method, $url, $requestHeaders, $payload),
+            'attempt' => $retryAfterUnauthorized ? 1 : 2,
+        ]);
 
         try {
             $response = $this->request($method, $url, $requestHeaders, $payload);
         } catch (ConnectionException $exception) {
-            Log::error('DigiExpress request connection failed', [
+            $logger->error('DigiExpress request connection failed', [
                 'curl' => $this->curlCommand($method, $url, $requestHeaders, $payload),
                 'exception' => $exception->getMessage(),
             ]);
 
             throw $exception;
         }
+
+        $this->logResponse($method, $url, $response);
 
         if ($response->unauthorized() && $retryAfterUnauthorized) {
             Cache::forget($this->tokenCacheKey());
@@ -88,7 +98,7 @@ class DigiExpressService
         }
 
         if ($response->failed()) {
-            Log::error('DigiExpress request failed', [
+            $logger->error('DigiExpress request failed', [
                 'curl' => $this->curlCommand($method, $url, $requestHeaders, $payload),
                 'response_status' => $response->status(),
                 'response_body' => $response->body(),
@@ -106,20 +116,39 @@ class DigiExpressService
         $command = ['curl', '--request', strtoupper($method), '--url', $url];
 
         foreach ($headers as $name => $value) {
-            $safeValue = strcasecmp($name, 'Authorization') === 0 ? '[REDACTED]' : $value;
             $command[] = '--header';
-            $command[] = $name.': '.$safeValue;
+            $command[] = $name.': '.$value;
+        }
+
+        if (! array_key_exists('Content-Type', $headers) && (strtoupper($method) !== 'GET' || $payload !== [])) {
+            $command[] = '--header';
+            $command[] = 'Content-Type: application/json';
         }
 
         if ($payload !== []) {
             $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-            $command[] = '--header';
-            $command[] = 'Content-Type: application/json';
             $command[] = '--data-raw';
             $command[] = $body;
         }
 
         return implode(' ', array_map('escapeshellarg', $command));
+    }
+
+    private function logResponse(string $method, string $url, Response $response): void
+    {
+        $body = $response->body();
+        $contentType = strtolower((string) $response->header('Content-Type'));
+        $bodyForLog = str_contains($contentType, 'application/pdf') || ! mb_check_encoding($body, 'UTF-8')
+            ? 'base64:'.base64_encode($body)
+            : $body;
+
+        Log::channel('digiexpress')->info('DigiExpress inbound response', [
+            'method' => strtoupper($method),
+            'url' => $url,
+            'status' => $response->status(),
+            'headers' => $response->headers(),
+            'body' => $bodyForLog,
+        ]);
     }
 
     private function request(string $method, string $url, array $headers, array $payload): Response
@@ -141,13 +170,32 @@ class DigiExpressService
                 throw new RuntimeException('اعتبارنامه دیجی‌اکسپرس در تنظیمات سرور کامل نیست.');
             }
 
-            $response = Http::connectTimeout(5)
-                ->timeout(25)
-                ->post($this->baseUrl().'/api/customers/auth/login', [
-                    'username' => $username,
-                    'password' => $password,
-                ])
-                ->throw();
+            $url = $this->baseUrl().'/api/customers/auth/login';
+            $payload = [
+                'username' => $username,
+                'password' => $password,
+            ];
+            $logger = Log::channel('digiexpress');
+            $logger->info('DigiExpress outbound authentication request', [
+                'method' => 'POST',
+                'url' => $url,
+                'payload' => $payload,
+                'curl' => $this->curlCommand('POST', $url, [], $payload),
+            ]);
+
+            try {
+                $response = Http::connectTimeout(5)->timeout(25)->post($url, $payload);
+            } catch (ConnectionException $exception) {
+                $logger->error('DigiExpress authentication connection failed', [
+                    'curl' => $this->curlCommand('POST', $url, [], $payload),
+                    'exception' => $exception->getMessage(),
+                ]);
+
+                throw $exception;
+            }
+
+            $this->logResponse('POST', $url, $response);
+            $response->throw();
 
             $token = $response->json('data.access_token');
 

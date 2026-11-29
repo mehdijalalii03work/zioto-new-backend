@@ -143,6 +143,13 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'digiexpress' => [
+            'driver' => 'single',
+            'path' => storage_path('logs/digiexpress.log'),
+            'level' => 'debug',
+            'replace_placeholders' => true,
+        ],
+
     ],
 
 ];

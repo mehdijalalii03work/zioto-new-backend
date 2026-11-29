@@ -6,6 +6,7 @@ use App\Models\DigiExpressWebhookEvent;
 use App\Models\OrderShipping;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class DigiExpressWebhookService
@@ -18,36 +19,56 @@ class DigiExpressWebhookService
         $occurredAt = $payload['occurred_at'] ?? null;
         $occurredAt = is_string($occurredAt) && $occurredAt !== '' ? $occurredAt : null;
 
-        DB::transaction(function () use ($payload, $encodedPayload, $fingerprint, $occurredAt): void {
-            $inserted = DB::table('digiexpress_webhook_events')->insertOrIgnore([
+        try {
+            $result = DB::transaction(function () use ($payload, $encodedPayload, $fingerprint, $occurredAt): array {
+                $inserted = DB::table('digiexpress_webhook_events')->insertOrIgnore([
+                    'fingerprint' => $fingerprint,
+                    'shipping_service_order_id' => $payload['shipping_service_order_id'] ?? null,
+                    'shipping_service_shipment_id' => $payload['shipping_service_shipment_id'] ?? null,
+                    'shipment_consignor_reference_id' => $payload['shipment_consignor_reference_id'] ?? null,
+                    'shipping_service_parcel_id' => $payload['shipping_service_parcel_id'] ?? null,
+                    'parcel_shipping_code' => $payload['parcel_shipping_code'] ?? null,
+                    'shipment_status' => $payload['shipment_status'] ?? null,
+                    'parcel_status' => $payload['parcel_status'] ?? null,
+                    'progress_type' => $payload['progress_type'] ?? null,
+                    'occurred_at' => $occurredAt,
+                    'payload' => $encodedPayload,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                if ($inserted === 0) {
+                    return ['duplicate' => true, 'event_id' => null, 'processed' => false];
+                }
+
+                $event = DigiExpressWebhookEvent::query()->where('fingerprint', $fingerprint)->firstOrFail();
+                $processed = $this->applyToOrderShipping($event);
+                if ($processed) {
+                    $event->forceFill(['processed_at' => now()])->save();
+                }
+
+                return ['duplicate' => false, 'event_id' => $event->id, 'processed' => $processed];
+            });
+        } catch (\Throwable $exception) {
+            Log::channel('digiexpress')->error('DigiExpress webhook processing failed', [
                 'fingerprint' => $fingerprint,
-                'shipping_service_order_id' => $payload['shipping_service_order_id'] ?? null,
-                'shipping_service_shipment_id' => $payload['shipping_service_shipment_id'] ?? null,
-                'shipment_consignor_reference_id' => $payload['shipment_consignor_reference_id'] ?? null,
-                'shipping_service_parcel_id' => $payload['shipping_service_parcel_id'] ?? null,
-                'parcel_shipping_code' => $payload['parcel_shipping_code'] ?? null,
-                'shipment_status' => $payload['shipment_status'] ?? null,
-                'parcel_status' => $payload['parcel_status'] ?? null,
-                'progress_type' => $payload['progress_type'] ?? null,
-                'occurred_at' => $occurredAt,
-                'payload' => $encodedPayload,
-                'created_at' => now(),
-                'updated_at' => now(),
+                'payload' => $payload,
+                'exception' => $exception->getMessage(),
             ]);
 
-            if ($inserted === 0) {
-                return;
-            }
+            throw $exception;
+        }
 
-            $event = DigiExpressWebhookEvent::query()->where('fingerprint', $fingerprint)->firstOrFail();
-            if ($this->applyToOrderShipping($event)) {
-                $event->forceFill(['processed_at' => now()])->save();
-            }
-        });
+        Log::channel('digiexpress')->info('DigiExpress webhook processing completed', [
+            'fingerprint' => $fingerprint,
+            'payload' => $payload,
+            ...$result,
+        ]);
     }
 
     public function replayUnprocessed(int $limit = 100): int
     {
+        Log::channel('digiexpress')->info('DigiExpress webhook replay started', ['limit' => $limit]);
         $processed = 0;
         DigiExpressWebhookEvent::query()->whereNull('processed_at')->oldest('id')->limit($limit)->get()->each(function (DigiExpressWebhookEvent $event) use (&$processed): void {
             DB::transaction(function () use ($event, &$processed): void {
@@ -58,6 +79,8 @@ class DigiExpressWebhookService
                 }
             });
         });
+
+        Log::channel('digiexpress')->info('DigiExpress webhook replay completed', ['processed_count' => $processed]);
 
         return $processed;
     }
@@ -70,6 +93,11 @@ class DigiExpressWebhookService
         foreach ($events as $payload) {
             $this->receive($payload);
         }
+
+        Log::channel('digiexpress')->info('DigiExpress webhook feed ingested', [
+            'event_count' => count($events),
+            'feed' => $feed,
+        ]);
 
         return count($events);
     }
@@ -107,6 +135,11 @@ class DigiExpressWebhookService
         }
 
         if (! $shipping || $shipping->shipping_status === 'manual_fallback') {
+            Log::channel('digiexpress')->warning('DigiExpress webhook could not be matched to active shipping', [
+                'event_id' => $event->id,
+                'payload' => $event->payload,
+            ]);
+
             return false;
         }
 
@@ -133,6 +166,16 @@ class DigiExpressWebhookService
         }
 
         $shipping->forceFill($updates)->save();
+
+        Log::channel('digiexpress')->info('DigiExpress webhook applied to order shipping', [
+            'event_id' => $event->id,
+            'order_shipping_id' => $shipping->id,
+            'provider_reference_id' => $shipping->provider_reference_id,
+            'provider_shipment_id' => $shipping->provider_shipment_id,
+            'shipping_status' => $shipping->shipping_status,
+            'updates' => $updates,
+            'payload' => $event->payload,
+        ]);
 
         if ($event->shipping_service_parcel_id || $event->parcel_shipping_code) {
             $shipping->digiExpressParcels()

@@ -542,13 +542,13 @@ class ViewOrder extends ViewRecord
                     } catch (\Throwable $exception) {
                         if ($exception instanceof ValidationException) {
                             $message = collect($exception->errors())->flatten()->first() ?? 'اطلاعات ثبت مرسوله معتبر نیست.';
-                            Log::notice('DigiExpress shipment registration was rejected', [
+                            Log::channel('digiexpress')->notice('DigiExpress shipment registration was rejected', [
                                 'order_id' => $record->id,
                                 'validation_errors' => $exception->errors(),
                             ]);
                         } else {
                             $message = 'ثبت مرسوله با خطا روبه‌رو شد. جزئیات در لاگ برنامه ثبت شد.';
-                            Log::error('DigiExpress shipment registration action failed', [
+                            Log::channel('digiexpress')->error('DigiExpress shipment registration action failed', [
                                 'order_id' => $record->id,
                                 'exception' => $exception,
                             ]);
@@ -622,6 +622,12 @@ class ViewOrder extends ViewRecord
                         app(DigiExpressWebhookService::class)->ingestFeed($feed);
                     }
                     $count = app(DigiExpressWebhookService::class)->replayUnprocessed();
+                    Log::channel('digiexpress')->info('DigiExpress status recovery action completed', [
+                        'order_id' => $record->id,
+                        'order_shipping_id' => $shipping?->id,
+                        'provider_reference_id' => $shipping?->provider_reference_id,
+                        'processed_count' => $count,
+                    ]);
                     Notification::make()->title("تعداد وضعیت‌های ارسال به‌روزشده: {$count}")->success()->send();
                     $this->refreshFormData(['shipping']);
                 }),
