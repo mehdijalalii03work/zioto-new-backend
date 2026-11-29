@@ -460,6 +460,27 @@ class HesabfaObserver
             return false;
         }
 
+        if ($order->platform === Platform::TAPSI) {
+            $items = collect($items)
+                ->groupBy(fn (array $item): string => json_encode([
+                    $item['description'],
+                    $item['itemCode'],
+                    $item['unit'],
+                    $item['unitPrice'],
+                    $item['discount'],
+                ], JSON_THROW_ON_ERROR))
+                ->map(function ($group) use (&$rowNumber): array {
+                    $item = $group->first();
+                    $item['quantity'] = $group->sum('quantity');
+                    $item['tax'] = $group->sum('tax');
+                    $item['rowNumber'] = $rowNumber++;
+
+                    return $item;
+                })
+                ->values()
+                ->all();
+        }
+
         return $items;
     }
 

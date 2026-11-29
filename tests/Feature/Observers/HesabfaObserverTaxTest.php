@@ -5,6 +5,7 @@ namespace Tests\Feature\Observers;
 use App\Models\Setting;
 use App\Observers\HesabfaObserver;
 use App\Services\HesabfaService;
+use App\Support\Platform;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Order\Models\Order;
 use Modules\Product\Models\Product;
@@ -133,5 +134,25 @@ class HesabfaObserverTaxTest extends TestCase
         $this->assertSame(909091, $items[0]['unitPrice']);
         $this->assertSame(9090910, $items[0]['unitPrice'] * $items[0]['quantity']);
         $this->assertSame(909090, $items[0]['tax']);
+    }
+
+    public function test_tapsi_order_lines_for_the_same_product_are_combined(): void
+    {
+        $order = $this->makeOrderWithItem('SKU-1', null, 'محصول تست', 100_000, 2);
+        $order->forceFill(['platform' => Platform::TAPSI]);
+        $order->items()->create([
+            'product_id' => $order->items->first()->product_id,
+            'product_name' => 'محصول تست',
+            'product_price' => 100_000,
+            'quantity' => 3,
+            'subtotal' => 300_000,
+        ]);
+        $order->load('items.product');
+
+        $items = $this->buildProductItems($order);
+
+        $this->assertCount(1, $items);
+        $this->assertSame(5, $items[0]['quantity']);
+        $this->assertSame(500_000, $items[0]['unitPrice'] * $items[0]['quantity']);
     }
 }
