@@ -113,7 +113,7 @@ class DigiExpressService
      */
     private function curlCommand(string $method, string $url, array $headers, array $payload): string
     {
-        $command = ['curl', '--request', strtoupper($method), '--url', $url];
+        $command = ['curl', '--location', '--request', strtoupper($method), '--url', $url];
 
         foreach ($headers as $name => $value) {
             $command[] = '--header';
