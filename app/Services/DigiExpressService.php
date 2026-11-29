@@ -6,6 +6,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class DigiExpressService
@@ -67,9 +68,16 @@ class DigiExpressService
     {
         $url = $this->baseUrl().'/'.ltrim($path, '/');
 
+        $requestHeaders = $headers + ['Authorization' => $this->accessToken()];
+
         try {
-            $response = $this->request($method, $url, $headers + ['Authorization' => $this->accessToken()], $payload);
+            $response = $this->request($method, $url, $requestHeaders, $payload);
         } catch (ConnectionException $exception) {
+            Log::error('DigiExpress request connection failed', [
+                'curl' => $this->curlCommand($method, $url, $requestHeaders, $payload),
+                'exception' => $exception->getMessage(),
+            ]);
+
             throw $exception;
         }
 
@@ -79,7 +87,39 @@ class DigiExpressService
             return $this->send($method, $path, $payload, $headers, retryAfterUnauthorized: false);
         }
 
+        if ($response->failed()) {
+            Log::error('DigiExpress request failed', [
+                'curl' => $this->curlCommand($method, $url, $requestHeaders, $payload),
+                'response_status' => $response->status(),
+                'response_body' => $response->body(),
+            ]);
+        }
+
         return $response->throw();
+    }
+
+    /** @param array<string, string> $headers
+     * @param  array<string, mixed>  $payload
+     */
+    private function curlCommand(string $method, string $url, array $headers, array $payload): string
+    {
+        $command = ['curl', '--request', strtoupper($method), '--url', $url];
+
+        foreach ($headers as $name => $value) {
+            $safeValue = strcasecmp($name, 'Authorization') === 0 ? '[REDACTED]' : $value;
+            $command[] = '--header';
+            $command[] = $name.': '.$safeValue;
+        }
+
+        if ($payload !== []) {
+            $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            $command[] = '--header';
+            $command[] = 'Content-Type: application/json';
+            $command[] = '--data-raw';
+            $command[] = $body;
+        }
+
+        return implode(' ', array_map('escapeshellarg', $command));
     }
 
     private function request(string $method, string $url, array $headers, array $payload): Response
