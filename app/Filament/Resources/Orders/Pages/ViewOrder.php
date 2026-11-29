@@ -183,7 +183,7 @@ class ViewOrder extends ViewRecord
                                                     ->columnSpanFull(),
 
                                                 TextEntry::make('digiExpressEventHistory')
-                                                    ->label('تاریخچه رخدادهای ارسال')
+                                                    ->label('تاریخچه وضعیت ارسال')
                                                     ->state(function ($record): HtmlString {
                                                         $events = app(DigiExpressWebhookService::class)->recentEventsForOrder((int) $record->id);
                                                         if ($events->isEmpty()) {
@@ -559,7 +559,7 @@ class ViewOrder extends ViewRecord
 
             Action::make('recoverDigiExpressEvents')
                 ->label('به‌روزرسانی وضعیت')
-                ->tooltip('دریافت رخدادهای ارسال از دیجی‌اکسپرس و به‌روزرسانی وضعیت سفارش')
+                ->tooltip('دریافت آخرین وضعیت ارسال از دیجی‌اکسپرس')
                 ->icon('heroicon-o-arrow-path-rounded-square')
                 ->color('gray')
                 ->authorize(Permission::ShippingEdit->value)
@@ -571,7 +571,7 @@ class ViewOrder extends ViewRecord
                         app(DigiExpressWebhookService::class)->ingestFeed($feed);
                     }
                     $count = app(DigiExpressWebhookService::class)->replayUnprocessed();
-                    Notification::make()->title("رخدادهای بازیابی‌شده: {$count}")->success()->send();
+                    Notification::make()->title("تعداد وضعیت‌های ارسال به‌روزشده: {$count}")->success()->send();
                     $this->refreshFormData(['shipping']);
                 }),
 
