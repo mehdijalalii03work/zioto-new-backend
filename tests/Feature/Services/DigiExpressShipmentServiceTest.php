@@ -16,23 +16,39 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use Modules\Order\Models\Order;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class DigiExpressShipmentServiceTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_it_registers_estimated_shipment_once_with_stable_order_reference(): void
+    public static function parcelConfigurations(): array
+    {
+        return [
+            'unset' => [null, null, false],
+            'partial' => ['300', null, false],
+            'invalid' => ['300', '4.5', false],
+            'complete' => ['300', '4', true],
+        ];
+    }
+
+    #[DataProvider('parcelConfigurations')]
+    public function test_it_registers_once_using_the_configured_parcel_or_estimated_capacity(?string $weight, ?string $height, bool $specified): void
     {
         config()->set('services.digiexpress.base_url', 'https://api-demo.digiexpress.ir');
         config()->set('services.digiexpress.username', 'merchant-user');
         config()->set('services.digiexpress.password', 'merchant-password');
         config()->set('services.digiexpress.origin_city_id', '10');
         config()->set('services.digiexpress.origin_address', 'تهران');
+        config()->set('services.digiexpress.parcel_weight_grams', $weight);
+        config()->set('services.digiexpress.parcel_length_cm', $weight === null ? null : '6');
+        config()->set('services.digiexpress.parcel_width_cm', $weight === null ? null : '4');
+        config()->set('services.digiexpress.parcel_height_cm', $height);
         Http::preventStrayRequests();
         Http::fake([
             'api-demo.digiexpress.ir/api/customers/auth/login' => Http::response(['data' => ['access_token' => 'token']]),
-            'api-demo.digiexpress.ir/api/v2/shipments' => Http::response(['data' => ['shipment_id' => 'shipment-1', 'shipment_code' => 'S-1']]),
+            'api-demo.digiexpress.ir/api/v2/shipments' => Http::response(['data' => ['shipment_id' => 'shipment-1', 'shipment_code' => 'S-1', 'parcel_summaries' => $specified ? [['parcel_id' => 'parcel-1', 'parcel_code' => 'P-1']] : []]]),
         ]);
 
         $method = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
@@ -64,7 +80,21 @@ class DigiExpressShipmentServiceTest extends TestCase
         $this->assertDatabaseHas('order_shippings', ['id' => $shipping->id, 'shipping_status' => 'processing']);
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api-demo.digiexpress.ir/api/v2/shipments'
             && $request['consignor_unique_reference_id'] === str_pad((string) $order->id, 15, '0', STR_PAD_LEFT)
-            && data_get($request->data(), 'max_shipment_capacity_estimation_for_pre_reservation.parcels_total_estimated_weight_grams') === 750);
+            && ($specified
+                ? ! isset($request['max_shipment_capacity_estimation_for_pre_reservation'])
+                    && data_get($request->data(), 'parcels.0.weight_grams') === '300'
+                    && data_get($request->data(), 'parcels.0.dimensionsInCMs') === ['6', '4', '4']
+                : ! isset($request['parcels'])
+                    && data_get($request->data(), 'max_shipment_capacity_estimation_for_pre_reservation.parcels_total_estimated_weight_grams') === 750));
+        if ($specified) {
+            $this->assertDatabaseHas('digiexpress_parcels', [
+                'order_shipping_id' => $shipping->id,
+                'provider_parcel_id' => 'parcel-1',
+                'parcel_code' => 'P-1',
+                'weight_grams' => 300,
+            ]);
+            $this->assertNull($registered->estimated_capacity_dimensions_cm);
+        }
         Http::assertSentCount(2);
     }
 

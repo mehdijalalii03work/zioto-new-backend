@@ -14,7 +14,6 @@ class DigiExpressOrderObserver
             return;
         }
         if (Setting::getValue('digiexpress_registration_timing', 'after_preparation') !== 'after_payment'
-            || Setting::getValue('digiexpress_parcel_mode', 'estimated') !== 'estimated'
             || $order->shipping?->shippingMethod?->code !== 'digiexpress_address') {
             return;
         }

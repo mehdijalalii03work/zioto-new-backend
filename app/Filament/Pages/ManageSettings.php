@@ -67,7 +67,6 @@ class ManageSettings extends Page
             'tapsi_auth_token' => config('tapsi.auth_token'),
             'tapsi_auth_name' => config('tapsi.auth_name'),
             'digiexpress_registration_timing' => Setting::getValue('digiexpress_registration_timing', 'after_preparation'),
-            'digiexpress_parcel_mode' => Setting::getValue('digiexpress_parcel_mode', 'estimated'),
             'digiexpress_estimated_length_cm' => Setting::getValue('digiexpress_estimated_length_cm'),
             'digiexpress_estimated_width_cm' => Setting::getValue('digiexpress_estimated_width_cm'),
             'digiexpress_estimated_height_cm' => Setting::getValue('digiexpress_estimated_height_cm'),
@@ -171,13 +170,6 @@ class ManageSettings extends Page
                                                 ->options([
                                                     'after_preparation' => 'پس از پرداخت و آماده‌سازی',
                                                     'after_payment' => 'خودکار پس از پرداخت',
-                                                ])
-                                                ->required(),
-                                            Select::make('digiexpress_parcel_mode')
-                                                ->label('روش تعیین بسته‌ها')
-                                                ->options([
-                                                    'estimated' => 'ظرفیت تخمینی و افزودن بسته پس از آماده‌سازی',
-                                                    'specified' => 'ثبت پارسل‌های مشخص در زمان ثبت مرسوله',
                                                 ])
                                                 ->required(),
                                         ]),
@@ -329,16 +321,6 @@ class ManageSettings extends Page
         $data = $this->form->getState();
 
         if (($data['digiexpress_registration_timing'] ?? 'after_preparation') === 'after_payment'
-            && ($data['digiexpress_parcel_mode'] ?? 'estimated') !== 'estimated') {
-            Notification::make()
-                ->title('ثبت خودکار پس از پرداخت فقط با ظرفیت تخمینی امکان‌پذیر است')
-                ->danger()
-                ->send();
-
-            return;
-        }
-
-        if (($data['digiexpress_registration_timing'] ?? 'after_preparation') === 'after_payment'
             && collect([
                 $data['digiexpress_estimated_length_cm'] ?? null,
                 $data['digiexpress_estimated_width_cm'] ?? null,
@@ -396,7 +378,6 @@ class ManageSettings extends Page
     {
         $values = [
             'digiexpress_registration_timing' => [$data['digiexpress_registration_timing'] ?? 'after_preparation', 'زمان ثبت مرسوله'],
-            'digiexpress_parcel_mode' => [$data['digiexpress_parcel_mode'] ?? 'estimated', 'روش تعیین بسته‌ها'],
             'digiexpress_estimated_length_cm' => [$data['digiexpress_estimated_length_cm'] ?? null, 'طول تخمینی بسته'],
             'digiexpress_estimated_width_cm' => [$data['digiexpress_estimated_width_cm'] ?? null, 'عرض تخمینی بسته'],
             'digiexpress_estimated_height_cm' => [$data['digiexpress_estimated_height_cm'] ?? null, 'ارتفاع تخمینی بسته'],

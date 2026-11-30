@@ -56,7 +56,15 @@ class DigiExpressShipmentService
             $reference = $isRetryAfterCancellation
                 ? $this->newUniqueConsignorReferenceId()
                 : str_pad((string) $order->id, 15, '0', STR_PAD_LEFT);
-            $estimatedMode = Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'estimated';
+            $parcelDefaults = $this->configuredParcel();
+            $estimatedMode = $parcelDefaults === null;
+            if ($parcelDefaults !== null) {
+                $preparation['parcels'] = [['consignor_reference_id' => $reference.'-1', ...$parcelDefaults]];
+            } elseif ($this->parcelConfig() !== [null, null, null, null]) {
+                Log::channel('digiexpress')->warning('Incomplete or invalid parcel defaults; using estimated capacity', [
+                    'order_id' => $order->id,
+                ]);
+            }
             $payload = $this->shipmentPayload($order, $address, $mapping, $reference, $preparation, $estimatedMode);
 
             try {
@@ -73,8 +81,8 @@ class DigiExpressShipmentService
                     'provider_status' => data_get($data, 'status'),
                     'shipping_status' => 'processing',
                     'provider_error' => null,
-                    'estimated_capacity_weight_grams' => $estimatedMode ? (string) ($preparation['weight_grams'] ?? $order->items->sum(fn ($item) => (float) $item->weight * (int) $item->quantity)) : null,
-                    'estimated_capacity_dimensions_cm' => $estimatedMode ? ($preparation['dimensions_cm'] ?? $this->configuredDimensions()) : null,
+                    'estimated_capacity_weight_grams' => $estimatedMode ? (string) $payload['max_shipment_capacity_estimation_for_pre_reservation']['parcels_total_estimated_weight_grams'] : null,
+                    'estimated_capacity_dimensions_cm' => $estimatedMode ? $payload['max_shipment_capacity_estimation_for_pre_reservation']['all_parcels_as_single_box_estimated_max_dimensions_cm'] : null,
                 ])->save();
                 foreach ((array) data_get($data, 'parcel_summaries', []) as $index => $parcel) {
                     $input = $preparation['parcels'][$index] ?? [];
@@ -301,7 +309,7 @@ class DigiExpressShipmentService
 
         if ($estimatedMode) {
             $dimensions = $preparation['dimensions_cm'] ?? $this->configuredDimensions();
-            $weight = $preparation['weight_grams'] ?? (int) round($order->items->sum(fn ($item) => (float) $item->weight * (int) $item->quantity));
+            $weight = $preparation['weight_grams'] ?? $this->positiveInteger(config('services.digiexpress.estimated_weight_grams')) ?? (int) round($order->items->sum(fn ($item) => (float) $item->weight * (int) $item->quantity));
             if ($weight < 1 || count($dimensions) !== 3 || min($dimensions) < 1) {
                 throw ValidationException::withMessages(['preparation' => 'وزن و ابعاد تخمینی بسته باید معتبر باشند.']);
             }
@@ -326,13 +334,50 @@ class DigiExpressShipmentService
         return $payload;
     }
 
+    /** @return array{weight_grams: string, dimensionsInCMs: list<string>}|null */
+    public function configuredParcel(): ?array
+    {
+        [$weight, $length, $width, $height] = array_map($this->positiveInteger(...), $this->parcelConfig());
+
+        if (in_array(null, [$weight, $length, $width, $height], true)) {
+            return null;
+        }
+
+        return [
+            'weight_grams' => (string) $weight,
+            'dimensionsInCMs' => [(string) $length, (string) $width, (string) $height],
+        ];
+    }
+
+    /** @return list<mixed> */
+    private function parcelConfig(): array
+    {
+        return [
+            config('services.digiexpress.parcel_weight_grams'),
+            config('services.digiexpress.parcel_length_cm'),
+            config('services.digiexpress.parcel_width_cm'),
+            config('services.digiexpress.parcel_height_cm'),
+        ];
+    }
+
+    private function positiveInteger(mixed $value): ?int
+    {
+        if (! is_int($value) && ! is_string($value)) {
+            return null;
+        }
+
+        $integer = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $integer === false ? null : $integer;
+    }
+
     /** @return list<int> */
     private function configuredDimensions(): array
     {
         return [
-            (int) Setting::getValue('digiexpress_estimated_length_cm', 1),
-            (int) Setting::getValue('digiexpress_estimated_width_cm', 1),
-            (int) Setting::getValue('digiexpress_estimated_height_cm', 1),
+            $this->positiveInteger(config('services.digiexpress.estimated_length_cm')) ?? (int) Setting::getValue('digiexpress_estimated_length_cm', 1),
+            $this->positiveInteger(config('services.digiexpress.estimated_width_cm')) ?? (int) Setting::getValue('digiexpress_estimated_width_cm', 1),
+            $this->positiveInteger(config('services.digiexpress.estimated_height_cm')) ?? (int) Setting::getValue('digiexpress_estimated_height_cm', 1),
         ];
     }
 }
