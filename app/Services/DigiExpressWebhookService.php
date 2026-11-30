@@ -90,16 +90,27 @@ class DigiExpressWebhookService
     {
         $events = [];
         $this->collectFeedEvents($feed, $events);
+
+        $distinctEvents = [];
         foreach ($events as $payload) {
+            $eventId = data_get($payload, 'event_message_id');
+            $fingerprint = filled($eventId)
+                ? 'event:'.$eventId
+                : 'payload:'.hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            $distinctEvents[$fingerprint] = $payload;
+        }
+
+        foreach ($distinctEvents as $payload) {
             $this->receive($payload);
         }
 
         Log::channel('digiexpress')->info('DigiExpress webhook feed ingested', [
-            'event_count' => count($events),
+            'event_count' => count($distinctEvents),
+            'duplicate_event_count' => count($events) - count($distinctEvents),
             'feed' => $feed,
         ]);
 
-        return count($events);
+        return count($distinctEvents);
     }
 
     /** @return Collection<int, DigiExpressWebhookEvent> */
@@ -198,17 +209,11 @@ class DigiExpressWebhookService
             return;
         }
 
-        if (isset($node['payload'])) {
-            $payload = $node['payload'];
-            if (is_string($payload)) {
-                $payload = json_decode($payload, true);
+        foreach ($node as $key => $value) {
+            if ($key === 'payload' && is_string($value)) {
+                $value = json_decode($value, true);
             }
-            if (is_array($payload) && isset($payload['progress_type'])) {
-                $events[] = $payload;
-            }
-        }
 
-        foreach ($node as $value) {
             if (is_array($value)) {
                 $this->collectFeedEvents($value, $events);
             }
