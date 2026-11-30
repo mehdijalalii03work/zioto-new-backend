@@ -62,6 +62,8 @@ return [
         'parcel_length_cm' => env('DIGIEXPRESS_PARCEL_LENGTH_CM'),
         'parcel_width_cm' => env('DIGIEXPRESS_PARCEL_WIDTH_CM'),
         'parcel_height_cm' => env('DIGIEXPRESS_PARCEL_HEIGHT_CM'),
+        'parcel_packaging_type' => env('DIGIEXPRESS_PARCEL_PACKAGING_TYPE', 'box'),
+        'parcel_characteristic' => env('DIGIEXPRESS_PARCEL_CHARACTERISTIC', 'normal'),
         'estimated_weight_grams' => env('DIGIEXPRESS_ESTIMATED_WEIGHT_GRAMS'),
         'estimated_length_cm' => env('DIGIEXPRESS_ESTIMATED_LENGTH_CM'),
         'estimated_width_cm' => env('DIGIEXPRESS_ESTIMATED_WIDTH_CM'),

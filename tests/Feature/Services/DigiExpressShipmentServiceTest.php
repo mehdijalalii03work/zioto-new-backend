@@ -30,11 +30,12 @@ class DigiExpressShipmentServiceTest extends TestCase
             'partial' => ['300', null, false, '12', null],
             'invalid' => ['300', '4.5', false, null, null],
             'complete' => ['300', '4', true, '12', '3'],
+            'complete with gold packet' => ['300', '4', true, '12', '3', 'packet', 'gold'],
         ];
     }
 
     #[DataProvider('parcelConfigurations')]
-    public function test_it_registers_once_using_the_configured_parcel_or_estimated_capacity(?string $weight, ?string $height, bool $specified, ?string $plate, ?string $unit): void
+    public function test_it_registers_once_using_the_configured_parcel_or_estimated_capacity(?string $weight, ?string $height, bool $specified, ?string $plate, ?string $unit, ?string $packaging = null, ?string $characteristic = null): void
     {
         config()->set('services.digiexpress.base_url', 'https://api-demo.digiexpress.ir');
         config()->set('services.digiexpress.username', 'merchant-user');
@@ -45,6 +46,8 @@ class DigiExpressShipmentServiceTest extends TestCase
         config()->set('services.digiexpress.parcel_length_cm', $weight === null ? null : '6');
         config()->set('services.digiexpress.parcel_width_cm', $weight === null ? null : '4');
         config()->set('services.digiexpress.parcel_height_cm', $height);
+        config()->set('services.digiexpress.parcel_packaging_type', $packaging);
+        config()->set('services.digiexpress.parcel_characteristic', $characteristic);
         Http::preventStrayRequests();
         Http::fake([
             'api-demo.digiexpress.ir/api/customers/auth/login' => Http::response(['data' => ['access_token' => 'token']]),
@@ -96,6 +99,8 @@ class DigiExpressShipmentServiceTest extends TestCase
                 ? ! isset($request['max_shipment_capacity_estimation_for_pre_reservation'])
                     && data_get($request->data(), 'parcels.0.weight_grams') === '300'
                     && data_get($request->data(), 'parcels.0.dimensionsInCMs') === ['6', '4', '4']
+                    && data_get($request->data(), 'parcels.0.packaging_type') === ($packaging ?? 'box')
+                    && data_get($request->data(), 'parcels.0.characteristics') === [$characteristic ?? 'normal']
                 : ! isset($request['parcels'])
                     && data_get($request->data(), 'max_shipment_capacity_estimation_for_pre_reservation.parcels_total_estimated_weight_grams') === 750));
         if ($specified) {

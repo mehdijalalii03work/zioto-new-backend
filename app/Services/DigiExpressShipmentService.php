@@ -59,7 +59,19 @@ class DigiExpressShipmentService
             $parcelDefaults = $this->configuredParcel();
             $estimatedMode = $parcelDefaults === null;
             if ($parcelDefaults !== null) {
-                $preparation['parcels'] = [['consignor_reference_id' => $reference.'-1', ...$parcelDefaults]];
+                $packagingType = config('services.digiexpress.parcel_packaging_type') ?: 'box';
+                $characteristic = config('services.digiexpress.parcel_characteristic') ?: 'normal';
+
+                if (! in_array($packagingType, ['box', 'packet'], true) || ! in_array($characteristic, ['normal', 'gold'], true)) {
+                    throw ValidationException::withMessages(['parcels' => 'نوع بسته‌بندی یا ماهیت پارسل در تنظیمات دیجی‌اکسپرس معتبر نیست.']);
+                }
+
+                $preparation['parcels'] = [[
+                    'consignor_reference_id' => $reference.'-1',
+                    ...$parcelDefaults,
+                    'packaging_type' => $packagingType,
+                    'characteristics' => [$characteristic],
+                ]];
             } elseif ($this->parcelConfig() !== [null, null, null, null]) {
                 Log::channel('digiexpress')->warning('Incomplete or invalid parcel defaults; using estimated capacity', [
                     'order_id' => $order->id,
