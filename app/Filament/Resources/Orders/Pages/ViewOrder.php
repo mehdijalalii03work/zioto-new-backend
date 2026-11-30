@@ -23,6 +23,7 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
@@ -752,7 +753,35 @@ class ViewOrder extends ViewRecord
                         'characteristics' => [$parcel['characteristic']],
                         'items_description' => 'سفارش اینترنتی',
                     ], $data['parcels'], array_keys($data['parcels']));
-                    app(DigiExpressShipmentService::class)->addPreparedParcels($record->shipping, $parcels);
+                    try {
+                        app(DigiExpressShipmentService::class)->addPreparedParcels($record->shipping, $parcels);
+                    } catch (RequestException $exception) {
+                        $providerResponse = $exception->response->json();
+                        $providerErrorCode = data_get($providerResponse, 'error_code');
+                        $providerMessage = data_get($providerResponse, 'message_fa')
+                            ?: data_get($providerResponse, 'message')
+                            ?: $exception->getMessage();
+
+                        Log::channel('digiexpress')->warning('DigiExpress parcel registration action was rejected', [
+                            'order_id' => $record->id,
+                            'order_shipping_id' => $record->shipping?->id,
+                            'provider_shipment_id' => $record->shipping?->provider_shipment_id,
+                            'provider_error_code' => $providerErrorCode,
+                            'provider_response' => $providerResponse,
+                        ]);
+
+                        Notification::make()
+                            ->title($providerErrorCode === 1105 ? 'ظرفیت مرسوله هنوز رزرو نشده است' : 'ثبت بسته در دیجی‌اکسپرس انجام نشد')
+                            ->body($providerErrorCode === 1105
+                                ? 'دیجی‌اکسپرس هنوز اجازه افزودن بسته به این مرسوله را نداده است. پس از رزرو ظرفیت دوباره تلاش کنید.'
+                                : (string) $providerMessage)
+                            ->danger()
+                            ->persistent()
+                            ->send();
+
+                        return;
+                    }
+
                     Notification::make()->title('بسته‌ها ثبت شدند')->success()->send();
                     $this->refreshFormData(['shipping']);
                 }),
