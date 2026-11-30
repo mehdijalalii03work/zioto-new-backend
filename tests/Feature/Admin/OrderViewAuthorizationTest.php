@@ -10,6 +10,7 @@ use App\Models\OrderShipping;
 use App\Models\ShippingMethod;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -113,7 +114,7 @@ class OrderViewAuthorizationTest extends TestCase
             ->assertSee('تحویل بسته به گیرنده')
             ->assertSee('تحویل کل مرسوله به گیرنده')
             ->assertSee('ParcelWasDeliveredToRecipient')
-            ->assertActionHidden('addDigiExpressParcels');
+            ->assertDontSee('افزودن بسته‌های آماده‌شده');
     }
 
     public function test_provider_cancellation_rejection_shows_notification_without_changing_shipment(): void
@@ -146,7 +147,7 @@ class OrderViewAuthorizationTest extends TestCase
 
         Livewire::actingAs($admin, 'web')
             ->test(ViewOrder::class, ['record' => $order->getKey()])
-            ->callAction('cancelDigiExpressShipment');
+            ->callAction(TestAction::make('cancelDigiExpressShipment')->schemaComponent('orderLogisticsActions', 'infolist'));
 
         Notification::assertNotified('لغو مرسوله در دیجی‌اکسپرس انجام نشد');
         $this->assertSame('processing', $shipping->fresh()->shipping_status);

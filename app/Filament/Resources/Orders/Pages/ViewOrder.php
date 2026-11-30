@@ -397,6 +397,7 @@ class ViewOrder extends ViewRecord
                                     ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address')
                                     ->schema([
                                         SchemaActions::make($this->getLogisticsActions())
+                                            ->key('orderLogisticsActions')
                                             ->fullWidth()
                                             ->extraAttributes(['class' => 'order-logistics-actions']),
                                     ]),
@@ -635,133 +636,6 @@ class ViewOrder extends ViewRecord
                     Notification::make()->title("تعداد وضعیت‌های ارسال به‌روزشده: {$count}")->success()->send();
                     $this->refreshFormData(['shipping']);
                 }),
-
-        ];
-    }
-
-    /** @return array{weight_grams: mixed, length_cm: mixed, width_cm: mixed, height_cm: mixed} */
-    private function digiExpressEstimatedCapacityDefaults(): array
-    {
-        return [
-            'weight_grams' => config('services.digiexpress.estimated_weight_grams'),
-            'length_cm' => config('services.digiexpress.estimated_length_cm'),
-            'width_cm' => config('services.digiexpress.estimated_width_cm'),
-            'height_cm' => config('services.digiexpress.estimated_height_cm'),
-        ];
-    }
-
-    private function hasDigiExpressEstimatedCapacityDefaults(): bool
-    {
-        foreach ($this->digiExpressEstimatedCapacityDefaults() as $value) {
-            if ((! is_int($value) && ! is_string($value)) || filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    protected function getHeaderActions(): array
-    {
-        return [
-            Action::make('changeStatus')
-                ->label('تغییر وضعیت')
-                ->icon('heroicon-o-arrow-path')
-                ->color('warning')
-                ->authorize(Permission::OrderEdit->value)
-                ->modalHeading('تغییر وضعیت سفارش')
-                ->modalDescription('وضعیت جدید سفارش را انتخاب کنید.')
-                ->form([
-                    Select::make('status')
-                        ->label('وضعیت جدید')
-                        ->options([
-                            'pending' => 'در انتظار بررسی',
-                            'confirmed' => 'تایید شده',
-                            'completed' => 'تکمیل شده',
-                            'cancelled' => 'لغو شده',
-                        ])
-                        ->default(fn ($record) => $record->status)
-                        ->required(),
-                ])
-                ->action(function ($record, array $data) {
-                    $record->update(['status' => $data['status']]);
-
-                    Notification::make()
-                        ->title('وضعیت سفارش با موفقیت تغییر یافت')
-                        ->success()
-                        ->send();
-
-                    $this->refreshFormData(['status']);
-                }),
-
-            Action::make('syncToHesabfa')
-                ->label('ارسال به حسابفا')
-                ->icon('heroicon-o-arrow-up-tray')
-                ->color('warning')
-                ->authorize(Permission::HesabfaSync->value)
-                ->action(function ($record) {
-                    $observer = app(HesabfaObserver::class);
-                    $result = $observer->syncOrder($record, force: true);
-
-                    if ($result['success']) {
-                        Notification::make()
-                            ->title($result['message'])
-                            ->success()
-                            ->send();
-                    } else {
-                        Notification::make()
-                            ->title($result['message'])
-                            ->danger()
-                            ->send();
-                    }
-
-                    $this->refreshFormData(['hesabfa_contact_code', 'hesabfa_invoice_number', 'hesabfa_synced_at']);
-                }),
-
-            Action::make('cancelDigiExpressShipment')
-                ->label('لغو مرسوله')
-                ->icon('heroicon-o-x-circle')
-                ->color('danger')
-                ->authorize(Permission::ShippingEdit->value)
-                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address' && filled($record->shipping?->provider_shipment_id) && ! in_array($record->shipping?->shipping_status, ['cancelled', 'delivered'], true))
-                ->requiresConfirmation()
-                ->action(function ($record): void {
-                    try {
-                        app(DigiExpressShipmentService::class)->cancel($record->shipping);
-                    } catch (RequestException $exception) {
-                        $providerResponse = $exception->response->json();
-                        $providerErrorCode = data_get($providerResponse, 'error_code');
-                        $providerMessage = data_get($providerResponse, 'message_fa')
-                            ?: data_get($providerResponse, 'message')
-                            ?: $exception->getMessage();
-
-                        Log::channel('digiexpress')->warning('DigiExpress shipment cancellation action was rejected', [
-                            'order_id' => $record->id,
-                            'order_shipping_id' => $record->shipping?->id,
-                            'provider_shipment_id' => $record->shipping?->provider_shipment_id,
-                            'provider_reference_id' => $record->shipping?->provider_reference_id,
-                            'provider_error_code' => $providerErrorCode,
-                            'provider_response' => $providerResponse,
-                        ]);
-
-                        Notification::make()
-                            ->title('لغو مرسوله در دیجی‌اکسپرس انجام نشد')
-                            ->body($providerErrorCode === 1015
-                                ? 'دیجی‌اکسپرس لغو را نپذیرفت، چون یکی از بسته‌ها در وضعیت «در حال لغو» است. وضعیت ارسال را به‌روزرسانی کنید و پس از مشخص‌شدن نتیجه دوباره تلاش کنید.'
-                                : (string) $providerMessage)
-                            ->danger()
-                            ->persistent()
-                            ->send();
-
-                        $this->refreshFormData(['shipping']);
-
-                        return;
-                    }
-
-                    Notification::make()->title('مرسوله لغو شد')->success()->send();
-                    $this->refreshFormData(['shipping']);
-                }),
-
             Action::make('addDigiExpressParcels')
                 ->label('افزودن بسته‌های آماده‌شده')
                 ->icon('heroicon-o-archive-box')
@@ -848,6 +722,131 @@ class ViewOrder extends ViewRecord
                     }
 
                     return Storage::disk('local')->download($path);
+                }),
+
+            Action::make('cancelDigiExpressShipment')
+                ->label('لغو مرسوله')
+                ->icon('heroicon-o-x-circle')
+                ->color('danger')
+                ->authorize(Permission::ShippingEdit->value)
+                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address' && filled($record->shipping?->provider_shipment_id) && ! in_array($record->shipping?->shipping_status, ['cancelled', 'delivered'], true))
+                ->requiresConfirmation()
+                ->action(function ($record): void {
+                    try {
+                        app(DigiExpressShipmentService::class)->cancel($record->shipping);
+                    } catch (RequestException $exception) {
+                        $providerResponse = $exception->response->json();
+                        $providerErrorCode = data_get($providerResponse, 'error_code');
+                        $providerMessage = data_get($providerResponse, 'message_fa')
+                            ?: data_get($providerResponse, 'message')
+                            ?: $exception->getMessage();
+
+                        Log::channel('digiexpress')->warning('DigiExpress shipment cancellation action was rejected', [
+                            'order_id' => $record->id,
+                            'order_shipping_id' => $record->shipping?->id,
+                            'provider_shipment_id' => $record->shipping?->provider_shipment_id,
+                            'provider_reference_id' => $record->shipping?->provider_reference_id,
+                            'provider_error_code' => $providerErrorCode,
+                            'provider_response' => $providerResponse,
+                        ]);
+
+                        Notification::make()
+                            ->title('لغو مرسوله در دیجی‌اکسپرس انجام نشد')
+                            ->body($providerErrorCode === 1015
+                                ? 'دیجی‌اکسپرس لغو را نپذیرفت، چون یکی از بسته‌ها در وضعیت «در حال لغو» است. وضعیت ارسال را به‌روزرسانی کنید و پس از مشخص‌شدن نتیجه دوباره تلاش کنید.'
+                                : (string) $providerMessage)
+                            ->danger()
+                            ->persistent()
+                            ->send();
+
+                        $this->refreshFormData(['shipping']);
+
+                        return;
+                    }
+
+                    Notification::make()->title('مرسوله لغو شد')->success()->send();
+                    $this->refreshFormData(['shipping']);
+                }),
+        ];
+    }
+
+    /** @return array{weight_grams: mixed, length_cm: mixed, width_cm: mixed, height_cm: mixed} */
+    private function digiExpressEstimatedCapacityDefaults(): array
+    {
+        return [
+            'weight_grams' => config('services.digiexpress.estimated_weight_grams'),
+            'length_cm' => config('services.digiexpress.estimated_length_cm'),
+            'width_cm' => config('services.digiexpress.estimated_width_cm'),
+            'height_cm' => config('services.digiexpress.estimated_height_cm'),
+        ];
+    }
+
+    private function hasDigiExpressEstimatedCapacityDefaults(): bool
+    {
+        foreach ($this->digiExpressEstimatedCapacityDefaults() as $value) {
+            if ((! is_int($value) && ! is_string($value)) || filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('changeStatus')
+                ->label('تغییر وضعیت')
+                ->icon('heroicon-o-arrow-path')
+                ->color('warning')
+                ->authorize(Permission::OrderEdit->value)
+                ->modalHeading('تغییر وضعیت سفارش')
+                ->modalDescription('وضعیت جدید سفارش را انتخاب کنید.')
+                ->form([
+                    Select::make('status')
+                        ->label('وضعیت جدید')
+                        ->options([
+                            'pending' => 'در انتظار بررسی',
+                            'confirmed' => 'تایید شده',
+                            'completed' => 'تکمیل شده',
+                            'cancelled' => 'لغو شده',
+                        ])
+                        ->default(fn ($record) => $record->status)
+                        ->required(),
+                ])
+                ->action(function ($record, array $data) {
+                    $record->update(['status' => $data['status']]);
+
+                    Notification::make()
+                        ->title('وضعیت سفارش با موفقیت تغییر یافت')
+                        ->success()
+                        ->send();
+
+                    $this->refreshFormData(['status']);
+                }),
+
+            Action::make('syncToHesabfa')
+                ->label('ارسال به حسابفا')
+                ->icon('heroicon-o-arrow-up-tray')
+                ->color('warning')
+                ->authorize(Permission::HesabfaSync->value)
+                ->action(function ($record) {
+                    $observer = app(HesabfaObserver::class);
+                    $result = $observer->syncOrder($record, force: true);
+
+                    if ($result['success']) {
+                        Notification::make()
+                            ->title($result['message'])
+                            ->success()
+                            ->send();
+                    } else {
+                        Notification::make()
+                            ->title($result['message'])
+                            ->danger()
+                            ->send();
+                    }
+
+                    $this->refreshFormData(['hesabfa_contact_code', 'hesabfa_invoice_number', 'hesabfa_synced_at']);
                 }),
 
             Action::make('edit')
