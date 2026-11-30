@@ -153,4 +153,42 @@ class OrderViewAuthorizationTest extends TestCase
         $this->assertSame('processing', $shipping->fresh()->shipping_status);
         $this->assertDatabaseCount('order_notes', 0);
     }
+
+    public function test_order_event_history_translates_known_codes_and_uses_persian_fallbacks(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $order = $this->order();
+        $shippingMethod = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
+
+        OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $shippingMethod->id,
+            'shipping_method_name' => 'ارسال به آدرس',
+            'shipping_cost' => 0,
+            'provider_reference_id' => (string) $order->id,
+        ]);
+
+        foreach ([
+            ['ParcelFoundCandidateRouteForSelection', 'AwaitingForRouteSelectionAmongFoundOnes'],
+            ['ParcelRequestedInitialRoute', 'AwaitingRegistration'],
+            ['UnmappedProviderEvent', 'UnmappedProviderStatus'],
+        ] as [$progressType, $status]) {
+            DigiExpressWebhookEvent::query()->create([
+                'fingerprint' => hash('sha256', $progressType),
+                'shipment_consignor_reference_id' => (string) $order->id,
+                'progress_type' => $progressType,
+                'shipment_status' => $status,
+                'payload' => [],
+                'processed_at' => now(),
+            ]);
+        }
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->assertSee('مسیرهای پیشنهادی برای بسته پیدا شد')
+            ->assertSee('درخواست بررسی مسیر اولیهٔ بسته')
+            ->assertSee('در انتظار ثبت')
+            ->assertSee('به‌روزرسانی وضعیت ارسال')
+            ->assertSee('وضعیت جدید');
+    }
 }

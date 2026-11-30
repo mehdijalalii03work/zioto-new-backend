@@ -3,9 +3,12 @@
         $eventLabels = [
             'RequestedRouteForEstimatedCapacity' => 'درخواست بررسی مسیر برای ظرفیت تخمینی',
             'FoundCandidateRouteToSelectForEstimatedCapacity' => 'مسیر پیشنهادی پیدا شد',
+            'ParcelFoundCandidateRouteForSelection' => 'مسیرهای پیشنهادی برای بسته پیدا شد',
+            'ParcelRequestedInitialRoute' => 'درخواست بررسی مسیر اولیهٔ بسته',
             'AwaitingForAddingParcelForEstimatedCapacity' => 'آمادهٔ افزودن بسته',
             'ParcelWasAddedToShipment' => 'بسته به مرسوله اضافه شد',
             'ParcelSelectedInitialRoute' => 'مسیر اولیهٔ بسته تأیید شد',
+            'PickedUp' => 'بسته از فروشنده تحویل گرفته شد',
             'LastMileRideStart' => 'سفیر تحویل به سمت مشتری حرکت کرد',
             'FinalRide' => 'آخرین مرحلهٔ توزیع شروع شد',
             'DidOutboundFromPoint' => 'بسته از مرکز توزیع خارج شد',
@@ -18,6 +21,7 @@
             'AwaitingForAddingParcel' => 'در انتظار افزودن بسته',
             'AwaitingForSelectedRouteToBeStarted' => 'در انتظار شروع مسیر انتخاب‌شده',
             'AwaitingForJourneyToBeStarted' => 'در انتظار شروع ارسال',
+            'AwaitingRegistration' => 'در انتظار ثبت',
             'ParcelWasAdded' => 'بسته اضافه شد',
             'InTheRoadBeingDelivering' => 'در مسیر تحویل',
             'WasDeliveredToRecipient' => 'تحویل‌شده به گیرنده',
@@ -44,7 +48,7 @@
 
                             $title = $event->progress_type === 'ParcelWasDeliveredToRecipient'
                                 ? ($isFinalDelivery ? 'تحویل کل مرسوله به گیرنده' : 'تحویل بسته به گیرنده')
-                                : ($eventLabels[$event->progress_type] ?? $event->progress_type ?? 'رویداد ارسال');
+                                : ($eventLabels[$event->progress_type] ?? 'به‌روزرسانی وضعیت ارسال');
 
                             $statuses = array_filter(['مرسوله' => $event->shipment_status, 'پارسل' => $event->parcel_status]);
                             $codes = array_filter(['رویداد' => $event->progress_type, ...$statuses]);
@@ -72,7 +76,7 @@
                                             @foreach ($statuses as $label => $status)
                                                 <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2">
                                                     <dt class="text-gray-600 dark:text-gray-400">{{ $label }}</dt>
-                                                    <dd><bdi class="[overflow-wrap:anywhere]">{{ $statusLabels[$status] ?? $status }}</bdi></dd>
+                                                    <dd><bdi class="[overflow-wrap:anywhere]">{{ $statusLabels[$status] ?? 'وضعیت جدید' }}</bdi></dd>
                                                 </div>
                                             @endforeach
                                         </dl>
