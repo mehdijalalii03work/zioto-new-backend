@@ -193,7 +193,25 @@ class ViewOrder extends ViewRecord
                                                         if ($events->isEmpty()) {
                                                             return new HtmlString('—');
                                                         }
-                                                        $lines = $events->map(fn ($event): string => e(($event->occurred_at?->format('Y-m-d H:i:s') ?? $event->created_at->format('Y-m-d H:i:s')).' · '.($event->shipment_status ?: $event->parcel_status ?: $event->progress_type).' · '.($event->processed_at ? 'پردازش‌شده' : 'در انتظار پردازش')));
+                                                        $lines = $events->map(function ($event): string {
+                                                            $parts = [($event->occurred_at ?? $event->created_at)->format('Y-m-d H:i:s')];
+
+                                                            if (filled($event->progress_type)) {
+                                                                $parts[] = 'رویداد: '.$event->progress_type;
+                                                            }
+
+                                                            if (filled($event->shipment_status)) {
+                                                                $parts[] = 'مرسوله: '.$event->shipment_status;
+                                                            }
+
+                                                            if (filled($event->parcel_status)) {
+                                                                $parts[] = 'پارسل: '.$event->parcel_status;
+                                                            }
+
+                                                            $parts[] = $event->processed_at ? 'پردازش‌شده' : 'در انتظار پردازش';
+
+                                                            return e(implode(' · ', $parts));
+                                                        });
 
                                                         return new HtmlString($lines->implode('<br>'));
                                                     })

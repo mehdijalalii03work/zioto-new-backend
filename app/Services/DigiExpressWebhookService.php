@@ -133,7 +133,10 @@ class DigiExpressWebhookService
         return DigiExpressWebhookEvent::query()
             ->where('shipment_consignor_reference_id', (string) $orderId)
             ->orWhereIn('shipping_service_shipment_id', OrderShipping::query()->where('order_id', $orderId)->whereNotNull('provider_shipment_id')->select('provider_shipment_id'))
-            ->latest('created_at')->limit(100)->get();
+            ->orderByRaw('COALESCE(occurred_at, created_at) DESC')
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
     }
 
     private function applyToOrderShipping(DigiExpressWebhookEvent $event): bool

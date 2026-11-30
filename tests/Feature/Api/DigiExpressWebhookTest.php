@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\OrderShipping;
 use App\Models\ShippingMethod;
+use App\Services\DigiExpressWebhookService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Order\Models\Order;
 use Tests\TestCase;
@@ -98,5 +99,21 @@ class DigiExpressWebhookTest extends TestCase
         $this->assertSame('delivered', $shipping->refresh()->shipping_status);
         $this->assertSame('2026-11-30 15:00:00', $shipping->delivered_at?->toDateTimeString());
         $this->assertDatabaseCount('digiexpress_webhook_events', 2);
+
+        $olderPayload = array_replace($payload, [
+            'occurred_at' => '2026-11-30 14:00:00',
+            'shipment_status' => 'InTheRoadBeingDelivering',
+            'parcel_status' => 'InTheRoadBeingDelivering',
+            'progress_type' => 'LastMileRideStart',
+        ]);
+        $this->postJson('/api/digiexpress/webhook', $olderPayload, $headers)->assertOk();
+
+        $events = app(DigiExpressWebhookService::class)->recentEventsForOrder($shipping->order_id);
+
+        $this->assertSame(
+            ['WasDeliveredToRecipient', 'InTheRoadBeingDelivering', 'InTheRoadBeingDelivering'],
+            $events->pluck('shipment_status')->all(),
+        );
+        $this->assertSame('LastMileRideStart', $events->last()->progress_type);
     }
 }
