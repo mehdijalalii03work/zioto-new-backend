@@ -35,7 +35,7 @@
             <div>
                 <h3 class="rounded-lg bg-gray-50 px-3 py-2 text-sm font-semibold dark:bg-white/5">{{ $date->format('j F Y') }}</h3>
 
-                <ol class="divide-y divide-gray-200 dark:divide-white/10">
+                <ol class="mt-2 divide-y divide-gray-200 dark:divide-white/10">
                     @foreach ($events as $event)
                         @php
                             $timestamp = $event->occurred_at ?? $event->created_at;
@@ -52,7 +52,7 @@
 
                         <li>
                             <details class="group">
-                                <summary class="grid cursor-pointer list-none grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-md px-3 py-3 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:bg-white/5 sm:grid-cols-[1rem_minmax(0,1fr)_5.5rem] [&::-webkit-details-marker]:hidden">
+                                <summary class="grid cursor-pointer list-none grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-md px-3 py-3 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:bg-white/10 sm:grid-cols-[1rem_minmax(0,1fr)_5.5rem] [&::-webkit-details-marker]:hidden">
                                     <x-filament::icon icon="heroicon-m-chevron-left" class="size-4 text-gray-500 transition-transform group-open:-rotate-90" />
                                     <span class="flex min-w-0 flex-wrap items-center gap-2 font-medium">
                                         <bdi class="min-w-0 [overflow-wrap:anywhere]">{{ $title }}</bdi>
