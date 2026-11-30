@@ -286,6 +286,16 @@ class ViewOrder extends ViewRecord
                                                 default => $state ?: '—',
                                             }),
 
+                                        TextEntry::make('shipping.provider_shipment_id')
+                                            ->label('شناسه مرسوله دیجی‌اکسپرس')
+                                            ->placeholder('—')
+                                            ->copyable(),
+
+                                        TextEntry::make('shipping.provider_reference_id')
+                                            ->label('شناسه مرجع دیجی‌اکسپرس')
+                                            ->placeholder('—')
+                                            ->copyable(),
+
                                         ViewEntry::make('digiExpressEventHistory')
                                             ->label('تاریخچه وضعیت ارسال')
                                             ->hiddenLabel()
