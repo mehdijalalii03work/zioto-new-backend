@@ -290,7 +290,12 @@ class DigiExpressShipmentService
             ],
             'destination_address' => [
                 'city_id' => (string) $mapping->digiexpress_city_id,
-                'full_address' => $address->full_address,
+                'full_address' => implode('، ', array_filter([
+                    $address->province?->name,
+                    $address->city?->name,
+                    $address->district,
+                    $address->address_line,
+                ], fn (?string $part): bool => filled($part))),
                 'building_number' => $address->plate,
                 'unit' => $address->unit,
                 'postal_code' => $address->postal_code,

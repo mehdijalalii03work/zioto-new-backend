@@ -26,15 +26,15 @@ class DigiExpressShipmentServiceTest extends TestCase
     public static function parcelConfigurations(): array
     {
         return [
-            'unset' => [null, null, false],
-            'partial' => ['300', null, false],
-            'invalid' => ['300', '4.5', false],
-            'complete' => ['300', '4', true],
+            'unset' => [null, null, false, null, null],
+            'partial' => ['300', null, false, '12', null],
+            'invalid' => ['300', '4.5', false, null, null],
+            'complete' => ['300', '4', true, '12', '3'],
         ];
     }
 
     #[DataProvider('parcelConfigurations')]
-    public function test_it_registers_once_using_the_configured_parcel_or_estimated_capacity(?string $weight, ?string $height, bool $specified): void
+    public function test_it_registers_once_using_the_configured_parcel_or_estimated_capacity(?string $weight, ?string $height, bool $specified, ?string $plate, ?string $unit): void
     {
         config()->set('services.digiexpress.base_url', 'https://api-demo.digiexpress.ir');
         config()->set('services.digiexpress.username', 'merchant-user');
@@ -53,7 +53,15 @@ class DigiExpressShipmentServiceTest extends TestCase
 
         $method = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
         $order = Order::factory()->create(['payment_status' => 'paid']);
-        $address = UserAddress::factory()->create(['user_id' => $order->user_id]);
+        $address = UserAddress::factory()->create([
+            'user_id' => $order->user_id,
+            'district' => 'چیتگر',
+            'address_line' => 'خیابان نمونه',
+            'plate' => $plate,
+            'unit' => $unit,
+            'postal_code' => '1234567890',
+        ]);
+        $expectedAddress = $address->province->name.'، '.$address->city->name.'، چیتگر، خیابان نمونه';
         $order->update(['user_address_id' => $address->id]);
         DigiExpressCity::query()->create(['external_id' => '119', 'name' => 'یزد', 'state_name' => 'یزد']);
         DigiExpressCityMapping::query()->create([
@@ -80,6 +88,10 @@ class DigiExpressShipmentServiceTest extends TestCase
         $this->assertDatabaseHas('order_shippings', ['id' => $shipping->id, 'shipping_status' => 'processing']);
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api-demo.digiexpress.ir/api/v2/shipments'
             && $request['consignor_unique_reference_id'] === str_pad((string) $order->id, 15, '0', STR_PAD_LEFT)
+            && $request['destination_address']['full_address'] === $expectedAddress
+            && $request['destination_address']['building_number'] === $plate
+            && $request['destination_address']['unit'] === $unit
+            && $request['destination_address']['postal_code'] === '1234567890'
             && ($specified
                 ? ! isset($request['max_shipment_capacity_estimation_for_pre_reservation'])
                     && data_get($request->data(), 'parcels.0.weight_grams') === '300'
