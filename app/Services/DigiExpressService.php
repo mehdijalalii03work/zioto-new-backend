@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use UnexpectedValueException;
 
 class DigiExpressService
 {
@@ -41,11 +42,23 @@ class DigiExpressService
 
     public function label(string $parcelIdOrCode): string
     {
-        return $this->send(
+        $response = $this->send(
             'GET',
             '/api/v2/parcels/'.rawurlencode($parcelIdOrCode).'/label',
             headers: ['Accept' => 'application/pdf'],
-        )->body();
+        );
+        $contents = $response->body();
+
+        if (str_starts_with($contents, '%PDF-')) {
+            return $contents;
+        }
+
+        $error = $response->json('error');
+        if (is_string($error) && str_contains($error, 'is not ready to get label yet')) {
+            throw new UnexpectedValueException('لیبل این بسته هنوز آماده نیست. پس از مشخص‌شدن مسیر ارسال، دوباره تلاش کنید.');
+        }
+
+        throw new UnexpectedValueException('دیجی‌اکسپرس فایل PDF لیبل را برنگرداند.');
     }
 
     /** @return array<string, mixed> */

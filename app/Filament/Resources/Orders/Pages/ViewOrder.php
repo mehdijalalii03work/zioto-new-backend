@@ -22,11 +22,13 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
+use UnexpectedValueException;
 
 class ViewOrder extends ViewRecord
 {
@@ -821,7 +823,19 @@ class ViewOrder extends ViewRecord
                 ])
                 ->action(function ($record, array $data) {
                     $parcel = $record->shipping->digiExpressParcels()->findOrFail($data['parcel_id']);
-                    $path = app(DigiExpressShipmentService::class)->downloadParcelLabel($parcel);
+                    try {
+                        $path = app(DigiExpressShipmentService::class)->downloadParcelLabel($parcel);
+                    } catch (UnexpectedValueException|RequestException|ConnectionException $exception) {
+                        Notification::make()
+                            ->title('دریافت لیبل انجام نشد')
+                            ->body($exception instanceof UnexpectedValueException
+                                ? $exception->getMessage()
+                                : 'دریافت فایل لیبل از دیجی‌اکسپرس با خطا روبه‌رو شد.')
+                            ->danger()
+                            ->send();
+
+                        return null;
+                    }
 
                     return Storage::disk('local')->download($path);
                 }),
