@@ -10,7 +10,10 @@ use App\Models\ShippingMethod;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Modules\Order\Models\Order;
 use Tests\TestCase;
@@ -95,5 +98,42 @@ class OrderViewAuthorizationTest extends TestCase
             ->assertSee('ثبت مجدد در دیجی‌اکسپرس')
             ->assertSee('cancelled-shipment-123')
             ->assertActionHidden('addDigiExpressParcels');
+    }
+
+    public function test_provider_cancellation_rejection_shows_notification_without_changing_shipment(): void
+    {
+        config()->set('services.digiexpress.base_url', 'https://demo-digiexpress.digikala.com');
+        config()->set('services.digiexpress.username', 'merchant-user');
+        config()->set('services.digiexpress.password', 'merchant-password');
+        Cache::flush();
+        Http::preventStrayRequests();
+        Http::fake([
+            'demo-digiexpress.digikala.com/api/customers/auth/login' => Http::response(['data' => ['access_token' => 'token']]),
+            'demo-digiexpress.digikala.com/api/v2/shipments/shipment-1015/status/cancel' => Http::response([
+                'error_code' => 1015,
+                'message' => 'Cancelling Shipment With Parcels Having These Statuses Is Not Possible: CancellingShipment',
+            ], 400),
+        ]);
+
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $order = $this->order();
+        $method = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
+        $shipping = OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $method->id,
+            'shipping_method_name' => 'ارسال به آدرس',
+            'shipping_cost' => 100000,
+            'provider_shipment_id' => 'shipment-1015',
+            'provider_reference_id' => '000000000000101',
+            'shipping_status' => 'processing',
+        ]);
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->callAction('cancelDigiExpressShipment');
+
+        Notification::assertNotified('لغو مرسوله در دیجی‌اکسپرس انجام نشد');
+        $this->assertSame('processing', $shipping->fresh()->shipping_status);
+        $this->assertDatabaseCount('order_notes', 0);
     }
 }

@@ -740,7 +740,38 @@ class ViewOrder extends ViewRecord
                 ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address' && filled($record->shipping?->provider_shipment_id) && ! in_array($record->shipping?->shipping_status, ['cancelled', 'delivered'], true))
                 ->requiresConfirmation()
                 ->action(function ($record): void {
-                    app(DigiExpressShipmentService::class)->cancel($record->shipping);
+                    try {
+                        app(DigiExpressShipmentService::class)->cancel($record->shipping);
+                    } catch (RequestException $exception) {
+                        $providerResponse = $exception->response->json();
+                        $providerErrorCode = data_get($providerResponse, 'error_code');
+                        $providerMessage = data_get($providerResponse, 'message_fa')
+                            ?: data_get($providerResponse, 'message')
+                            ?: $exception->getMessage();
+
+                        Log::channel('digiexpress')->warning('DigiExpress shipment cancellation action was rejected', [
+                            'order_id' => $record->id,
+                            'order_shipping_id' => $record->shipping?->id,
+                            'provider_shipment_id' => $record->shipping?->provider_shipment_id,
+                            'provider_reference_id' => $record->shipping?->provider_reference_id,
+                            'provider_error_code' => $providerErrorCode,
+                            'provider_response' => $providerResponse,
+                        ]);
+
+                        Notification::make()
+                            ->title('لغو مرسوله در دیجی‌اکسپرس انجام نشد')
+                            ->body($providerErrorCode === 1015
+                                ? 'دیجی‌اکسپرس لغو را نپذیرفت، چون یکی از بسته‌ها در وضعیت «در حال لغو» است. وضعیت ارسال را به‌روزرسانی کنید و پس از مشخص‌شدن نتیجه دوباره تلاش کنید.'
+                                : (string) $providerMessage)
+                            ->danger()
+                            ->persistent()
+                            ->send();
+
+                        $this->refreshFormData(['shipping']);
+
+                        return;
+                    }
+
                     Notification::make()->title('مرسوله لغو شد')->success()->send();
                     $this->refreshFormData(['shipping']);
                 }),
