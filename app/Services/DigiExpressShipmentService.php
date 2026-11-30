@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\DigiExpressCityMapping;
 use App\Models\DigiExpressParcel;
+use App\Models\OrderNote;
 use App\Models\OrderShipping;
 use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +16,8 @@ use RuntimeException;
 
 class DigiExpressShipmentService
 {
+    private const CANCELLATION_NOTE_TYPE = 'digiexpress_shipment_cancelled';
+
     public function __construct(private readonly DigiExpressService $api) {}
 
     /** @param array<string, mixed> $preparation */
@@ -28,8 +31,19 @@ class DigiExpressShipmentService
             if ($order->payment_status !== 'paid') {
                 throw ValidationException::withMessages(['shipping' => 'ثبت مرسوله پس از پرداخت سفارش ممکن است.']);
             }
-            if (filled($shipping->provider_shipment_id)) {
+            $isRetryAfterCancellation = $shipping->shipping_status === 'cancelled';
+
+            if (filled($shipping->provider_shipment_id) && ! $isRetryAfterCancellation) {
                 return $shipping;
+            }
+
+            if ($isRetryAfterCancellation && filled($shipping->provider_shipment_id)) {
+                $this->recordCancellationNote(
+                    $shipping,
+                    (string) $shipping->provider_shipment_id,
+                    $shipping->provider_reference_id,
+                    ($shipping->provider_status_updated_at ?? now())->format('Y-m-d H:i:s'),
+                );
             }
 
             $address = $order->address()->with(['city', 'province'])->first();
@@ -39,7 +53,9 @@ class DigiExpressShipmentService
                 throw ValidationException::withMessages(['shipping' => 'نشانی سفارش شهر دارای نگاشت تأییدشده ندارد.']);
             }
 
-            $reference = str_pad((string) $order->id, 15, '0', STR_PAD_LEFT);
+            $reference = $isRetryAfterCancellation
+                ? $this->newUniqueConsignorReferenceId()
+                : str_pad((string) $order->id, 15, '0', STR_PAD_LEFT);
             $estimatedMode = Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'estimated';
             $payload = $this->shipmentPayload($order, $address, $mapping, $reference, $preparation, $estimatedMode);
 
@@ -68,7 +84,14 @@ class DigiExpressShipmentService
                     );
                 }
             } catch (\Throwable $exception) {
-                $shipping->forceFill(['carrier_code' => 'digiexpress', 'provider_reference_id' => $reference, 'shipping_status' => 'manual_review', 'provider_error' => mb_substr($exception->getMessage(), 0, 65000)])->save();
+                $shipping->forceFill([
+                    'carrier_code' => 'digiexpress',
+                    'provider_shipment_id' => $isRetryAfterCancellation ? null : $shipping->provider_shipment_id,
+                    'provider_reference_id' => $reference,
+                    'provider_status' => null,
+                    'shipping_status' => 'manual_review',
+                    'provider_error' => mb_substr($exception->getMessage(), 0, 65000),
+                ])->save();
                 Log::channel('digiexpress')->error('DigiExpress shipment registration failed', [
                     'order_id' => $order->id,
                     'order_shipping_id' => $shipping->id,
@@ -102,6 +125,10 @@ class DigiExpressShipmentService
     /** @param list<array{weight_grams:int,dimensions_cm:list<int>,consignor_reference_id?:string}> $parcels */
     public function addPreparedParcels(OrderShipping $shipping, array $parcels): void
     {
+        if (in_array($shipping->shipping_status, ['cancelled', 'delivered'], true)) {
+            throw ValidationException::withMessages(['parcels' => 'به مرسولهٔ لغوشده یا تحویل‌شده نمی‌توان بسته اضافه کرد.']);
+        }
+
         if (! filled($shipping->provider_shipment_id)) {
             throw ValidationException::withMessages(['parcels' => 'ابتدا مرسوله را ثبت کنید.']);
         }
@@ -151,16 +178,65 @@ class DigiExpressShipmentService
 
     public function cancel(OrderShipping $shipping): void
     {
+        if ($shipping->shipping_status === 'cancelled') {
+            return;
+        }
+
         if (! filled($shipping->provider_shipment_id)) {
             throw ValidationException::withMessages(['shipping' => 'مرسوله ثبت‌شده‌ای برای لغو وجود ندارد.']);
         }
+
+        $shipmentId = (string) $shipping->provider_shipment_id;
+        $referenceId = $shipping->provider_reference_id;
         $response = $this->api->cancelShipment($shipping->provider_shipment_id);
+        $cancelledAt = now();
+
+        DB::transaction(function () use ($shipping, $shipmentId, $referenceId, $cancelledAt): void {
+            $lockedShipping = OrderShipping::query()->lockForUpdate()->findOrFail($shipping->id);
+
+            if ($lockedShipping->shipping_status === 'cancelled') {
+                return;
+            }
+
+            $lockedShipping->forceFill(['shipping_status' => 'cancelled', 'provider_status_updated_at' => $cancelledAt])->save();
+            $this->recordCancellationNote($lockedShipping, $shipmentId, $referenceId, $cancelledAt->format('Y-m-d H:i:s'));
+        });
+
         Log::channel('digiexpress')->info('DigiExpress shipment cancellation succeeded', [
             'order_shipping_id' => $shipping->id,
-            'provider_shipment_id' => $shipping->provider_shipment_id,
+            'provider_shipment_id' => $shipmentId,
+            'provider_reference_id' => $referenceId,
             'provider_response' => $response,
         ]);
-        $shipping->forceFill(['shipping_status' => 'cancelled', 'provider_status_updated_at' => now()])->save();
+    }
+
+    private function recordCancellationNote(OrderShipping $shipping, string $shipmentId, ?string $referenceId, string $cancelledAt): void
+    {
+        $notePrefix = "شناسه مرسوله: {$shipmentId}";
+
+        if (OrderNote::query()
+            ->where('order_id', $shipping->order_id)
+            ->where('type', self::CANCELLATION_NOTE_TYPE)
+            ->where('note', 'like', '%'.$notePrefix.'%')
+            ->exists()) {
+            return;
+        }
+
+        $note = "مرسولهٔ دیجی‌اکسپرس لغو شد | شناسه مرسوله: {$shipmentId} | شناسه مرجع: ".($referenceId ?: '—')." | زمان لغو: {$cancelledAt}";
+        $shipping->order()->firstOrFail()->addNote($note, self::CANCELLATION_NOTE_TYPE, false);
+    }
+
+    private function newUniqueConsignorReferenceId(): string
+    {
+        do {
+            $referenceId = (string) random_int(100000000000000, 999999999999999);
+        } while (OrderShipping::query()->where('provider_reference_id', $referenceId)->exists()
+            || OrderNote::query()
+                ->where('type', self::CANCELLATION_NOTE_TYPE)
+                ->where('note', 'like', '%شناسه مرجع: '.$referenceId.'%')
+                ->exists());
+
+        return $referenceId;
     }
 
     /** @param array<string, mixed> $preparation @return array<string, mixed> */

@@ -422,6 +422,19 @@ class ViewOrder extends ViewRecord
                                                 return new HtmlString(implode('<br>', $items) ?: '<span class="text-muted-foreground">—</span>');
                                             }),
 
+                                        RepeatableEntry::make('orderNotes')
+                                            ->label('یادداشت‌های داخلی')
+                                            ->state(fn ($record) => $record->orderNotes()
+                                                ->where('is_customer_note', false)
+                                                ->limit(10)
+                                                ->get())
+                                            ->schema([
+                                                TextEntry::make('note')->label('متن یادداشت'),
+                                                TextEntry::make('created_at')->label('زمان ثبت')->dateTime('Y/m/d H:i'),
+                                            ])
+                                            ->visible(fn ($record): bool => $record->orderNotes()->where('is_customer_note', false)->exists())
+                                            ->columnSpanFull(),
+
                                         Grid::make(1)
                                             ->schema([
                                                 TextEntry::make('hesabfa_contact_code')
@@ -489,11 +502,15 @@ class ViewOrder extends ViewRecord
     {
         return [
             Action::make('registerDigiExpressShipment')
-                ->label('ثبت در دیجی‌اکسپرس')
+                ->label(fn ($record): string => $record->shipping?->shipping_status === 'cancelled'
+                    ? 'ثبت مجدد در دیجی‌اکسپرس'
+                    : 'ثبت در دیجی‌اکسپرس')
                 ->icon('heroicon-o-truck')
                 ->color('primary')
                 ->authorize(Permission::ShippingEdit->value)
-                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address' && blank($record->shipping?->provider_shipment_id))
+                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address'
+                    && ($record->shipping?->shipping_status === 'cancelled'
+                        || (blank($record->shipping?->provider_shipment_id) && $record->shipping?->shipping_status !== 'manual_review')))
                 ->modalHeading('ثبت مرسوله')
                 ->modal(fn (): bool => Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'specified' || ! $this->hasDigiExpressEstimatedCapacityDefaults())
                 ->fillForm(fn (): array => $this->digiExpressEstimatedCapacityDefaults())
@@ -732,7 +749,10 @@ class ViewOrder extends ViewRecord
                 ->label('افزودن بسته‌های آماده‌شده')
                 ->icon('heroicon-o-archive-box')
                 ->authorize(Permission::ShippingEdit->value)
-                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address' && filled($record->shipping?->provider_shipment_id) && Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'estimated')
+                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address'
+                    && filled($record->shipping?->provider_shipment_id)
+                    && ! in_array($record->shipping?->shipping_status, ['cancelled', 'delivered'], true)
+                    && Setting::getValue('digiexpress_parcel_mode', 'estimated') === 'estimated')
                 ->form([
                     Repeater::make('parcels')->label('بسته‌ها')->schema([
                         TextInput::make('weight_grams')->label('وزن (گرم)')->numeric()->minValue(1)->required(),
