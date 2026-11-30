@@ -38,7 +38,21 @@ class DigiExpressWebhookService
                 ]);
 
                 if ($inserted === 0) {
-                    return ['duplicate' => true, 'event_id' => null, 'processed' => false];
+                    $shipmentId = $payload['shipping_service_shipment_id'] ?? null;
+                    $reconciled = false;
+
+                    if (($payload['shipment_status'] ?? null) === 'WasDeliveredToRecipient' && filled($shipmentId)) {
+                        $reconciled = OrderShipping::query()
+                            ->where('provider_shipment_id', $shipmentId)
+                            ->where('provider_status', 'WasDeliveredToRecipient')
+                            ->where('shipping_status', 'processing')
+                            ->update([
+                                'shipping_status' => 'delivered',
+                                'delivered_at' => DB::raw('COALESCE(provider_status_updated_at, CURRENT_TIMESTAMP)'),
+                            ]) > 0;
+                    }
+
+                    return ['duplicate' => true, 'event_id' => null, 'processed' => $reconciled];
                 }
 
                 $event = DigiExpressWebhookEvent::query()->where('fingerprint', $fingerprint)->firstOrFail();
@@ -225,7 +239,8 @@ class DigiExpressWebhookService
         $rawStatus = (string) ($event->shipment_status ?? $event->parcel_status ?? '');
         $status = Str::lower($rawStatus);
 
-        if (str_contains($status, 'deliver') && (str_contains($status, 'success') || str_contains($status, 'customer') || $status === 'delivered')) {
+        if ($status === 'wasdeliveredtorecipient'
+            || (str_contains($status, 'deliver') && (str_contains($status, 'success') || str_contains($status, 'customer') || $status === 'delivered'))) {
             return 'delivered';
         }
 
