@@ -61,7 +61,9 @@ class HesabfaDiscountInvoiceTest extends TestCase
 
         $this->assertCount(3, $items);
         $this->assertSame(2_000_000, $items[0]['unitPrice']);
-        $this->assertSame(-200_000, $items[1]['unitPrice']);
+        $this->assertSame(200_000, $items[0]['discount']);
+        $this->assertSame(1, $items[1]['unitPrice']);
+        $this->assertSame(1, $items[1]['discount']);
         $this->assertSame('1212', $items[1]['itemCode']);
         $this->assertSame('تخفیف کد SAVE200', $items[1]['description']);
         $this->assertSame(72_000, $items[2]['unitPrice'] + $items[2]['tax']);

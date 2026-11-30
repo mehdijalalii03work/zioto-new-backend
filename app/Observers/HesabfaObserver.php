@@ -318,6 +318,8 @@ class HesabfaObserver
         $items = array_merge($items, $productItems);
         $rowNumber += count($productItems);
 
+        $items = $this->applyOrderDiscountToProductItems($items, (int) $order->discount_amount);
+
         $shippingItem = $this->buildShippingItem($order, $rowNumber);
         if ($shippingItem) {
             $items[] = $shippingItem;
@@ -390,10 +392,29 @@ class HesabfaObserver
             'itemCode' => config('hesabfa.discount_item_code'),
             'unit' => config('hesabfa.default_unit', 'عدد'),
             'quantity' => 1,
-            'unitPrice' => -$discountAmount,
-            'discount' => 0,
+            // Hesabfa rejects zero and negative unit prices. The monetary
+            // discount is applied to product rows in buildInvoiceItems().
+            'unitPrice' => 1,
+            'discount' => 1,
             'tax' => 0,
         ];
+    }
+
+    private function applyOrderDiscountToProductItems(array $items, int $discountAmount): array
+    {
+        foreach ($items as &$item) {
+            if ($discountAmount <= 0) {
+                break;
+            }
+
+            $availableAmount = max(0, ($item['unitPrice'] * $item['quantity']) - $item['discount']);
+            $appliedDiscount = min($discountAmount, $availableAmount);
+            $item['discount'] += $appliedDiscount;
+            $discountAmount -= $appliedDiscount;
+        }
+        unset($item);
+
+        return $items;
     }
 
     private function buildProductItems(Order $order, int $startRowNumber): array|false
