@@ -46,7 +46,7 @@ class DigiExpressShipmentService
                 );
             }
 
-            $address = $order->address()->with(['city', 'province'])->first();
+            $address = $order->address()->first();
             $mapping = $address?->city_id ? DigiExpressCityMapping::query()
                 ->where('city_id', $address->city_id)->where('is_verified', true)->where('is_destination_enabled', true)->first() : null;
             if (! $address || ! $mapping) {
@@ -291,8 +291,6 @@ class DigiExpressShipmentService
             'destination_address' => [
                 'city_id' => (string) $mapping->digiexpress_city_id,
                 'full_address' => implode('، ', array_filter([
-                    $address->province?->name,
-                    $address->city?->name,
                     $address->district,
                     $address->address_line,
                 ], fn (?string $part): bool => filled($part))),

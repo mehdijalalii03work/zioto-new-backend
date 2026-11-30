@@ -61,7 +61,6 @@ class DigiExpressShipmentServiceTest extends TestCase
             'unit' => $unit,
             'postal_code' => '1234567890',
         ]);
-        $expectedAddress = $address->province->name.'، '.$address->city->name.'، چیتگر، خیابان نمونه';
         $order->update(['user_address_id' => $address->id]);
         DigiExpressCity::query()->create(['external_id' => '119', 'name' => 'یزد', 'state_name' => 'یزد']);
         DigiExpressCityMapping::query()->create([
@@ -88,7 +87,8 @@ class DigiExpressShipmentServiceTest extends TestCase
         $this->assertDatabaseHas('order_shippings', ['id' => $shipping->id, 'shipping_status' => 'processing']);
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api-demo.digiexpress.ir/api/v2/shipments'
             && $request['consignor_unique_reference_id'] === str_pad((string) $order->id, 15, '0', STR_PAD_LEFT)
-            && $request['destination_address']['full_address'] === $expectedAddress
+            && $request['destination_address']['full_address'] === 'چیتگر، خیابان نمونه'
+            && $request['destination_address']['city_id'] === '119'
             && $request['destination_address']['building_number'] === $plate
             && $request['destination_address']['unit'] === $unit
             && $request['destination_address']['postal_code'] === '1234567890'
