@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
+use App\Models\DigiExpressWebhookEvent;
 use App\Models\OrderShipping;
 use App\Models\ShippingMethod;
 use App\Models\User;
@@ -93,10 +94,25 @@ class OrderViewAuthorizationTest extends TestCase
             false,
         );
 
+        foreach (['InTheRoadBeingDelivering', 'WasDeliveredToRecipient'] as $status) {
+            DigiExpressWebhookEvent::query()->create([
+                'fingerprint' => hash('sha256', $status),
+                'shipping_service_shipment_id' => 'cancelled-shipment-123',
+                'progress_type' => 'ParcelWasDeliveredToRecipient',
+                'shipment_status' => $status,
+                'parcel_status' => 'WasDeliveredToRecipient',
+                'payload' => [],
+                'processed_at' => now(),
+            ]);
+        }
+
         Livewire::actingAs($admin, 'web')
             ->test(ViewOrder::class, ['record' => $order->getKey()])
             ->assertSee('ثبت مجدد در دیجی‌اکسپرس')
             ->assertSee('cancelled-shipment-123')
+            ->assertSee('تحویل بسته به گیرنده')
+            ->assertSee('تحویل کل مرسوله به گیرنده')
+            ->assertSee('ParcelWasDeliveredToRecipient')
             ->assertActionHidden('addDigiExpressParcels');
     }
 

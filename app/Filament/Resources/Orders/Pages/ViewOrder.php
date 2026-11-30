@@ -15,6 +15,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Components\ViewEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Actions as SchemaActions;
@@ -186,35 +187,10 @@ class ViewOrder extends ViewRecord
                                                     ->placeholder('—')
                                                     ->columnSpanFull(),
 
-                                                TextEntry::make('digiExpressEventHistory')
+                                                ViewEntry::make('digiExpressEventHistory')
                                                     ->label('تاریخچه وضعیت ارسال')
-                                                    ->state(function ($record): HtmlString {
-                                                        $events = app(DigiExpressWebhookService::class)->recentEventsForOrder((int) $record->id);
-                                                        if ($events->isEmpty()) {
-                                                            return new HtmlString('—');
-                                                        }
-                                                        $lines = $events->map(function ($event): string {
-                                                            $parts = [($event->occurred_at ?? $event->created_at)->format('Y-m-d H:i:s')];
-
-                                                            if (filled($event->progress_type)) {
-                                                                $parts[] = 'رویداد: '.$event->progress_type;
-                                                            }
-
-                                                            if (filled($event->shipment_status)) {
-                                                                $parts[] = 'مرسوله: '.$event->shipment_status;
-                                                            }
-
-                                                            if (filled($event->parcel_status)) {
-                                                                $parts[] = 'پارسل: '.$event->parcel_status;
-                                                            }
-
-                                                            $parts[] = $event->processed_at ? 'پردازش‌شده' : 'در انتظار پردازش';
-
-                                                            return e(implode(' · ', $parts));
-                                                        });
-
-                                                        return new HtmlString($lines->implode('<br>'));
-                                                    })
+                                                    ->view('filament.components.digiexpress-event-history')
+                                                    ->state(fn ($record) => app(DigiExpressWebhookService::class)->recentEventsForOrder((int) $record->id))
                                                     ->columnSpanFull(),
 
                                                 TextEntry::make('installment_fee')
