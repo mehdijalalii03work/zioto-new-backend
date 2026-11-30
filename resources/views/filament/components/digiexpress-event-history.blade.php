@@ -36,7 +36,7 @@
                 <details>
                     <summary class="cursor-pointer">
                         <span class="font-medium"><bdi>{{ $title }}</bdi></span>
-                        <time dir="ltr" class="mx-2 text-sm text-gray-600 dark:text-gray-400">{{ ($event->occurred_at ?? $event->created_at)->format('Y-m-d H:i:s') }}</time>
+                        <time dir="ltr" class="mx-2 text-sm text-gray-600 dark:text-gray-400">{{ \Morilog\Jalali\Jalalian::fromDateTime($event->occurred_at ?? $event->created_at)->format('Y/m/d H:i:s') }}</time>
                         @unless ($event->processed_at)
                             <span class="text-sm">در انتظار پردازش</span>
                         @endunless
@@ -61,8 +61,9 @@
                             @endif
                         @endforeach
 
-                        <div><dt class="inline font-medium">پردازش</dt> <dd class="inline">{{ $event->processed_at ? 'پردازش‌شده' : 'در انتظار پردازش' }}</dd></div>
                     </dl>
+
+                    <p class="text-sm">{{ $event->processed_at ? 'پردازش‌شده' : 'در انتظار پردازش' }}</p>
                 </details>
             </li>
         @empty

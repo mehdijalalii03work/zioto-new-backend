@@ -158,22 +158,6 @@ class ViewOrder extends ViewRecord
                                                     ->formatStateUsing(fn ($state): string => $state ? number_format($state).' ریال' : '0')
                                                     ->placeholder('-'),
 
-                                                TextEntry::make('shipping.shipping_status')
-                                                    ->label('وضعیت ارسال')
-                                                    ->badge()
-                                                    ->formatStateUsing(fn (?string $state): string => match ($state) {
-                                                        'processing' => 'در حال بررسی',
-                                                        'route_searching' => 'یافتن مسیر',
-                                                        'route_found' => 'مسیر پیدا شد',
-                                                        'awaiting_pickup' => 'در انتظار ارسال',
-                                                        'in_transit' => 'در حال ارسال',
-                                                        'delivered' => 'تحویل‌شده',
-                                                        'failed', 'manual_review' => 'نیازمند بررسی دستی',
-                                                        'manual_fallback' => 'شرکت جایگزین ثبت شد',
-                                                        'cancelled' => 'لغو شده',
-                                                        default => $state ?: '—',
-                                                    }),
-
                                                 TextEntry::make('shipping.carrier_code')
                                                     ->label('شرکت حمل (داخلی)')
                                                     ->placeholder('—'),
@@ -185,12 +169,6 @@ class ViewOrder extends ViewRecord
                                                 TextEntry::make('shipping.provider_error')
                                                     ->label('خطای آخر ارسال')
                                                     ->placeholder('—')
-                                                    ->columnSpanFull(),
-
-                                                ViewEntry::make('digiExpressEventHistory')
-                                                    ->label('تاریخچه وضعیت ارسال')
-                                                    ->view('filament.components.digiexpress-event-history')
-                                                    ->state(fn ($record) => app(DigiExpressWebhookService::class)->recentEventsForOrder((int) $record->id))
                                                     ->columnSpanFull(),
 
                                                 TextEntry::make('installment_fee')
@@ -286,6 +264,34 @@ class ViewOrder extends ViewRecord
                                             ->state(fn ($record): ?string => $record->address?->full_address ?? data_get($record->shipping_address_snapshot, 'address'))
                                             ->columnSpanFull(),
 
+                                    ])->columnSpanFull(),
+
+                                Fieldset::make('تاریخچه وضعیت ارسال')
+                                    ->schema([
+                                        TextEntry::make('shipping.shipping_status')
+                                            ->label('وضعیت فعلی ارسال')
+                                            ->placeholder('—')
+                                            ->columnSpanFull()
+                                            ->badge()
+                                            ->formatStateUsing(fn (?string $state): string => match ($state) {
+                                                'processing' => 'در حال بررسی',
+                                                'route_searching' => 'یافتن مسیر',
+                                                'route_found' => 'مسیر پیدا شد',
+                                                'awaiting_pickup' => 'در انتظار ارسال',
+                                                'in_transit' => 'در حال ارسال',
+                                                'delivered' => 'تحویل‌شده',
+                                                'failed', 'manual_review' => 'نیازمند بررسی دستی',
+                                                'manual_fallback' => 'شرکت جایگزین ثبت شد',
+                                                'cancelled' => 'لغو شده',
+                                                default => $state ?: '—',
+                                            }),
+
+                                        ViewEntry::make('digiExpressEventHistory')
+                                            ->label('تاریخچه وضعیت ارسال')
+                                            ->hiddenLabel()
+                                            ->view('filament.components.digiexpress-event-history')
+                                            ->state(fn ($record) => app(DigiExpressWebhookService::class)->recentEventsForOrder((int) $record->id))
+                                            ->columnSpanFull(),
                                     ])->columnSpanFull(),
 
                                 // ---------- اقلام سفارش ----------
