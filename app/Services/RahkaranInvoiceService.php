@@ -266,26 +266,34 @@ class RahkaranInvoiceService
     private function ensureCustomerAddress(Order $order, int $customerId): ?int
     {
         $address = $order->address;
-        if (! $address || $address->rahkaran_address_id) {
-            return $address?->rahkaran_address_id;
+        if (! $address) {
+            return null;
         }
 
-        $regionalDivisionRef = ($this->settings->get('regional_division_refs') ?? [])[$address->city_id]
-            ?? $this->settings->get('default_regional_division_ref');
-        $regionalDivisionRef = filter_var($regionalDivisionRef, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if ($regionalDivisionRef === false) {
-            throw new RuntimeException("ناحیهٔ راهکاران برای شهر {$address->city_id} تنظیم نشده است.");
+        $details = $address->full_address;
+        $postalCode = (string) $address->postal_code;
+        $addressId = $this->rahkaran->findShippingAddressId($customerId, $details, $postalCode);
+        if ($addressId === null) {
+            $regionalDivisionRef = ($this->settings->get('regional_division_refs') ?? [])[$address->city_id]
+                ?? $this->settings->get('default_regional_division_ref');
+            $regionalDivisionRef = filter_var($regionalDivisionRef, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($regionalDivisionRef === false) {
+                throw new RuntimeException("ناحیهٔ راهکاران برای شهر {$address->city_id} تنظیم نشده است.");
+            }
+
+            $this->rahkaran->createCustomerAddress($customerId, [
+                'regional_division_ref' => $regionalDivisionRef,
+                'details' => $address->full_address,
+                'phone' => (string) $address->receiver_phone,
+                'zip_code' => (string) $address->postal_code,
+                'name' => (string) ($address->label ?: 'آدرس سفارش سایت'),
+            ]);
+
+            $addressId = $this->rahkaran->findShippingAddressId($customerId, $details, $postalCode);
         }
 
-        $addressId = $this->rahkaran->createCustomerAddress($customerId, [
-            'regional_division_ref' => $regionalDivisionRef,
-            'details' => $address->full_address,
-            'phone' => (string) $address->receiver_phone,
-            'zip_code' => (string) $address->postal_code,
-            'name' => (string) ($address->label ?: 'آدرس سفارش سایت'),
-        ]);
-        if (! $addressId) {
-            throw new RuntimeException('شناسه آدرس مشتری از راهکاران دریافت نشد.');
+        if ($addressId === null) {
+            throw new RuntimeException('شناسه نشانی ارسال کالا از راهکاران دریافت نشد.');
         }
 
         $address->forceFill(['rahkaran_address_id' => $addressId])->save();
@@ -313,23 +321,12 @@ class RahkaranInvoiceService
             throw new RuntimeException('آدرس سفارش برای ساخت آدرس معتبر جدید در راهکاران موجود نیست.');
         }
 
-        $failedAddressId = (int) data_get($failedInvoices->first()->payload, 'addressId', 0);
         $customerId = (int) ($order->rahkaran_customer_id ?: data_get($failedInvoices->first()->payload, 'customerId', 0));
         if ($customerId <= 0) {
             $customerId = $this->findCustomerId($order);
         }
 
-        $currentAddressId = (int) $address->rahkaran_address_id;
-        if (! $forceRefresh && $currentAddressId > 0 && $currentAddressId !== $failedAddressId) {
-            $addressId = $currentAddressId;
-        } else {
-            $address->forceFill(['rahkaran_address_id' => null])->save();
-            $addressId = $this->ensureCustomerAddress($order, $customerId);
-        }
-
-        if (! $addressId) {
-            throw new RuntimeException('شناسه آدرس معتبر از راهکاران دریافت نشد.');
-        }
+        $addressId = $this->ensureCustomerAddress($order, $customerId);
 
         DB::transaction(function () use ($order, $invoices, $customerId, $addressId): void {
             foreach ($invoices->whereNull('remote_id') as $invoice) {

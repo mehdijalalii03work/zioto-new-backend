@@ -91,15 +91,19 @@ class RahkaranInvoiceTest extends TestCase
 
         $gateway = $this->mock(RahkaranService::class);
         $gateway->shouldReceive('isConfigured')->andReturnTrue();
+        $lookup = $gateway->shouldReceive('findShippingAddressId')
+            ->with(1, $address->full_address, (string) $address->postal_code);
         if ($expectedRef === null) {
+            $lookup->once()->andReturnNull();
             $gateway->shouldNotReceive('createCustomerAddress');
             $gateway->shouldNotReceive('placeInvoice');
         } else {
+            $lookup->twice()->andReturn(null, 123);
             $gateway->shouldReceive('createCustomerAddress')->once()
                 ->withArgs(fn (int $customerId, array $data): bool => $customerId === 1
                     && $data['regional_division_ref'] === $expectedRef
                     && str_starts_with($data['details'], 'آذربایجان شرقی، تبریز، '))
-                ->andReturn(123);
+                ->andReturn(509135);
             $gateway->shouldReceive('placeInvoice')->once()
                 ->withArgs(fn (array $payload): bool => $payload['addressId'] === '123')
                 ->andReturn(106);
@@ -230,13 +234,15 @@ class RahkaranInvoiceTest extends TestCase
 
         $gateway = $this->mock(RahkaranService::class);
         $gateway->shouldReceive('isConfigured')->andReturnTrue();
+        $gateway->shouldReceive('findShippingAddressId')->twice()
+            ->with(1, $address->full_address, (string) $address->postal_code)
+            ->andReturn(2004807, 2004808);
+        $gateway->shouldNotReceive('createCustomerAddress');
         $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $payload): bool => $payload['addressId'] === '2004807')
             ->andThrow(new RequestException(new Response(new \GuzzleHttp\Psr7\Response(500, [], 'SystemGroup.Framework.Exceptions.SgException: آدرس مشتری نامعتبر است'))));
-        $gateway->shouldReceive('createCustomerAddress')->once()
-            ->withArgs(fn (int $customerId, array $data): bool => $customerId === 1 && $data['regional_division_ref'] === 41588)
-            ->andReturn(509135);
         $gateway->shouldReceive('placeInvoice')->once()
-            ->withArgs(fn (array $payload): bool => $payload['addressId'] === '509135')
+            ->withArgs(fn (array $payload): bool => $payload['addressId'] === '2004808')
             ->andReturn(106);
 
         $service = app(RahkaranInvoiceService::class);
@@ -244,8 +250,8 @@ class RahkaranInvoiceTest extends TestCase
         $result = $service->syncOrder($order, force: true, refreshCustomerAddress: true);
 
         $this->assertTrue($result['success'], $result['message']);
-        $this->assertSame(509135, $address->refresh()->rahkaran_address_id);
-        $this->assertSame('509135', $order->rahkaranInvoices()->where('sales_area_id', 6)->firstOrFail()->payload['addressId']);
+        $this->assertSame(2004808, $address->refresh()->rahkaran_address_id);
+        $this->assertSame('2004808', $order->rahkaranInvoices()->where('sales_area_id', 6)->firstOrFail()->payload['addressId']);
     }
 
     public function test_legacy_invoice_and_unapproved_services_never_trigger_submission(): void

@@ -51,6 +51,32 @@ class RahkaranServiceTest extends TestCase
         Http::assertSentCount(4);
     }
 
+    public function test_shipping_address_lookup_prefers_the_latest_matching_delivery_address(): void
+    {
+        Http::preventStrayRequests();
+        Cache::put('rahkaran:session-cookies', ['sg-auth-sg' => 'test-session']);
+        $url = self::BASE_URL.'/Sales/PartyManagement/Services/PartyManagementService.svc/GetCustomerList';
+        $address = ['Details' => 'نشانی سفارش', 'ZipCode' => '1234567890', 'Type' => 1];
+
+        Http::fake([$url => Http::response([[
+            'ID' => 30567,
+            'Addresses' => [
+                [...$address, 'ID' => 2004808],
+                [...$address, 'ID' => 2004754],
+                [...$address, 'ID' => 2004810, 'Type' => 2],
+                [...$address, 'ID' => 2004811, 'ZipCode' => '0987654321'],
+                [...$address, 'ID' => 2004812, 'Details' => 'نشانی دیگر'],
+            ],
+        ]])]);
+
+        $id = app(RahkaranService::class)->findShippingAddressId(30567, 'نشانی سفارش', '1234567890');
+
+        $this->assertSame(2004808, $id);
+        Http::assertSent(fn (Request $request): bool => $request->url() === $url
+            && $request->method() === 'POST'
+            && $request['MasterEntityID'] === 30567);
+    }
+
     public function test_invoice_request_logs_a_copyable_curl_command_when_enabled(): void
     {
         config(['rahkaran.log_invoice_curl' => true]);

@@ -141,6 +141,40 @@ class RahkaranService
         return $customerId ? (int) $customerId : null;
     }
 
+    public function findShippingAddressId(int $customerId, string $details, string $postalCode): ?int
+    {
+        $now = now();
+        $toDate = '/Date('.$now->getTimestampMs().$now->format('O').')/';
+        $response = $this->post($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/GetCustomerList'), [
+            'MasterEntityID' => $customerId,
+            'PageIndex' => 1,
+            'PageSize' => 1,
+            'FromDate' => '/Date(0+0330)/',
+            'ToDate' => $toDate,
+            'LastModificationDate' => $toDate,
+        ]);
+        $customers = $this->decode($response->throw()->json());
+        $customer = $customers[0] ?? null;
+        if ((int) ($customer['ID'] ?? 0) !== $customerId || ! array_key_exists('Addresses', $customer)
+            || ($customer['Addresses'] !== null && ! is_array($customer['Addresses']))) {
+            throw new RuntimeException('فهرست نشانی‌های مشتری از راهکاران دریافت نشد.');
+        }
+
+        $addressId = null;
+        foreach ($customer['Addresses'] ?? [] as $address) {
+            if ((int) ($address['Type'] ?? 0) === 1
+                && trim((string) ($address['Details'] ?? '')) === trim($details)
+                && trim((string) ($address['ZipCode'] ?? '')) === trim($postalCode)) {
+                $id = (int) ($address['ID'] ?? 0);
+                if ($id > 0) {
+                    $addressId = max($addressId ?? 0, $id);
+                }
+            }
+        }
+
+        return $addressId;
+    }
+
     public function createCustomerAddress(int $customerId, array $address): ?int
     {
         $result = $this->callBusinessRule('ایجاد آدرس جدید برای مشتری', [

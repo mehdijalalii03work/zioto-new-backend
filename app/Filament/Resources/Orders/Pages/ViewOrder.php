@@ -536,8 +536,8 @@ class ViewOrder extends ViewRecord
                     && $record->rahkaran_sync_status !== 'success'
                     && $record->address()->exists()
                     && $record->rahkaranInvoices()->whereNull('remote_id')->exists())
-                ->modalHeading('ساخت آدرس جدید و ارسال مجدد')
-                ->modalDescription('برای این مشتری یک آدرس تازه در راهکاران ساخته می‌شود و فاکتورهای ثبت‌نشده با شناسهٔ جدید ارسال می‌شوند. اگر فاکتوری قبلاً در راهکاران ثبت شده، ابتدا وضعیت آن را تطبیق دهید تا از ثبت تکراری جلوگیری شود.')
+                ->modalHeading('اصلاح آدرس و ارسال مجدد')
+                ->modalDescription('نشانی سفارش در راهکاران تطبیق داده می‌شود و فاکتورهای ثبت‌نشده با شناسهٔ نشانی ارسال کالا فرستاده می‌شوند. اگر فاکتوری قبلاً در راهکاران ثبت شده، ابتدا وضعیت آن را تطبیق دهید تا از ثبت تکراری جلوگیری شود.')
                 ->requiresConfirmation()
                 ->action(function ($record): void {
                     $result = app(RahkaranInvoiceService::class)->syncOrder($record, force: true, refreshCustomerAddress: true);
