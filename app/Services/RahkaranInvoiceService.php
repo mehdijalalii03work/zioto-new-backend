@@ -83,11 +83,9 @@ class RahkaranInvoiceService
     private function prepareInvoices(Order $order): void
     {
         $isTapsi = filled($order->tapsi_order_id);
-        $notes = json_decode((string) $order->notes, true) ?: [];
         if (! $isTapsi && ((int) $order->discount_amount !== 0
-            || (int) ($order->shipping?->shipping_cost ?? 0) !== 0
-            || (int) ($notes['installment_fee'] ?? 0) !== 0)) {
-            throw new RuntimeException('ثبت سند حوزه آنلاین - خدمات برای هزینه ارسال، کارمزد یا تخفیف هنوز آماده نیست.');
+            || (int) ($order->shipping?->shipping_cost ?? 0) !== 0)) {
+            throw new RuntimeException('ثبت سند حوزه آنلاین - خدمات برای هزینه ارسال یا تخفیف هنوز آماده نیست.');
         }
 
         $gateway = $isTapsi ? null : $order->payments()->where('status', 'paid')->latest('id')->first()?->gateway;

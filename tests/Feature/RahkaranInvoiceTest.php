@@ -197,6 +197,25 @@ class RahkaranInvoiceTest extends TestCase
         $this->assertDatabaseCount('rahkaran_invoices', 0);
     }
 
+    public function test_installment_fee_is_excluded_from_rahkaran_invoice(): void
+    {
+        $this->enableInvoicing();
+        $order = $this->order(['notes' => json_encode(['installment_fee' => 40])], ['gold']);
+        $gateway = $this->mock(RahkaranService::class);
+        $gateway->shouldReceive('isConfigured')->andReturnTrue();
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $invoice): bool => count($invoice['items']) === 1
+                && $invoice['items'][0]['description'] === 'gold'
+                && $invoice['netPrice'] === '100'
+                && $invoice['items'][0]['netPrice'] === '100')
+            ->andReturn(106);
+
+        $result = app(RahkaranInvoiceService::class)->syncOrder($order);
+
+        $this->assertTrue($result['success'], $result['message']);
+        $this->assertDatabaseHas('rahkaran_invoices', ['order_id' => $order->id, 'sales_area_id' => 6]);
+    }
+
     public function test_completed_tapsi_import_dispatches_after_items_are_saved(): void
     {
         $this->enableInvoicing();
