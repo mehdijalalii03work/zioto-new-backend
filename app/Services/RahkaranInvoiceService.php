@@ -162,7 +162,7 @@ class RahkaranInvoiceService
         foreach (['status', 'serial_status'] as $stage) {
             if (in_array($invoice->{$stage}, ['submitting', 'reconciliation'], true)) {
                 if (! $force) {
-                    $message = "نتیجه ثبت حوزه {$invoice->sales_area_id} باید در راهکاران تطبیق داده شود.";
+                    $message = $invoice->last_error ?: "نتیجه ثبت حوزه {$invoice->sales_area_id} باید در راهکاران تطبیق داده شود.";
                     $invoice->update([$stage => 'reconciliation', 'last_error' => $message]);
 
                     throw new RuntimeException($message);
@@ -204,13 +204,44 @@ class RahkaranInvoiceService
         } catch (\Throwable $exception) {
             $rejected = $exception instanceof RequestException
                 && in_array($exception->response->status(), [400, 401, 403, 404, 422, 429], true);
-            $message = $rejected
-                ? "ثبت حوزه {$invoice->sales_area_id} توسط راهکاران رد شد (HTTP {$exception->response->status()})."
-                : "نتیجه ثبت حوزه {$invoice->sales_area_id} باید در راهکاران تطبیق داده شود.";
+            $remoteError = $exception instanceof RequestException
+                ? $this->summarizeRahkaranError($exception->response->body())
+                : '';
+            $message = trim($remoteError) !== ''
+                ? $remoteError
+                : ($rejected
+                    ? "ثبت حوزه {$invoice->sales_area_id} توسط راهکاران رد شد (HTTP {$exception->response->status()})."
+                    : "نتیجه ثبت حوزه {$invoice->sales_area_id} باید در راهکاران تطبیق داده شود.");
             $invoice->update([$stage => $rejected ? 'failed' : 'reconciliation', 'last_error' => $message]);
 
             throw new RuntimeException($message, previous: $exception);
         }
+    }
+
+    private function summarizeRahkaranError(string $body): string
+    {
+        $body = trim($body);
+        $decoded = json_decode($body, true);
+        if (json_last_error() === JSON_ERROR_NONE) {
+            if (is_string($decoded)) {
+                $body = $decoded;
+            } elseif (is_array($decoded)) {
+                foreach (['Message', 'message', 'Exception', 'exception', 'Error', 'error'] as $key) {
+                    $message = data_get($decoded, $key);
+                    if (is_string($message) && trim($message) !== '') {
+                        $body = $message;
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        $body = str_replace(['\\r\\n', '\\n', '\\r', "\r\n", "\r"], "\n", $body);
+        $body = preg_split('/\n\s*at\s+/u', $body, 2)[0] ?? $body;
+        $body = preg_replace('/^.*?Exception:\s*/u', '', $body, 1) ?? $body;
+
+        return trim($body);
     }
 
     private function findCustomerId(Order $order): int

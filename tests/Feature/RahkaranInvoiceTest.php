@@ -191,6 +191,34 @@ class RahkaranInvoiceTest extends TestCase
         $this->assertDatabaseHas('rahkaran_invoices', ['order_id' => $order->id, 'sales_area_id' => 5, 'status' => 'success', 'remote_id' => 105]);
     }
 
+    public function test_rahkaran_http_error_is_summarized_in_the_order_error(): void
+    {
+        $this->enableInvoicing();
+        $order = $this->order();
+        $remoteError = "SystemGroup.Framework.Exceptions.SgException: آدرس مشتری نامعتبر است\r\n   at SystemGroup.Sales.SalesDocument.ServiceHelper.InitializeSalesDocument";
+        $expectedError = 'آدرس مشتری نامعتبر است';
+        $gateway = $this->mock(RahkaranService::class);
+        $gateway->shouldReceive('isConfigured')->andReturnTrue();
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $payload): bool => $payload['salesAreaId'] === '5')
+            ->andThrow(new RequestException(new Response(new \GuzzleHttp\Psr7\Response(500, [], $remoteError))));
+
+        $service = app(RahkaranInvoiceService::class);
+        $firstResult = $service->syncOrder($order);
+        $retryResult = $service->syncOrder($order);
+
+        $this->assertFalse($firstResult['success']);
+        $this->assertSame($expectedError, $firstResult['message']);
+        $this->assertSame($expectedError, $retryResult['message']);
+        $this->assertSame($expectedError, $order->refresh()->rahkaran_sync_error);
+        $this->assertDatabaseHas('rahkaran_invoices', [
+            'order_id' => $order->id,
+            'sales_area_id' => 5,
+            'status' => 'reconciliation',
+            'last_error' => $expectedError,
+        ]);
+    }
+
     public function test_legacy_invoice_and_unapproved_services_never_trigger_submission(): void
     {
         $this->enableInvoicing();
