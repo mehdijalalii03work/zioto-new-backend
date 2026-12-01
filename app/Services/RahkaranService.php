@@ -194,16 +194,27 @@ class RahkaranService
     public function placeInvoice(array $invoice): int
     {
         $response = $this->post($this->url('/Sales/InvoiceManagement/Services/InvoiceManagementService.svc/PlaceInvoice'), $invoice);
-        $data = $this->decode($response->throw()->json());
-        $invoiceId = is_numeric($data)
-            ? $data
-            : ($data['ID'] ?? $data[0]['ID'] ?? null);
+        $data = $response->throw()->json();
+        if (is_string($data)) {
+            $data = json_decode($data, true) ?? $data;
+        }
 
-        if (! $invoiceId) {
+        $invoiceId = is_array($data)
+            ? ($data['ID'] ?? $data[0]['ID'] ?? null)
+            : $data;
+        $successMessage = is_string($data) ? $data : $response->body();
+        if (preg_match('/^فاکتور\s+با\s+شناسه\s+([0-9]+)\s+ثبت\s+شد[.،]?$/u', trim($successMessage), $matches) === 1) {
+            $invoiceId = $matches[1];
+        }
+
+        $invoiceId = is_int($invoiceId) || is_string($invoiceId)
+            ? filter_var($invoiceId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+        if ($invoiceId === false) {
             throw new RuntimeException(self::errorMessage($response->body()) ?? 'راهکاران شناسه فاکتور را برنگرداند.');
         }
 
-        return (int) $invoiceId;
+        return $invoiceId;
     }
 
     public static function errorMessage(string $body): ?string

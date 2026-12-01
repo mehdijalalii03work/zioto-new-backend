@@ -101,6 +101,28 @@ class RahkaranServiceTest extends TestCase
             && $request->data() === $payload);
     }
 
+    #[DataProvider('invoiceIdResponses')]
+    public function test_invoice_response_returns_the_registered_invoice_id(string $body): void
+    {
+        Http::preventStrayRequests();
+        Cache::put('rahkaran:session-cookies', ['sg-auth-sg' => 'test-session']);
+        $url = self::BASE_URL.'/Sales/InvoiceManagement/Services/InvoiceManagementService.svc/PlaceInvoice';
+        Http::fake([$url => Http::response($body, 200, ['Content-Type' => 'application/json'])]);
+
+        $this->assertSame(5431, app(RahkaranService::class)->placeInvoice(['id' => '-1']));
+    }
+
+    public static function invoiceIdResponses(): array
+    {
+        return [
+            'JSON integer' => ['5431'],
+            'JSON numeric string' => ['"5431"'],
+            'object' => ['{"ID":5431}'],
+            'list' => ['[{"ID":5431}]'],
+            'documented success message' => ['"فاکتور با شناسه 5431 ثبت شد."'],
+        ];
+    }
+
     public function test_invoice_response_without_an_id_preserves_rahkarans_error(): void
     {
         Http::preventStrayRequests();
