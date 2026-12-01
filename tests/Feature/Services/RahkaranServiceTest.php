@@ -6,6 +6,8 @@ use App\Services\RahkaranService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -47,6 +49,30 @@ class RahkaranServiceTest extends TestCase
         $this->assertSame(42.0, $stock);
         $this->assertSame(['sg-auth-sg=issued-value', 'sg-auth-sg=issued-value'], $this->sentCookies(self::STOCK_URL));
         Http::assertSentCount(4);
+    }
+
+    public function test_invoice_request_logs_a_copyable_curl_command_when_enabled(): void
+    {
+        config(['rahkaran.log_invoice_curl' => true]);
+        Http::preventStrayRequests();
+        Cache::put('rahkaran:session-cookies', ['sg-auth-sg' => 'test-session-cookie']);
+        $url = self::BASE_URL.'/Sales/InvoiceManagement/Services/InvoiceManagementService.svc/PlaceInvoice';
+        $payload = ['id' => '-1', 'salesAreaId' => '5', 'description' => 'سفارش تست'];
+        Http::fake([$url => Http::response(['ID' => 105])]);
+
+        $channel = Mockery::mock();
+        $channel->shouldReceive('info')->once()->with(Mockery::on(fn (string $message): bool => str_contains($message, 'curl --request POST '.escapeshellarg($url))
+            && str_contains($message, "--cookie 'sg-auth-sg=test-session-cookie'")
+            && str_contains($message, escapeshellarg(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)))));
+        Log::shouldReceive('channel')->once()->with('rahkaran')->andReturn($channel);
+
+        $invoiceId = app(RahkaranService::class)->placeInvoice($payload);
+
+        $this->assertSame(105, $invoiceId);
+        Http::assertSent(fn (Request $request): bool => $request->url() === $url
+            && $request->method() === 'POST'
+            && $request->hasHeader('Cookie', 'sg-auth-sg=test-session-cookie')
+            && $request->data() === $payload);
     }
 
     #[DataProvider('rejectedRequests')]

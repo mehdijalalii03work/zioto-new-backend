@@ -6,6 +6,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class RahkaranService
@@ -203,7 +204,7 @@ class RahkaranService
         return is_array($result) ? $result : [];
     }
 
-    private function request(): PendingRequest
+    private function request(?array $cookies = null): PendingRequest
     {
         if (! $this->isConfigured()) {
             throw new RuntimeException('تنظیمات اتصال راهکاران کامل نیست.');
@@ -211,7 +212,7 @@ class RahkaranService
 
         return Http::timeout(30)
             ->acceptJson()
-            ->withCookies($this->sessionCookies(), (string) parse_url((string) $this->settings->get('base_url'), PHP_URL_HOST));
+            ->withCookies($cookies ?? $this->sessionCookies(), (string) parse_url((string) $this->settings->get('base_url'), PHP_URL_HOST));
     }
 
     private function get(string $url): Response
@@ -227,13 +228,39 @@ class RahkaranService
 
     private function post(string $url, array $payload): Response
     {
-        $response = $this->request()->post($url, $payload);
+        $cookies = $this->sessionCookies();
+        $this->logInvoiceRequestAsCurl($url, $payload, $cookies);
+        $response = $this->request($cookies)->post($url, $payload);
         if (in_array($response->status(), [401, 403], true)) {
             Cache::forget(self::SESSION_COOKIES_CACHE_KEY);
-            $response = $this->request()->post($url, $payload);
+            $cookies = $this->sessionCookies();
+            $this->logInvoiceRequestAsCurl($url, $payload, $cookies);
+            $response = $this->request($cookies)->post($url, $payload);
         }
 
         return $response;
+    }
+
+    /**
+     * @param  array<string, string>  $cookies
+     */
+    private function logInvoiceRequestAsCurl(string $url, array $payload, array $cookies): void
+    {
+        if (! config('rahkaran.log_invoice_curl') || ! str_ends_with($url, '/InvoiceManagementService.svc/PlaceInvoice')) {
+            return;
+        }
+
+        $cookieHeader = collect($cookies)
+            ->map(fn (string $value, string $name): string => $name.'='.$value)
+            ->implode('; ');
+        $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $curl = 'curl --request POST '.escapeshellarg($url)
+            .' --header '.escapeshellarg('Accept: application/json')
+            .' --header '.escapeshellarg('Content-Type: application/json')
+            .' --cookie '.escapeshellarg($cookieHeader)
+            .' --data-raw '.escapeshellarg($body);
+
+        Log::channel('rahkaran')->info($curl);
     }
 
     /**
