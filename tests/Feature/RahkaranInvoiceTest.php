@@ -325,8 +325,8 @@ class RahkaranInvoiceTest extends TestCase
                 && $invoice['price'] === '25'
                 && $invoice['netPrice'] === '25'
                 && count($invoice['items']) === 1
-                && $invoice['items'][0]['productId'] === '60'
-                && $invoice['items'][0]['unitId'] === '34002'
+                && $invoice['items'][0]['productId'] === '122'
+                && $invoice['items'][0]['unitId'] === '6'
                 && $invoice['items'][0]['quantity'] === '1'
                 && $invoice['items'][0]['price'] === '25')
             ->andReturn(122);
