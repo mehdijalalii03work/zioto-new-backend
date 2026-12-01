@@ -21,7 +21,7 @@ class RahkaranInvoiceService
         private RahkaranSettings $settings,
     ) {}
 
-    public function syncOrder(Order $order, bool $force = false): array
+    public function syncOrder(Order $order, bool $force = false, bool $refreshCustomerAddress = false): array
     {
         $lock = Cache::lock("rahkaran:invoice:{$order->id}", 900);
         if (! $lock->get()) {
@@ -50,6 +50,10 @@ class RahkaranInvoiceService
             if ($invoices->isEmpty()) {
                 $this->prepareInvoices($order);
                 $invoices = $order->rahkaranInvoices()->orderBy('sales_area_id')->get();
+            }
+
+            if ($force) {
+                $this->refreshInvalidCustomerAddress($order, $invoices, $refreshCustomerAddress);
             }
 
             foreach ($invoices as $invoice) {
@@ -287,6 +291,56 @@ class RahkaranInvoiceService
         $address->forceFill(['rahkaran_address_id' => $addressId])->save();
 
         return $addressId;
+    }
+
+    private function refreshInvalidCustomerAddress(Order $order, Collection $invoices, bool $forceRefresh = false): void
+    {
+        $pendingInvoices = $invoices->whereNull('remote_id');
+        $failedInvoices = $forceRefresh
+            ? $pendingInvoices
+            : $pendingInvoices->filter(fn (RahkaranInvoice $invoice): bool => in_array($invoice->status, ['failed', 'reconciliation'], true)
+                && str_contains((string) $invoice->last_error, 'آدرس مشتری نامعتبر است'));
+        if ($failedInvoices->isEmpty()) {
+            if ($forceRefresh) {
+                throw new RuntimeException('فاکتور ارسال‌نشده‌ای برای اصلاح آدرس در راهکاران وجود ندارد.');
+            }
+
+            return;
+        }
+
+        $address = $order->address;
+        if (! $address) {
+            throw new RuntimeException('آدرس سفارش برای ساخت آدرس معتبر جدید در راهکاران موجود نیست.');
+        }
+
+        $failedAddressId = (int) data_get($failedInvoices->first()->payload, 'addressId', 0);
+        $customerId = (int) ($order->rahkaran_customer_id ?: data_get($failedInvoices->first()->payload, 'customerId', 0));
+        if ($customerId <= 0) {
+            $customerId = $this->findCustomerId($order);
+        }
+
+        $currentAddressId = (int) $address->rahkaran_address_id;
+        if (! $forceRefresh && $currentAddressId > 0 && $currentAddressId !== $failedAddressId) {
+            $addressId = $currentAddressId;
+        } else {
+            $address->forceFill(['rahkaran_address_id' => null])->save();
+            $addressId = $this->ensureCustomerAddress($order, $customerId);
+        }
+
+        if (! $addressId) {
+            throw new RuntimeException('شناسه آدرس معتبر از راهکاران دریافت نشد.');
+        }
+
+        DB::transaction(function () use ($order, $invoices, $customerId, $addressId): void {
+            foreach ($invoices->whereNull('remote_id') as $invoice) {
+                $payload = $invoice->payload;
+                $payload['customerId'] = (string) $customerId;
+                $payload['addressId'] = (string) $addressId;
+                $invoice->update(['payload' => $payload]);
+            }
+
+            $order->forceFill(['rahkaran_customer_id' => $customerId])->saveQuietly();
+        });
     }
 
     private function buildInvoice(Order $order, Collection $group, int $area, string $salesTypeId): array

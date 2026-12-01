@@ -219,6 +219,35 @@ class RahkaranInvoiceTest extends TestCase
         ]);
     }
 
+    public function test_forced_retry_replaces_a_rejected_customer_address_in_pending_invoice_payloads(): void
+    {
+        $this->enableInvoicing();
+        $province = Province::factory()->create(['name' => 'آذربایجان شرقی']);
+        $city = City::factory()->for($province)->create(['name' => 'تبریز']);
+        $address = UserAddress::factory()->for($province)->for($city)->create(['rahkaran_address_id' => 509134]);
+        $order = $this->order(['user_address_id' => $address->id], ['gold']);
+        config(['rahkaran.default_regional_division_ref' => 41588]);
+
+        $gateway = $this->mock(RahkaranService::class);
+        $gateway->shouldReceive('isConfigured')->andReturnTrue();
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->andThrow(new RequestException(new Response(new \GuzzleHttp\Psr7\Response(500, [], 'SystemGroup.Framework.Exceptions.SgException: آدرس مشتری نامعتبر است'))));
+        $gateway->shouldReceive('createCustomerAddress')->once()
+            ->withArgs(fn (int $customerId, array $data): bool => $customerId === 1 && $data['regional_division_ref'] === 41588)
+            ->andReturn(509135);
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $payload): bool => $payload['addressId'] === '509135')
+            ->andReturn(106);
+
+        $service = app(RahkaranInvoiceService::class);
+        $this->assertFalse($service->syncOrder($order)['success']);
+        $result = $service->syncOrder($order, force: true, refreshCustomerAddress: true);
+
+        $this->assertTrue($result['success'], $result['message']);
+        $this->assertSame(509135, $address->refresh()->rahkaran_address_id);
+        $this->assertSame('509135', $order->rahkaranInvoices()->where('sales_area_id', 6)->firstOrFail()->payload['addressId']);
+    }
+
     public function test_legacy_invoice_and_unapproved_services_never_trigger_submission(): void
     {
         $this->enableInvoicing();
