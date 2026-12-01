@@ -53,7 +53,7 @@ class RahkaranInvoiceService
             }
 
             foreach ($invoices as $invoice) {
-                $this->sendInvoice($invoice);
+                $this->sendInvoice($invoice, $force);
             }
 
             $this->inventory->finalizeOrder($order);
@@ -157,14 +157,21 @@ class RahkaranInvoiceService
         });
     }
 
-    private function sendInvoice(RahkaranInvoice $invoice): void
+    private function sendInvoice(RahkaranInvoice $invoice, bool $force = false): void
     {
         foreach (['status', 'serial_status'] as $stage) {
             if (in_array($invoice->{$stage}, ['submitting', 'reconciliation'], true)) {
-                $message = "نتیجه ثبت حوزه {$invoice->sales_area_id} باید در راهکاران تطبیق داده شود.";
-                $invoice->update([$stage => 'reconciliation', 'last_error' => $message]);
+                if (! $force) {
+                    $message = "نتیجه ثبت حوزه {$invoice->sales_area_id} باید در راهکاران تطبیق داده شود.";
+                    $invoice->update([$stage => 'reconciliation', 'last_error' => $message]);
 
-                throw new RuntimeException($message);
+                    throw new RuntimeException($message);
+                }
+
+                $invoice->update([
+                    $stage => $stage === 'status' && $invoice->remote_id ? 'success' : 'failed',
+                    'last_error' => null,
+                ]);
             }
         }
 

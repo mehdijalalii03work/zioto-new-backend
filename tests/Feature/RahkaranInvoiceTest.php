@@ -169,18 +169,26 @@ class RahkaranInvoiceTest extends TestCase
         $this->assertTrue($service->syncOrder($order)['success']);
     }
 
-    public function test_unknown_submission_result_is_not_retried(): void
+    public function test_ambiguous_submission_requires_force_before_retry(): void
     {
         $this->enableInvoicing();
         $order = $this->order();
         $gateway = $this->mock(RahkaranService::class);
         $gateway->shouldReceive('isConfigured')->andReturnTrue();
-        $gateway->shouldReceive('placeInvoice')->once()->andThrow(new ConnectionException('Connection lost'));
+        $payloadMatches = fn (array $payload): bool => $payload['salesAreaId'] === '5';
+        $gateway->shouldReceive('placeInvoice')->once()->withArgs($payloadMatches)->andThrow(new ConnectionException('Connection lost'));
+        $gateway->shouldReceive('placeInvoice')->once()->withArgs($payloadMatches)->andReturn(105);
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $payload): bool => $payload['salesAreaId'] === '6')
+            ->andReturn(106);
 
         $service = app(RahkaranInvoiceService::class);
         $this->assertFalse($service->syncOrder($order)['success']);
         $this->assertFalse($service->syncOrder($order)['success']);
-        $this->assertDatabaseHas('rahkaran_invoices', ['order_id' => $order->id, 'sales_area_id' => 5, 'status' => 'reconciliation']);
+        $forcedResult = $service->syncOrder($order, force: true);
+        $this->assertTrue($forcedResult['success'], $forcedResult['message']);
+        $this->assertTrue($service->syncOrder($order, force: true)['success']);
+        $this->assertDatabaseHas('rahkaran_invoices', ['order_id' => $order->id, 'sales_area_id' => 5, 'status' => 'success', 'remote_id' => 105]);
     }
 
     public function test_legacy_invoice_and_unapproved_services_never_trigger_submission(): void

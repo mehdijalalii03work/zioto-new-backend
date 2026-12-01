@@ -505,11 +505,14 @@ class ViewOrder extends ViewRecord
                 }),
 
             Action::make('syncToRahkaran')
-                ->label('ارسال به راهکاران')
+                ->label(fn ($record): string => filled($record->rahkaran_sync_status) ? 'ارسال مجدد به راهکاران' : 'ارسال به راهکاران')
                 ->icon('heroicon-o-arrow-up-tray')
                 ->color('info')
                 ->authorize(Permission::HesabfaSync->value)
                 ->visible(fn ($record): bool => (bool) setting('send_invoices_to_rahkaran', false) && $record->rahkaran_sync_status !== 'success')
+                ->modalHeading('ارسال مجدد فاکتور به راهکاران')
+                ->modalDescription('اگر ثبت فاکتور یا سریال‌ها در راهکاران انجام شده ولی پاسخ به زیوتو نرسیده باشد، ارسال مجدد ممکن است رکورد تکراری بسازد. پیش از تأیید، وضعیت فاکتور و سریال‌ها را در راهکاران بررسی کنید.')
+                ->requiresConfirmation()
                 ->action(function ($record): void {
                     $result = app(RahkaranInvoiceService::class)->syncOrder($record, force: true);
 
