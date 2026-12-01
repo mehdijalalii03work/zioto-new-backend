@@ -187,20 +187,23 @@ class RahkaranInvoiceTest extends TestCase
             ->andReturn(106);
 
         $service = app(RahkaranInvoiceService::class);
-        $this->assertFalse($service->syncOrder($order)['success']);
-        $this->assertFalse($service->syncOrder($order)['success']);
+        $firstResult = $service->syncOrder($order);
+        $retryResult = $service->syncOrder($order);
+        $this->assertFalse($firstResult['success']);
+        $this->assertFalse($retryResult['success']);
+        $this->assertStringContainsString('پاسخ راهکاران دریافت نشد', $firstResult['message']);
+        $this->assertSame($firstResult['message'], $retryResult['message']);
         $forcedResult = $service->syncOrder($order, force: true);
         $this->assertTrue($forcedResult['success'], $forcedResult['message']);
         $this->assertTrue($service->syncOrder($order, force: true)['success']);
         $this->assertDatabaseHas('rahkaran_invoices', ['order_id' => $order->id, 'sales_area_id' => 5, 'status' => 'success', 'remote_id' => 105]);
     }
 
-    public function test_rahkaran_http_error_is_summarized_in_the_order_error(): void
+    #[DataProvider('rahkaranHttpErrors')]
+    public function test_rahkaran_http_error_is_summarized_in_the_order_error(string $remoteError, string $expectedError): void
     {
         $this->enableInvoicing();
         $order = $this->order();
-        $remoteError = "SystemGroup.Framework.Exceptions.SgException: آدرس مشتری نامعتبر است\r\n   at SystemGroup.Sales.SalesDocument.ServiceHelper.InitializeSalesDocument";
-        $expectedError = 'آدرس مشتری نامعتبر است';
         $gateway = $this->mock(RahkaranService::class);
         $gateway->shouldReceive('isConfigured')->andReturnTrue();
         $gateway->shouldReceive('placeInvoice')->once()
@@ -221,6 +224,17 @@ class RahkaranInvoiceTest extends TestCase
             'status' => 'reconciliation',
             'last_error' => $expectedError,
         ]);
+    }
+
+    public static function rahkaranHttpErrors(): array
+    {
+        $message = "SystemGroup.Framework.Exceptions.SgException: آدرس مشتری نامعتبر است\r\n   at SystemGroup.Sales.SalesDocument.ServiceHelper.InitializeSalesDocument";
+
+        return [
+            'plain text' => [$message, 'آدرس مشتری نامعتبر است'],
+            'nested JSON' => [json_encode(['error' => ['message' => $message]], JSON_THROW_ON_ERROR), 'آدرس مشتری نامعتبر است'],
+            'empty response' => ['', 'راهکاران برای حوزه 5 پاسخ HTTP 500 بدون پیام خطا برگرداند. نتیجه ثبت نامشخص است.'],
+        ];
     }
 
     public function test_forced_retry_replaces_a_rejected_customer_address_in_pending_invoice_payloads(): void

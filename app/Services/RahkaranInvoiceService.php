@@ -6,6 +6,7 @@ use App\Models\HesabfaSyncLog;
 use App\Models\RahkaranInvoice;
 use App\Support\InventorySource;
 use Closure;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -78,7 +79,7 @@ class RahkaranInvoiceService
 
             return ['success' => true, 'message' => 'فاکتورهای راهکاران ثبت شدند', 'invoice_ids' => $invoiceIds];
         } catch (\Throwable $exception) {
-            return $this->fail($order, $exception->getMessage());
+            return $this->fail($order, $this->submissionError($exception));
         } finally {
             $lock->release();
         }
@@ -166,7 +167,10 @@ class RahkaranInvoiceService
         foreach (['status', 'serial_status'] as $stage) {
             if (in_array($invoice->{$stage}, ['submitting', 'reconciliation'], true)) {
                 if (! $force) {
-                    $message = $invoice->last_error ?: "نتیجه ثبت حوزه {$invoice->sales_area_id} باید در راهکاران تطبیق داده شود.";
+                    $message = $invoice->last_error;
+                    if (! $message || $message === "نتیجه ثبت حوزه {$invoice->sales_area_id} باید در راهکاران تطبیق داده شود.") {
+                        $message = "پیام خطای راهکاران برای تلاش قبلی حوزه {$invoice->sales_area_id} در دسترس نیست. نتیجه ثبت نامشخص است.";
+                    }
                     $invoice->update([$stage => 'reconciliation', 'last_error' => $message]);
 
                     throw new RuntimeException($message);
@@ -208,44 +212,30 @@ class RahkaranInvoiceService
         } catch (\Throwable $exception) {
             $rejected = $exception instanceof RequestException
                 && in_array($exception->response->status(), [400, 401, 403, 404, 422, 429], true);
-            $remoteError = $exception instanceof RequestException
-                ? $this->summarizeRahkaranError($exception->response->body())
-                : '';
-            $message = trim($remoteError) !== ''
-                ? $remoteError
-                : ($rejected
-                    ? "ثبت حوزه {$invoice->sales_area_id} توسط راهکاران رد شد (HTTP {$exception->response->status()})."
-                    : "نتیجه ثبت حوزه {$invoice->sales_area_id} باید در راهکاران تطبیق داده شود.");
+            $message = $this->submissionError($exception, $invoice->sales_area_id, $rejected);
             $invoice->update([$stage => $rejected ? 'failed' : 'reconciliation', 'last_error' => $message]);
 
             throw new RuntimeException($message, previous: $exception);
         }
     }
 
-    private function summarizeRahkaranError(string $body): string
+    private function submissionError(\Throwable $exception, ?int $salesAreaId = null, bool $rejected = false): string
     {
-        $body = trim($body);
-        $decoded = json_decode($body, true);
-        if (json_last_error() === JSON_ERROR_NONE) {
-            if (is_string($decoded)) {
-                $body = $decoded;
-            } elseif (is_array($decoded)) {
-                foreach (['Message', 'message', 'Exception', 'exception', 'Error', 'error'] as $key) {
-                    $message = data_get($decoded, $key);
-                    if (is_string($message) && trim($message) !== '') {
-                        $body = $message;
+        $area = $salesAreaId === null ? '' : " برای حوزه {$salesAreaId}";
+        $uncertain = $salesAreaId === null || $rejected ? '' : ' نتیجه ثبت نامشخص است.';
 
-                        break;
-                    }
-                }
-            }
+        if ($exception instanceof RequestException) {
+            $response = $exception->response;
+
+            return RahkaranService::errorMessage($response->body())
+                ?? "راهکاران{$area} پاسخ HTTP {$response->status()} بدون پیام خطا برگرداند.{$uncertain}";
         }
 
-        $body = str_replace(['\\r\\n', '\\n', '\\r', "\r\n", "\r"], "\n", $body);
-        $body = preg_split('/\n\s*at\s+/u', $body, 2)[0] ?? $body;
-        $body = preg_replace('/^.*?Exception:\s*/u', '', $body, 1) ?? $body;
+        if ($exception instanceof ConnectionException) {
+            return "پاسخ راهکاران دریافت نشد{$area}.{$uncertain}";
+        }
 
-        return trim($body);
+        return $exception->getMessage() ?: "خطای داخلی زیوتو هنگام ارسال به راهکاران{$area}.{$uncertain}";
     }
 
     private function findCustomerId(Order $order): int

@@ -101,6 +101,19 @@ class RahkaranServiceTest extends TestCase
             && $request->data() === $payload);
     }
 
+    public function test_invoice_response_without_an_id_preserves_rahkarans_error(): void
+    {
+        Http::preventStrayRequests();
+        Cache::put('rahkaran:session-cookies', ['sg-auth-sg' => 'test-session']);
+        $url = self::BASE_URL.'/Sales/InvoiceManagement/Services/InvoiceManagementService.svc/PlaceInvoice';
+        Http::fake([$url => Http::response(['Message' => 'آدرس مشتری نامعتبر است'])]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('آدرس مشتری نامعتبر است');
+
+        app(RahkaranService::class)->placeInvoice(['id' => '-1']);
+    }
+
     #[DataProvider('rejectedRequests')]
     public function test_rejected_requests_retry_with_the_newly_issued_cookie(string $endpoint, int $status): void
     {

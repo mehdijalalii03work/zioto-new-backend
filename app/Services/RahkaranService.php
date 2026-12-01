@@ -200,10 +200,45 @@ class RahkaranService
             : ($data['ID'] ?? $data[0]['ID'] ?? null);
 
         if (! $invoiceId) {
-            throw new RuntimeException('راهکاران شناسه فاکتور را برنگرداند.');
+            throw new RuntimeException(self::errorMessage($response->body()) ?? 'راهکاران شناسه فاکتور را برنگرداند.');
         }
 
         return (int) $invoiceId;
+    }
+
+    public static function errorMessage(string $body): ?string
+    {
+        $body = trim($body);
+        $decoded = json_decode($body, true);
+        $message = json_last_error() === JSON_ERROR_NONE ? self::extractErrorMessage($decoded) : $body;
+        if ($message === null || str_starts_with(ltrim($message), '<')) {
+            return null;
+        }
+
+        $message = str_replace(['\\r\\n', '\\n', '\\r', "\r\n", "\r"], "\n", $message);
+        $message = preg_split('/\n\s*at\s+/u', $message, 2)[0] ?? $message;
+        $message = preg_replace('/^.*?Exception:\s*/u', '', $message, 1) ?? $message;
+
+        $message = trim($message);
+
+        return $message === '' ? null : $message;
+    }
+
+    private static function extractErrorMessage(mixed $value): ?string
+    {
+        if (is_string($value)) {
+            return trim($value) !== '' && ! is_numeric($value) ? $value : null;
+        }
+
+        if (is_array($value)) {
+            foreach (['Message', 'message', 'ExceptionMessage', 'exceptionMessage', 'detail', 'Exception', 'exception', 'Error', 'error'] as $key) {
+                if (($message = self::extractErrorMessage($value[$key] ?? null)) !== null) {
+                    return $message;
+                }
+            }
+        }
+
+        return null;
     }
 
     public function addInvoiceTrackingFactors(int $invoiceId, array $factors): void
