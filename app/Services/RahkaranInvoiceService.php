@@ -83,9 +83,8 @@ class RahkaranInvoiceService
     private function prepareInvoices(Order $order): void
     {
         $isTapsi = filled($order->tapsi_order_id);
-        if (! $isTapsi && ((int) $order->discount_amount !== 0
-            || (int) ($order->shipping?->shipping_cost ?? 0) !== 0)) {
-            throw new RuntimeException('ثبت سند حوزه آنلاین - خدمات برای هزینه ارسال یا تخفیف هنوز آماده نیست.');
+        if (! $isTapsi && (int) $order->discount_amount !== 0) {
+            throw new RuntimeException('ثبت سند حوزه آنلاین - خدمات برای تخفیف هنوز آماده نیست.');
         }
 
         $gateway = $isTapsi ? null : $order->payments()->where('status', 'paid')->latest('id')->first()?->gateway;
@@ -112,6 +111,29 @@ class RahkaranInvoiceService
         $plans = [];
         foreach ($groups as $area => $items) {
             $plans[$area]['payload'] = $this->buildInvoice($order, $items, $area, $salesTypeId);
+        }
+
+        $shippingCost = (int) ($order->shipping?->shipping_cost ?? 0);
+        if ($shippingCost > 0) {
+            $servicesArea = (int) config('rahkaran.sales_areas.online.services');
+            if ($servicesArea <= 0) {
+                throw new RuntimeException('حوزه فروش خدمات راهکاران تنظیم نشده است.');
+            }
+
+            $shippingInvoice = $this->buildShippingInvoice($order, $servicesArea, $salesTypeId, $shippingCost);
+            if (isset($plans[$servicesArea])) {
+                $shippingInvoiceItem = $shippingInvoice['items'][0];
+                $shippingInvoiceItem['index'] = count($plans[$servicesArea]['payload']['items']) + 1;
+                $plans[$servicesArea]['payload']['items'][] = $shippingInvoiceItem;
+
+                $plans[$servicesArea]['payload']['price'] = (string) ((int) $plans[$servicesArea]['payload']['price'] + $shippingCost);
+                $plans[$servicesArea]['payload']['netPrice'] = (string) ((int) $plans[$servicesArea]['payload']['netPrice'] + $shippingCost);
+            } else {
+                $plans[$servicesArea] = [
+                    'payload' => $shippingInvoice,
+                    'tracking_factors' => [],
+                ];
+            }
         }
 
         if (setting('rahkaran_serial_tracking_enabled', false) || InventorySource::usesRahkaranInventory()) {
@@ -272,6 +294,41 @@ class RahkaranInvoiceService
 
         $itemsTotal = $group->sum(fn ($item): int => (int) $item->subtotal);
 
+        return $this->invoicePayload($order, $area, $salesTypeId, $items, $itemsTotal);
+    }
+
+    private function buildShippingInvoice(Order $order, int $area, string $salesTypeId, int $shippingCost): array
+    {
+        $partRef = (int) $this->settings->get('shipping_part_ref');
+        $unitRef = (int) $this->settings->get('shipping_unit_ref');
+        if ($partRef <= 0 || $unitRef <= 0) {
+            throw new RuntimeException('شناسه کالا یا واحد هزینه ارسال در تنظیمات راهکاران معتبر نیست.');
+        }
+
+        $items = [[
+            'id' => '-1',
+            'index' => 1,
+            'productId' => (string) $partRef,
+            'quantity' => '1',
+            'salesAreaId' => (string) $area,
+            'type' => 1,
+            'fee' => (string) $shippingCost,
+            'price' => (string) $shippingCost,
+            'netPrice' => (string) $shippingCost,
+            'additionAmount' => '0',
+            'reductionAmount' => '0',
+            'inventoryID' => (string) $this->settings->get('inventory_id'),
+            'plantID' => (string) $this->settings->get('plant_id'),
+            'unitId' => (string) $unitRef,
+            'description' => 'هزینه ارسال سفارش '.$order->order_number,
+            'productPackQuantity' => '0',
+        ]];
+
+        return $this->invoicePayload($order, $area, $salesTypeId, $items, $shippingCost);
+    }
+
+    private function invoicePayload(Order $order, int $area, string $salesTypeId, array $items, int $itemsTotal): array
+    {
         return [
             'id' => '-1',
             'recipientType' => (int) $this->settings->get('invoice_recipient_type'),

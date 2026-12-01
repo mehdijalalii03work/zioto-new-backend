@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Jobs\SyncRahkaranInvoice;
 use App\Models\City;
+use App\Models\OrderShipping;
 use App\Models\Province;
 use App\Models\RahkaranSerial;
 use App\Models\Setting;
@@ -214,6 +215,41 @@ class RahkaranInvoiceTest extends TestCase
 
         $this->assertTrue($result['success'], $result['message']);
         $this->assertDatabaseHas('rahkaran_invoices', ['order_id' => $order->id, 'sales_area_id' => 6]);
+    }
+
+    public function test_shipping_cost_is_sent_as_a_service_invoice_item(): void
+    {
+        $this->enableInvoicing();
+        $order = $this->order([], ['gold']);
+        OrderShipping::create([
+            'order_id' => $order->id,
+            'shipping_method_id' => 1,
+            'shipping_method_name' => 'ارسال',
+            'shipping_cost' => 25,
+            'tax_amount' => 2,
+        ]);
+        $gateway = $this->mock(RahkaranService::class);
+        $gateway->shouldReceive('isConfigured')->andReturnTrue();
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $invoice): bool => $invoice['salesAreaId'] === '6'
+                && count($invoice['items']) === 1
+                && $invoice['items'][0]['productId'] === '12')
+            ->andReturn(106);
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $invoice): bool => $invoice['salesAreaId'] === '22'
+                && $invoice['price'] === '25'
+                && $invoice['netPrice'] === '25'
+                && count($invoice['items']) === 1
+                && $invoice['items'][0]['productId'] === '60'
+                && $invoice['items'][0]['unitId'] === '34002'
+                && $invoice['items'][0]['quantity'] === '1'
+                && $invoice['items'][0]['price'] === '25')
+            ->andReturn(122);
+
+        $result = app(RahkaranInvoiceService::class)->syncOrder($order);
+
+        $this->assertTrue($result['success'], $result['message']);
+        $this->assertDatabaseHas('rahkaran_invoices', ['order_id' => $order->id, 'sales_area_id' => 22]);
     }
 
     public function test_completed_tapsi_import_dispatches_after_items_are_saved(): void

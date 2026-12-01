@@ -31,6 +31,8 @@ return [
         'smartis' => ['gold' => 39, 'silver' => 38],
         'tapsi' => ['gold' => 31, 'silver' => 32],
     ],
+    'shipping_part_ref' => env('RAHKARAN_SHIPPING_PART_REF', 60),
+    'shipping_unit_ref' => env('RAHKARAN_SHIPPING_UNIT_REF', 34002),
     'sales_office_id' => env('RAHKARAN_SALES_OFFICE_ID', ''),
     'sales_types' => ['cash' => 1, 'wallet' => 2],
     'currency_id' => env('RAHKARAN_CURRENCY_ID', '1'),
