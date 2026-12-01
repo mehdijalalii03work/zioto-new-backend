@@ -290,33 +290,22 @@ class OrdersTable
                 Filter::make('total_amount')
                     ->label('مبلغ سفارش (ریال)')
                     ->schema([
-                        TextInput::make('min')
-                            ->label('حداقل مبلغ')
-                            ->numeric()
-                            ->minValue(0),
-                        TextInput::make('max')
-                            ->label('حداکثر مبلغ')
+                        TextInput::make('starts_with')
+                            ->label('شروع مبلغ با')
                             ->numeric()
                             ->minValue(0),
                     ])
-                    ->columns(2)
                     ->query(function (Builder $query, array $data): Builder {
-                        return $query
-                            ->when(filled($data['min'] ?? null), fn (Builder $orders): Builder => $orders->where('total_amount', '>=', $data['min']))
-                            ->when(filled($data['max'] ?? null), fn (Builder $orders): Builder => $orders->where('total_amount', '<=', $data['max']));
+                        $prefix = $data['starts_with'] ?? null;
+
+                        return filled($prefix)
+                            ? $query->whereRaw('CAST(total_amount AS CHAR) LIKE ?', [$prefix.'%'])
+                            : $query;
                     })
                     ->indicateUsing(function (array $data): array {
-                        $indicators = [];
-
-                        if (filled($data['min'] ?? null)) {
-                            $indicators[] = 'از '.number_format((int) $data['min']).' ریال';
-                        }
-
-                        if (filled($data['max'] ?? null)) {
-                            $indicators[] = 'تا '.number_format((int) $data['max']).' ریال';
-                        }
-
-                        return $indicators;
+                        return filled($data['starts_with'] ?? null)
+                            ? ['شروع مبلغ با '.number_format((int) $data['starts_with']).' ریال']
+                            : [];
                     }),
                 SelectFilter::make('platform')
                     ->label('پلتفرم')

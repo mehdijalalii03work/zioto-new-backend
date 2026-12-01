@@ -65,24 +65,19 @@ class OrderDateFilterTest extends TestCase
             ->assertCanNotSeeTableRecords([$karajOrder]);
     }
 
-    public function test_orders_can_be_filtered_by_minimum_and_maximum_amount(): void
+    public function test_orders_can_be_filtered_by_amount_prefix(): void
     {
         $admin = $this->admin();
-        $belowRange = Order::factory()->create(['total_amount' => 999_999]);
-        $minimumBoundary = Order::factory()->create(['total_amount' => 1_000_000]);
-        $withinRange = Order::factory()->create(['total_amount' => 1_500_000]);
-        $maximumBoundary = Order::factory()->create(['total_amount' => 2_000_000]);
-        $aboveRange = Order::factory()->create(['total_amount' => 2_000_001]);
+        $matchingOrder = Order::factory()->create(['total_amount' => 235_760]);
+        $matchingLongerAmount = Order::factory()->create(['total_amount' => 2_357_600]);
+        $nonMatchingOrder = Order::factory()->create(['total_amount' => 123_576]);
 
         Livewire::actingAs($admin, 'web')
             ->test(ListOrders::class)
             ->assertTableFilterExists('total_amount')
-            ->filterTable('total_amount', [
-                'min' => '1000000',
-                'max' => '2000000',
-            ])
-            ->assertCanSeeTableRecords([$minimumBoundary, $withinRange, $maximumBoundary])
-            ->assertCanNotSeeTableRecords([$belowRange, $aboveRange]);
+            ->filterTable('total_amount', ['starts_with' => '235760'])
+            ->assertCanSeeTableRecords([$matchingOrder, $matchingLongerAmount])
+            ->assertCanNotSeeTableRecords([$nonMatchingOrder]);
     }
 
     public function test_tapsi_order_list_displays_customer_name_from_order_notes(): void
