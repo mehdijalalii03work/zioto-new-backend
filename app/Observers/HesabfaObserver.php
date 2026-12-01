@@ -5,7 +5,6 @@ namespace App\Observers;
 use App\Enums\Product\MetalType;
 use App\Models\HesabfaSyncLog;
 use App\Models\Setting;
-use App\Services\BlackFridayGiftService;
 use App\Services\HesabfaService;
 use App\Services\InstallmentService;
 use App\Support\Platform;
@@ -17,7 +16,6 @@ class HesabfaObserver
 {
     public function __construct(
         private HesabfaService $hesabfa,
-        private ?BlackFridayGiftService $blackFridayGifts = null,
     ) {}
 
     public function updated(Order $order): void
@@ -276,22 +274,6 @@ class HesabfaObserver
             }
         }
 
-        $giftQuantities = $this->giftQuantities($order);
-        foreach (['half_gram' => 'black_friday_half_gram_gift_item_code', 'one_gram' => 'black_friday_one_gram_gift_item_code'] as $gift => $configKey) {
-            if ($giftQuantities[$gift] < 1) {
-                continue;
-            }
-            $giftCode = config("hesabfa.{$configKey}");
-            if (empty($giftCode)) {
-                return ['success' => false, 'message' => "کد کالای شمش هدیهٔ {$gift} بلک‌فرایدی در تنظیمات حسابفا وارد نشده است"];
-            }
-            // Gift settings contain Hesabfa ProductCode/SKU values, not internal item codes.
-            $giftItem = $this->hesabfa->findItemBySku($giftCode);
-            if (! $giftItem || isset($giftItem['error'])) {
-                return ['success' => false, 'message' => "کد کالای شمش هدیهٔ {$gift} '{$giftCode}' در حسابفا یافت نشد"];
-            }
-        }
-
         return ['success' => true];
     }
 
@@ -340,45 +322,7 @@ class HesabfaObserver
             $rowNumber++;
         }
 
-        foreach ($this->buildBlackFridayGiftItems($order, $rowNumber) as $giftItem) {
-            $items[] = $giftItem;
-        }
-
         return $items;
-    }
-
-    private function buildBlackFridayGiftItems(Order $order, int $rowNumber): array
-    {
-        $quantities = $this->giftQuantities($order);
-        $items = [];
-
-        foreach ([
-            'half_gram' => ['sku' => config('hesabfa.black_friday_half_gram_gift_item_code'), 'label' => 'نیم‌گرمی'],
-            'one_gram' => ['sku' => config('hesabfa.black_friday_one_gram_gift_item_code'), 'label' => 'یک‌گرمی'],
-        ] as $gift => $details) {
-            if ($quantities[$gift] < 1) {
-                continue;
-            }
-            $hesabfaItem = $this->hesabfa->findItemBySku((string) $details['sku']);
-            $itemCode = $hesabfaItem['Code'] ?? $hesabfaItem['ItemCode'] ?? $details['sku'];
-            $items[] = [
-                'rowNumber' => $rowNumber++,
-                'description' => "شمش نقره {$details['label']} - هدیهٔ بلک‌فرایدی",
-                'itemCode' => $itemCode,
-                'unit' => config('hesabfa.default_unit', 'عدد'),
-                'quantity' => $quantities[$gift],
-                'unitPrice' => 0,
-                'discount' => 0,
-                'tax' => 0,
-            ];
-        }
-
-        return $items;
-    }
-
-    private function giftQuantities(Order $order): array
-    {
-        return ($this->blackFridayGifts ?? new BlackFridayGiftService)->quantitiesForOrder($order);
     }
 
     private function buildDiscountItem(Order $order, int $rowNumber): ?array
