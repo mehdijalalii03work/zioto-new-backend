@@ -15,6 +15,7 @@ use Filament\Actions\RestoreBulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -282,6 +283,37 @@ class OrdersTable
 
                         if (filled($data['until'] ?? null) && ($until = self::parseFilterDate($data['until']))) {
                             $indicators[] = 'تا '.Jalalian::fromCarbon($until)->format('Y/m/d');
+                        }
+
+                        return $indicators;
+                    }),
+                Filter::make('total_amount')
+                    ->label('مبلغ سفارش (ریال)')
+                    ->schema([
+                        TextInput::make('min')
+                            ->label('حداقل مبلغ')
+                            ->numeric()
+                            ->minValue(0),
+                        TextInput::make('max')
+                            ->label('حداکثر مبلغ')
+                            ->numeric()
+                            ->minValue(0),
+                    ])
+                    ->columns(2)
+                    ->query(function (Builder $query, array $data): Builder {
+                        return $query
+                            ->when(filled($data['min'] ?? null), fn (Builder $orders): Builder => $orders->where('total_amount', '>=', $data['min']))
+                            ->when(filled($data['max'] ?? null), fn (Builder $orders): Builder => $orders->where('total_amount', '<=', $data['max']));
+                    })
+                    ->indicateUsing(function (array $data): array {
+                        $indicators = [];
+
+                        if (filled($data['min'] ?? null)) {
+                            $indicators[] = 'از '.number_format((int) $data['min']).' ریال';
+                        }
+
+                        if (filled($data['max'] ?? null)) {
+                            $indicators[] = 'تا '.number_format((int) $data['max']).' ریال';
                         }
 
                         return $indicators;
