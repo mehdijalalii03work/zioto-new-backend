@@ -58,7 +58,7 @@ class RahkaranInvoiceService
             }
 
             foreach ($invoices as $invoice) {
-                $this->sendInvoice($invoice, $force);
+                $this->sendInvoice($order, $invoice, $force);
             }
 
             $this->inventory->finalizeOrder($order);
@@ -118,7 +118,7 @@ class RahkaranInvoiceService
             $plans[$area]['payload'] = $this->buildInvoice($order, $items, $area, $salesTypeId);
         }
 
-        $shippingCost = (int) ($order->shipping?->shipping_cost ?? 0);
+        $shippingCost = max(0, (int) $order->shipping?->shipping_cost - (int) $order->shipping?->tax_amount);
         if ($shippingCost > 0) {
             $servicesArea = (int) config('rahkaran.sales_areas.online.services');
             if ($servicesArea <= 0) {
@@ -162,7 +162,7 @@ class RahkaranInvoiceService
         });
     }
 
-    private function sendInvoice(RahkaranInvoice $invoice, bool $force = false): void
+    private function sendInvoice(Order $order, RahkaranInvoice $invoice, bool $force = false): void
     {
         foreach (['status', 'serial_status'] as $stage) {
             if (in_array($invoice->{$stage}, ['submitting', 'reconciliation'], true)) {
@@ -184,7 +184,17 @@ class RahkaranInvoiceService
         }
 
         if (! $invoice->remote_id) {
+            $this->correctStoredShippingPrice($order, $invoice);
             $this->submit($invoice, 'status', function () use ($invoice): array {
+                $payload = $invoice->payload;
+                $temporaryId = -1;
+                foreach (array_keys($payload['items'] ?? []) as $index) {
+                    $payload['items'][$index]['id'] = (string) $temporaryId--;
+                }
+                if ($payload !== $invoice->payload) {
+                    $invoice->update(['payload' => $payload]);
+                }
+
                 return ['remote_id' => $this->rahkaran->placeInvoice($invoice->payload)];
             });
         }
@@ -201,6 +211,34 @@ class RahkaranInvoiceService
 
                 return [];
             });
+        }
+    }
+
+    private function correctStoredShippingPrice(Order $order, RahkaranInvoice $invoice): void
+    {
+        $tax = (int) $order->shipping?->tax_amount;
+        $grossCost = (int) $order->shipping?->shipping_cost;
+        if ($tax <= 0 || $tax >= $grossCost) {
+            return;
+        }
+
+        $payload = $invoice->payload;
+        foreach ($payload['items'] ?? [] as $index => $item) {
+            if (($item['description'] ?? null) !== 'هزینه ارسال سفارش '.$order->order_number
+                || (int) $item['fee'] !== $grossCost
+                || (int) $item['price'] !== $grossCost
+                || (int) $item['netPrice'] !== $grossCost) {
+                continue;
+            }
+
+            $baseCost = (string) ($grossCost - $tax);
+            $payload['items'][$index] = [...$item, 'fee' => $baseCost, 'price' => $baseCost, 'netPrice' => $baseCost];
+            $payload['price'] = (string) ((int) $payload['price'] - $tax);
+            $payload['netPrice'] = (string) ((int) $payload['netPrice'] - $tax);
+
+            $invoice->update(['payload' => $payload]);
+
+            return;
         }
     }
 

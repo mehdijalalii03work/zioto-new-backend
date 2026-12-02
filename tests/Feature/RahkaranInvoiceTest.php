@@ -76,6 +76,25 @@ class RahkaranInvoiceTest extends TestCase
         $this->assertSame($areas, $order->rahkaranInvoices()->orderBy('sales_area_id')->pluck('sales_area_id')->all());
     }
 
+    public function test_multi_item_invoice_uses_distinct_temporary_item_ids(): void
+    {
+        $this->enableInvoicing();
+        $order = $this->order([], ['silver']);
+        $secondItem = $order->items()->firstOrFail()->replicate();
+        $order->items()->save($secondItem);
+
+        $gateway = $this->mock(RahkaranService::class);
+        $gateway->shouldReceive('isConfigured')->andReturnTrue();
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $payload): bool => array_column($payload['items'], 'id') === ['-1', '-2'])
+            ->andReturn(105);
+
+        $result = app(RahkaranInvoiceService::class)->syncOrder($order);
+
+        $this->assertTrue($result['success'], $result['message']);
+        $this->assertSame(['-1', '-2'], array_column($order->rahkaranInvoices()->sole()->payload['items'], 'id'));
+    }
+
     #[DataProvider('addressRegions')]
     public function test_address_uses_city_mapping_before_default(?int $cityRef, ?int $defaultRef, ?int $expectedRef): void
     {
@@ -302,7 +321,8 @@ class RahkaranInvoiceTest extends TestCase
         $this->assertDatabaseHas('rahkaran_invoices', ['order_id' => $order->id, 'sales_area_id' => 6]);
     }
 
-    public function test_shipping_cost_is_sent_as_a_service_invoice_item(): void
+    #[DataProvider('shippingInvoicePrices')]
+    public function test_shipping_cost_is_sent_as_a_service_invoice_item(int $grossShippingCost, int $shippingTax, bool $retry): void
     {
         $this->enableInvoicing();
         $order = $this->order([], ['gold']);
@@ -310,31 +330,65 @@ class RahkaranInvoiceTest extends TestCase
             'order_id' => $order->id,
             'shipping_method_id' => 1,
             'shipping_method_name' => 'ارسال',
-            'shipping_cost' => 25,
-            'tax_amount' => 2,
+            'shipping_cost' => $grossShippingCost,
+            'tax_amount' => $shippingTax,
         ]);
         $gateway = $this->mock(RahkaranService::class);
         $gateway->shouldReceive('isConfigured')->andReturnTrue();
-        $gateway->shouldReceive('placeInvoice')->once()
-            ->withArgs(fn (array $invoice): bool => $invoice['salesAreaId'] === '6'
-                && count($invoice['items']) === 1
-                && $invoice['items'][0]['productId'] === '12')
-            ->andReturn(106);
+        if ($retry) {
+            $gross = (string) $grossShippingCost;
+            $order->rahkaranInvoices()->create([
+                'sales_area_id' => 22,
+                'status' => 'failed',
+                'tracking_factors' => [],
+                'payload' => [
+                    'salesAreaId' => '22',
+                    'price' => $gross,
+                    'netPrice' => $gross,
+                    'items' => [[
+                        'description' => 'هزینه ارسال سفارش '.$order->order_number,
+                        'productId' => '122',
+                        'unitId' => '6',
+                        'quantity' => '1',
+                        'fee' => $gross,
+                        'price' => $gross,
+                        'netPrice' => $gross,
+                    ]],
+                ],
+            ]);
+        } else {
+            $gateway->shouldReceive('placeInvoice')->once()
+                ->withArgs(fn (array $invoice): bool => $invoice['salesAreaId'] === '6'
+                    && count($invoice['items']) === 1
+                    && $invoice['items'][0]['productId'] === '12')
+                ->andReturn(106);
+        }
         $gateway->shouldReceive('placeInvoice')->once()
             ->withArgs(fn (array $invoice): bool => $invoice['salesAreaId'] === '22'
-                && $invoice['price'] === '25'
-                && $invoice['netPrice'] === '25'
+                && $invoice['price'] === '1500000'
+                && $invoice['netPrice'] === '1500000'
                 && count($invoice['items']) === 1
                 && $invoice['items'][0]['productId'] === '122'
                 && $invoice['items'][0]['unitId'] === '6'
                 && $invoice['items'][0]['quantity'] === '1'
-                && $invoice['items'][0]['price'] === '25')
+                && $invoice['items'][0]['price'] === '1500000'
+                && $invoice['items'][0]['netPrice'] === '1500000'
+                && $invoice['items'][0]['fee'] === '1500000')
             ->andReturn(122);
 
         $result = app(RahkaranInvoiceService::class)->syncOrder($order);
 
         $this->assertTrue($result['success'], $result['message']);
         $this->assertDatabaseHas('rahkaran_invoices', ['order_id' => $order->id, 'sales_area_id' => 22]);
+    }
+
+    public static function shippingInvoicePrices(): array
+    {
+        return [
+            'tax included in shipping cost' => [1650000, 150000, false],
+            'shipping without tax' => [1500000, 0, false],
+            'retry a stored invoice including tax' => [1650000, 150000, true],
+        ];
     }
 
     public function test_completed_tapsi_import_dispatches_after_items_are_saved(): void
