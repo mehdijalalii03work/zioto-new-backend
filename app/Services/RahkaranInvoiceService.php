@@ -185,8 +185,8 @@ class RahkaranInvoiceService
 
         if (! $invoice->remote_id) {
             $this->correctStoredShippingPrice($order, $invoice);
-            $this->submit($invoice, 'status', function () use ($invoice): array {
-                $payload = $invoice->payload;
+            $this->submit($invoice, 'status', function () use ($order, $invoice): array {
+                $payload = $this->withoutSilverTax($order, $invoice);
                 $temporaryId = -1;
                 foreach (array_keys($payload['items'] ?? []) as $index) {
                     $payload['items'][$index]['id'] = (string) $temporaryId--;
@@ -212,6 +212,47 @@ class RahkaranInvoiceService
                 return [];
             });
         }
+    }
+
+    private function withoutSilverTax(Order $order, RahkaranInvoice $invoice): array
+    {
+        $payload = $invoice->payload;
+        $silverAreas = array_column(config('rahkaran.sales_areas', []), 'silver');
+        if (! in_array($invoice->sales_area_id, $silverAreas, true)) {
+            return $payload;
+        }
+
+        $silverItems = $order->items->filter(fn ($item): bool => $item->product?->metal_type?->value === 'silver')->values();
+        foreach ($silverItems as $index => $item) {
+            $line = $payload['items'][$index] ?? null;
+            if (($line['description'] ?? null) !== $item->product_name
+                || (int) $line['quantity'] !== (int) $item->quantity
+                || (int) $line['fee'] !== (int) $item->product_price
+                || (int) $line['price'] !== (int) $item->subtotal
+                || (int) $line['netPrice'] !== (int) $item->subtotal) {
+                continue;
+            }
+
+            $rate = $item->taxes === null
+                ? (filled($order->tapsi_order_id) ? 0 : (float) setting('tax_silver', 0))
+                : (float) (collect($item->taxes)->firstWhere('scope', 'total')['rate'] ?? 0);
+            if ($rate <= 0) {
+                continue;
+            }
+
+            $baseFee = (int) round((int) $item->product_price / (1 + $rate / 100));
+            $basePrice = $baseFee * (int) $item->quantity;
+            $includedTax = (int) $item->subtotal - $basePrice;
+            if ($includedTax <= 0) {
+                continue;
+            }
+
+            $payload['items'][$index] = [...$line, 'fee' => (string) $baseFee, 'price' => (string) $basePrice, 'netPrice' => (string) $basePrice];
+            $payload['price'] = (string) ((int) $payload['price'] - $includedTax);
+            $payload['netPrice'] = (string) ((int) $payload['netPrice'] - $includedTax);
+        }
+
+        return $payload;
     }
 
     private function correctStoredShippingPrice(Order $order, RahkaranInvoice $invoice): void

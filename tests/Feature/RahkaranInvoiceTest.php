@@ -95,6 +95,37 @@ class RahkaranInvoiceTest extends TestCase
         $this->assertSame(['-1', '-2'], array_column($order->rahkaranInvoices()->sole()->payload['items'], 'id'));
     }
 
+    public function test_silver_invoice_excludes_tax_already_included_in_the_order_price(): void
+    {
+        $this->enableInvoicing();
+        $order = $this->order();
+        $order->items()->where('product_name', 'silver')->firstOrFail()->update([
+            'product_price' => 118720000,
+            'quantity' => 2,
+            'subtotal' => 237440000,
+            'taxes' => [['scope' => 'total', 'rate' => 10, 'amount' => 10792727]],
+        ]);
+
+        $gateway = $this->mock(RahkaranService::class);
+        $gateway->shouldReceive('isConfigured')->andReturnTrue();
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $payload): bool => $payload['salesAreaId'] === '5'
+                && $payload['items'][0]['fee'] === '107927273'
+                && $payload['items'][0]['price'] === '215854546'
+                && $payload['items'][0]['netPrice'] === '215854546'
+                && $payload['price'] === '215854546'
+                && $payload['netPrice'] === '215854546')
+            ->andReturn(105);
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $payload): bool => $payload['salesAreaId'] === '6' && $payload['price'] === '100')
+            ->andReturn(106);
+
+        $result = app(RahkaranInvoiceService::class)->syncOrder($order);
+
+        $this->assertTrue($result['success'], $result['message']);
+        $this->assertSame('237440000', $order->items()->where('product_name', 'silver')->firstOrFail()->subtotal);
+    }
+
     #[DataProvider('addressRegions')]
     public function test_address_uses_city_mapping_before_default(?int $cityRef, ?int $defaultRef, ?int $expectedRef): void
     {
