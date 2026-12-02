@@ -4,20 +4,25 @@ namespace App\Filament\Resources\Orders\Pages;
 
 use App\Enums\Permission;
 use App\Filament\Resources\Orders\OrderResource;
+use App\Models\RahkaranInvoice;
 use App\Observers\HesabfaObserver;
 use App\Services\RahkaranInvoiceService;
 use App\Support\Platform;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Number;
+use Modules\Order\Models\Order;
 
 class ViewOrder extends ViewRecord
 {
@@ -332,23 +337,48 @@ class ViewOrder extends ViewRecord
                         Section::make('وضعیت راهکاران')
                             ->icon('heroicon-o-building-library')
                             ->columnSpan(3)
-                            ->visible(fn ($record): bool => filled($record->rahkaran_sync_status) || filled($record->rahkaran_invoice_id))
+                            ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_status)
+                                || filled($record->rahkaran_invoice_id) || $record->rahkaranInvoices->isNotEmpty())
+                            ->afterHeader([
+                                Text::make(fn (Order $record): string => $this->rahkaranSummary($record))
+                                    ->badge()
+                                    ->color(fn (Order $record): string => $this->rahkaranStatusColor($record->rahkaran_sync_status)),
+                            ])
                             ->schema([
-                                Grid::make(3)->schema([
-                                    TextEntry::make('rahkaran_sync_status')->label('وضعیت ارسال'),
-                                    TextEntry::make('rahkaran_invoice_id')->label('شناسه فاکتور قبلی راهکاران')
-                                        ->visible(fn ($record): bool => filled($record->rahkaran_invoice_id)),
-                                    TextEntry::make('rahkaran_sync_error')->label('خطای آخر')->columnSpanFull(),
-                                ]),
+                                TextEntry::make('rahkaran_invoice_id')->label('شناسه فاکتور قبلی راهکاران')
+                                    ->copyable()
+                                    ->visible(fn (Order $record): bool => filled($record->rahkaran_invoice_id)),
+                                TextEntry::make('rahkaran_sync_error')
+                                    ->label('خطای ارسال')
+                                    ->color('danger')
+                                    ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_error)
+                                        && ! $record->rahkaranInvoices->contains('last_error', $record->rahkaran_sync_error)),
                                 RepeatableEntry::make('rahkaranInvoices')
                                     ->label('فاکتورهای راهکاران')
-                                    ->columns(4)
+                                    ->visible(fn (Order $record): bool => $record->rahkaranInvoices->isNotEmpty())
+                                    ->table([
+                                        TableColumn::make('حوزه فروش'),
+                                        TableColumn::make('شناسه فاکتور راهکاران'),
+                                        TableColumn::make('وضعیت ثبت'),
+                                        TableColumn::make('سریال‌ها'),
+                                    ])
                                     ->schema([
-                                        TextEntry::make('sales_area_id')->label('شناسه حوزه فروش'),
-                                        TextEntry::make('remote_id')->label('شناسه فاکتور')->placeholder('در انتظار ثبت'),
-                                        TextEntry::make('status')->label('وضعیت ثبت'),
-                                        TextEntry::make('serial_status')->label('وضعیت سریال‌ها'),
-                                        TextEntry::make('last_error')->label('خطای آخر')->columnSpanFull(),
+                                        TextEntry::make('sales_area_id')->hiddenLabel()
+                                            ->formatStateUsing(fn (int $state): string => $this->rahkaranAreaLabel($state))
+                                            ->belowContent(fn (RahkaranInvoice $record): ?Text => filled($record->last_error)
+                                                ? Text::make($record->last_error)->color('danger')
+                                                : null),
+                                        TextEntry::make('remote_id')->hiddenLabel()->placeholder('در انتظار ثبت')->copyable(),
+                                        TextEntry::make('status')->hiddenLabel()->badge()
+                                            ->formatStateUsing(fn (string $state): string => $this->rahkaranStatusLabel($state))
+                                            ->color(fn (string $state): string => $this->rahkaranStatusColor($state)),
+                                        TextEntry::make('serial_status')->hiddenLabel()->badge()
+                                            ->formatStateUsing(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
+                                                ? 'نیاز ندارد'
+                                                : $this->rahkaranStatusLabel($state))
+                                            ->color(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
+                                                ? 'gray'
+                                                : $this->rahkaranStatusColor($state)),
                                     ]),
                             ]),
 
@@ -445,6 +475,68 @@ class ViewOrder extends ViewRecord
                             ]),
                     ]),
             ]);
+    }
+
+    private function rahkaranSummary(Order $order): string
+    {
+        $total = $order->rahkaranInvoices->count();
+        $registered = $order->rahkaranInvoices->whereNotNull('remote_id')->count();
+        $status = $order->rahkaran_sync_status;
+
+        if ($total === 0) {
+            return $this->rahkaranStatusLabel($status ?? ($order->rahkaran_invoice_id ? 'success' : 'pending'));
+        }
+
+        $totalLabel = Number::format($total, locale: 'fa');
+        if ($registered === $total && $status === 'success') {
+            return "هر {$totalLabel} فاکتور ثبت شد";
+        }
+
+        $registeredLabel = Number::format($registered, locale: 'fa');
+
+        return $this->rahkaranStatusLabel($status)." · {$registeredLabel} از {$totalLabel} فاکتور ثبت شد";
+    }
+
+    private function rahkaranAreaLabel(int $area): string
+    {
+        foreach (config('rahkaran.sales_areas', []) as $areas) {
+            $type = array_search($area, $areas, true);
+            $label = match ($type) {
+                'gold' => 'طلا',
+                'silver' => 'نقره',
+                'services' => 'هزینه حمل',
+                default => null,
+            };
+
+            if ($label !== null) {
+                return "{$label} · ".Number::format($area, locale: 'fa');
+            }
+        }
+
+        return 'حوزه '.Number::format($area, locale: 'fa');
+    }
+
+    private function rahkaranStatusLabel(?string $status): string
+    {
+        return match ($status) {
+            'success' => 'ثبت شد',
+            'failed' => 'ناموفق',
+            'processing', 'submitting' => 'در حال ارسال',
+            'reconciliation' => 'نیاز به تطبیق',
+            'pending', null => 'در انتظار ارسال',
+            default => 'وضعیت نامشخص',
+        };
+    }
+
+    private function rahkaranStatusColor(?string $status): string
+    {
+        return match ($status) {
+            'success' => 'success',
+            'failed' => 'danger',
+            'reconciliation' => 'warning',
+            'processing', 'submitting' => 'info',
+            default => 'gray',
+        };
     }
 
     protected function getHeaderActions(): array
