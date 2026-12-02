@@ -158,6 +158,12 @@ class ProductForm
                                     ->maxLength(100)
                                     ->unique(ignoreRecord: true),
 
+                                TextInput::make('serial_prefix')
+                                    ->label('پیشوند سریال شمش')
+                                    ->maxLength(30)
+                                    ->placeholder('مثلاً zft')
+                                    ->helperText('بخش حروفی سریال حک‌شده روی بسته‌بندی و خود شمش.'),
+
                                 Select::make('rahkaran_unit_ref')
                                     ->label('واحد کالا در راهکاران')
                                     ->options(config('rahkaran.units'))

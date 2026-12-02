@@ -61,6 +61,7 @@ class Product extends Model implements HasMedia
         'rahkaran_reserved_stock',
         'rahkaran_serial_tracked',
         'rahkaran_part_ref',
+        'serial_prefix',
         'rahkaran_item_code',
         'rahkaran_unit_ref',
         'is_nopay',
@@ -125,6 +126,11 @@ class Product extends Model implements HasMedia
     public function packProducts(): HasMany
     {
         return $this->hasMany(self::class, 'base_product_id');
+    }
+
+    public function rahkaranSerials(): HasMany
+    {
+        return $this->hasMany(RahkaranSerial::class);
     }
 
     public function getPackSizeAttribute(): int
