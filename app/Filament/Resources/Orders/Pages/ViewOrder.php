@@ -37,348 +37,347 @@ class ViewOrder extends ViewRecord
                 Grid::make(4)
                     ->columnSpanFull()
                     ->schema([
-                        // ==========================================
-                        // بخش اصلی (ستون سمت چپ - ۳ ستون از ۴)
-                        // ==========================================
-                        Section::make('اطلاعات سفارش')
-                            ->icon('heroicon-o-shopping-cart')
+                        Grid::make(1)
                             ->columnSpan(3)
                             ->schema([
-                                // ---------- اطلاعات پایه ----------
-                                Fieldset::make('اطلاعات پایه')
+                                Section::make('اطلاعات سفارش')
+                                    ->icon('heroicon-o-shopping-cart')
                                     ->schema([
-                                        Grid::make(5)
+                                        // ---------- اطلاعات پایه ----------
+                                        Fieldset::make('اطلاعات پایه')
                                             ->schema([
-                                                TextEntry::make('order_number')
-                                                    ->label('شماره سفارش')
-                                                    ->badge(),
-
-                                                TextEntry::make('user.name')
-                                                    ->label('مشتری')
-                                                    ->placeholder('—')
-                                                    ->state(function ($record): ?string {
-                                                        if ($record->user?->name) {
-                                                            return $record->user->name;
-                                                        }
-
-                                                        return null;
-                                                    }),
-
-                                                TextEntry::make('status')
-                                                    ->label('وضعیت')
-                                                    ->badge()
-                                                    ->color(fn (string $state): string => match ($state) {
-                                                        'pending' => 'warning',
-                                                        'confirmed' => 'info',
-                                                        'completed' => 'success',
-                                                        'cancelled' => 'danger',
-                                                        default => 'gray',
-                                                    })
-                                                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                                                        'pending' => 'در انتظار بررسی',
-                                                        'confirmed' => 'تایید شده',
-                                                        'completed' => 'تکمیل شده',
-                                                        'cancelled' => 'لغو شده',
-                                                        default => $state,
-                                                    }),
-
-                                                TextEntry::make('created_at')
-                                                    ->label('تاریخ ثبت')
-                                                    ->dateTime()
-                                                    ->jalaliDateTime('H:i Y/m/d'),
-
-                                                TextEntry::make('updated_at')
-                                                    ->label('آخرین بروزرسانی')
-                                                    ->dateTime('Y/m/d H:i')
-                                                    ->jalaliDateTime('H:i Y/m/d'),
-                                            ])->columnSpanFull(),
-                                    ]),
-
-                                // ---------- اطلاعات مالی ----------
-                                Fieldset::make('اطلاعات مالی')
-                                    ->schema([
-                                        Grid::make(3)
-                                            ->schema([
-                                                TextEntry::make('payments.gateway')
-                                                    ->label('درگاه پرداخت')
-                                                    ->placeholder('—')
-                                                    ->badge()
-                                                    ->color(fn ($state): string => match ($state) {
-                                                        'parsian' => 'info',
-                                                        'digipay' => 'primary',
-                                                        'kamanlend' => 'warning',
-                                                        'smartis' => 'success',
-                                                        'nopay' => 'danger',
-                                                        default => 'gray',
-                                                    })
-                                                    ->formatStateUsing(fn ($state): string => match ($state) {
-                                                        'parsian' => 'پارسیان',
-                                                        'digipay' => 'دیجی‌پی',
-                                                        'kamanlend' => 'کمان‌لند',
-                                                        'smartis' => 'اسمارتیز',
-                                                        'nopay' => 'نوپی',
-                                                        default => $state ?? '—',
-                                                    }),
-
-                                                TextEntry::make('payment_status')
-                                                    ->label('وضعیت پرداخت')
-                                                    ->badge()
-                                                    ->color(fn (string $state): string => match ($state) {
-                                                        'paid' => 'success',
-                                                        'failed' => 'danger',
-                                                        'refunded' => 'warning',
-                                                        default => 'gray',
-                                                    })
-                                                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                                                        'pending' => 'در انتظار پرداخت',
-                                                        'paid' => 'پرداخت شده',
-                                                        'failed' => 'ناموفق',
-                                                        'refunded' => 'مسترد شده',
-                                                        default => $state,
-                                                    }),
-
-                                                TextEntry::make('total_amount')
-                                                    ->label('مبلغ کل')
-                                                    ->formatStateUsing(fn ($state): string => number_format($state).' ریال'),
-
-                                                TextEntry::make('items_subtotal')
-                                                    ->label('مجموع مبلغ اقلام')
-                                                    ->state(fn ($record): string => number_format($record->items->sum('subtotal')))
-                                                    ->formatStateUsing(fn ($state): string => $state.' ریال'),
-
-                                                TextEntry::make('shipping.shipping_cost')
-                                                    ->label('هزینه ارسال')
-                                                    ->formatStateUsing(fn ($state): string => $state ? number_format($state).' ریال' : '0')
-                                                    ->placeholder('-'),
-
-                                                TextEntry::make('installment_fee')
-                                                    ->label('کارمزد اقساط')
-                                                    ->state(fn ($record): ?string => data_get(json_decode($record->notes, true), 'installment_fee'))
-                                                    ->formatStateUsing(fn ($state): string => $state ? number_format($state).' ریال' : '—')
-                                                    ->placeholder('—'),
-
-                                                TextEntry::make('discount_status')
-                                                    ->label('وضعیت تخفیف')
-                                                    ->state(fn ($record): string => (int) $record->discount_amount > 0 ? 'تخفیف اعمال شده' : 'تخفیفی اعمال نشده')
-                                                    ->badge()
-                                                    ->color(fn ($record): string => (int) $record->discount_amount > 0 ? 'success' : 'gray'),
-
-                                                TextEntry::make('discount_code_snapshot')
-                                                    ->label('کد تخفیف')
-                                                    ->placeholder('—'),
-
-                                                TextEntry::make('discount_amount')
-                                                    ->label('مبلغ تخفیف')
-                                                    ->formatStateUsing(fn ($state): string => (int) $state > 0 ? number_format((int) $state).' ریال' : '—'),
-                                            ])->columnSpanFull(),
-                                    ]),
-
-                                // ---------- اطلاعات گیرنده و آدرس ----------
-                                Fieldset::make('اطلاعات گیرنده و آدرس')
-                                    ->schema([
-                                        Grid::make(4)
-                                            ->schema([
-                                                TextEntry::make('deliverTo')
-                                                    ->label('تحویل به')
-                                                    ->state(function ($record): string {
-                                                        $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
-
-                                                        return filled($receiverName) && $receiverName !== $record->user?->name ? 'شخص دیگر' : 'خریدار';
-                                                    })
-                                                    ->badge()
-                                                    ->color(function ($record): string {
-                                                        $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
-
-                                                        return filled($receiverName) && $receiverName !== $record->user?->name ? 'warning' : 'success';
-                                                    }),
-
-                                                TextEntry::make('shipping.shippingMethod.name')
-                                                    ->label('روش ارسال')
-                                                    ->placeholder('—'),
-
-                                                TextEntry::make('address.receiver_name')
-                                                    ->label('نام گیرنده')
-                                                    ->placeholder('—')
-                                                    ->state(fn ($record): ?string => $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name'))
-                                                    ->visible(function ($record): bool {
-                                                        $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
-
-                                                        return filled($receiverName) && $receiverName !== $record->user?->name;
-                                                    }),
-
-                                                TextEntry::make('address.receiver_phone')
-                                                    ->label('تلفن گیرنده')
-                                                    ->placeholder('—')
-                                                    ->state(fn ($record): ?string => $record->address?->receiver_phone ?? data_get($record->shipping_address_snapshot, 'phone'))
-                                                    ->visible(function ($record): bool {
-                                                        $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
-
-                                                        return filled($receiverName) && $receiverName !== $record->user?->name;
-                                                    }),
-
-                                                TextEntry::make('address.province.name')
-                                                    ->label('استان')
-                                                    ->placeholder('—')
-                                                    ->state(fn ($record): ?string => $record->address?->province?->name ?? data_get($record->shipping_address_snapshot, 'province')),
-
-                                                TextEntry::make('address.postal_code')
-                                                    ->label('کد پستی')
-                                                    ->placeholder('—')
-                                                    ->state(fn ($record): ?string => $record->address?->postal_code ?? data_get($record->shipping_address_snapshot, 'postal_code')),
-
-                                                TextEntry::make('address.receiver_national_code')
-                                                    ->label('کد ملی')
-                                                    ->placeholder('—')
-                                                    ->state(fn ($record): ?string => $record->address?->receiver_national_code ?? data_get($record->notes, 'customer_national_code'))
-                                                    ->visible(function ($record): bool {
-                                                        $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
-
-                                                        return filled($receiverName) && $receiverName !== $record->user?->name;
-                                                    }),
-
-                                            ])->columnSpanFull(),
-
-                                        TextEntry::make('address.full_address')
-                                            ->label('آدرس کامل')
-                                            ->placeholder('—')
-                                            ->state(fn ($record): ?string => $record->address?->full_address ?? data_get($record->shipping_address_snapshot, 'address'))
-                                            ->columnSpanFull(),
-
-                                    ])->columnSpanFull(),
-
-                                // ---------- اقلام سفارش ----------
-                                Fieldset::make('اقلام سفارش')
-                                    ->schema([
-                                        RepeatableEntry::make('items')
-                                            ->label('')
-                                            ->schema([
-                                                Grid::make(4)
+                                                Grid::make(5)
                                                     ->schema([
-                                                        TextEntry::make('product_name')
-                                                            ->label('نام محصول'),
+                                                        TextEntry::make('order_number')
+                                                            ->label('شماره سفارش')
+                                                            ->badge(),
 
-                                                        TextEntry::make('product_price')
-                                                            ->label('قیمت واحد')
-                                                            ->formatStateUsing(fn ($state): string => number_format($state).' ریال'),
+                                                        TextEntry::make('user.name')
+                                                            ->label('مشتری')
+                                                            ->placeholder('—')
+                                                            ->state(function ($record): ?string {
+                                                                if ($record->user?->name) {
+                                                                    return $record->user->name;
+                                                                }
 
-                                                        TextEntry::make('quantity')
-                                                            ->label('تعداد'),
+                                                                return null;
+                                                            }),
 
-                                                        TextEntry::make('subtotal')
-                                                            ->label('قیمت کل')
-                                                            ->formatStateUsing(fn ($state): string => number_format($state).' ریال'),
-                                                    ]),
-                                                RepeatableEntry::make('rahkaranSerials')
-                                                    ->label('سریال‌های تخصیص‌یافته')
-                                                    ->schema([
-                                                        TextEntry::make('serial')->label('سریال'),
-                                                    ])
-                                                    ->columns(1),
-                                                Grid::make(6)
-                                                    ->visible(fn ($entry): bool => $entry?->getState() ? filled($entry->getState()['price_board_item'] ?? null) : false)
-                                                    ->schema([
-                                                        TextEntry::make('price_board_item')
-                                                            ->label('آیتم تابلو قیمت')
-                                                            ->formatStateUsing(fn ($state): string => match ($state) {
-                                                                'Gold750_Sell' => 'طلای ۷۵۰ (فروش)',
-                                                                'Gold750_Buy' => 'طلای ۷۵۰ (خرید)',
-                                                                'Gold995_Sell' => 'طلای ۹۹۵ (فروش)',
-                                                                'Gold995_Buy' => 'طلای ۹۹۵ (خرید)',
-                                                                'Gold9999_Sell' => 'طلای ۹۹۹.۹ (فروش)',
-                                                                'Gold9999_Buy' => 'طلای ۹۹۹.۹ (خرید)',
-                                                                'Silver9999_Sell' => 'نقره ۹۹۹.۹ (فروش)',
-                                                                'Silver9999_Buy' => 'نقره ۹۹۹.۹ (خرید)',
+                                                        TextEntry::make('status')
+                                                            ->label('وضعیت')
+                                                            ->badge()
+                                                            ->color(fn (string $state): string => match ($state) {
+                                                                'pending' => 'warning',
+                                                                'confirmed' => 'info',
+                                                                'completed' => 'success',
+                                                                'cancelled' => 'danger',
+                                                                default => 'gray',
+                                                            })
+                                                            ->formatStateUsing(fn (string $state): string => match ($state) {
+                                                                'pending' => 'در انتظار بررسی',
+                                                                'confirmed' => 'تایید شده',
+                                                                'completed' => 'تکمیل شده',
+                                                                'cancelled' => 'لغو شده',
                                                                 default => $state,
                                                             }),
 
-                                                        TextEntry::make('board_price')
-                                                            ->label('قیمت تابلو (تومان/گرم)')
-                                                            ->formatStateUsing(fn ($state): string => $state ? number_format($state, 2).' تومان' : '—'),
+                                                        TextEntry::make('created_at')
+                                                            ->label('تاریخ ثبت')
+                                                            ->dateTime()
+                                                            ->jalaliDateTime('H:i Y/m/d'),
 
-                                                        TextEntry::make('weight')
-                                                            ->label('وزن (گرم)')
-                                                            ->formatStateUsing(fn ($state): string => $state ? number_format($state, 2) : '—'),
+                                                        TextEntry::make('updated_at')
+                                                            ->label('آخرین بروزرسانی')
+                                                            ->dateTime('Y/m/d H:i')
+                                                            ->jalaliDateTime('H:i Y/m/d'),
+                                                    ])->columnSpanFull(),
+                                            ]),
 
-                                                        TextEntry::make('labor_coefficient')
-                                                            ->label('ضریب اجرت')
-                                                            ->formatStateUsing(fn ($state): string => $state ? (number_format($state * 100, 4).'٪') : '—'),
-
-                                                        TextEntry::make('labor_cost')
-                                                            ->label('مبلغ اجرت (تومان)')
-                                                            ->formatStateUsing(fn ($state): string => $state ? number_format($state, 2).' تومان' : '—'),
-
-                                                        TextEntry::make('final_price')
-                                                            ->label('قیمت نهایی واحد (تومان)')
-                                                            ->formatStateUsing(fn ($state): string => $state ? number_format($state, 2).' تومان' : '—'),
-                                                    ]),
-                                                Grid::make(1)
-                                                    ->visible(fn ($entry): bool => $entry?->getState() ? filled($entry->getState()['taxes'] ?? null) : false)
+                                        // ---------- اطلاعات مالی ----------
+                                        Fieldset::make('اطلاعات مالی')
+                                            ->schema([
+                                                Grid::make(3)
                                                     ->schema([
-                                                        TextEntry::make('taxes')
-                                                            ->label('ماليیات‌ها')
-                                                            ->formatStateUsing(function ($state): HtmlString {
-                                                                if (! is_array($state) || empty($state)) {
-                                                                    return new HtmlString('<span class="text-muted-foreground">—</span>');
-                                                                }
-                                                                $lines = [];
-                                                                foreach ($state as $tax) {
-                                                                    $scope = $tax['scope'] === 'labor' ? 'اجرت' : 'روی کل';
-                                                                    $lines[] = "مالیات {$scope} ({$tax['rate']}٪): ".number_format($tax['amount']).' تومان';
-                                                                }
-
-                                                                return new HtmlString(implode('<br>', $lines));
+                                                        TextEntry::make('payments.gateway')
+                                                            ->label('درگاه پرداخت')
+                                                            ->placeholder('—')
+                                                            ->badge()
+                                                            ->color(fn ($state): string => match ($state) {
+                                                                'parsian' => 'info',
+                                                                'digipay' => 'primary',
+                                                                'kamanlend' => 'warning',
+                                                                'smartis' => 'success',
+                                                                'nopay' => 'danger',
+                                                                default => 'gray',
+                                                            })
+                                                            ->formatStateUsing(fn ($state): string => match ($state) {
+                                                                'parsian' => 'پارسیان',
+                                                                'digipay' => 'دیجی‌پی',
+                                                                'kamanlend' => 'کمان‌لند',
+                                                                'smartis' => 'اسمارتیز',
+                                                                'nopay' => 'نوپی',
+                                                                default => $state ?? '—',
                                                             }),
-                                                    ]),
-                                            ])
-                                            ->columnSpanFull(),
-                                    ]),
-                            ]),
 
-                        Section::make('وضعیت راهکاران')
-                            ->icon('heroicon-o-building-library')
-                            ->columnSpan(3)
-                            ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_status)
-                                || filled($record->rahkaran_invoice_id) || $record->rahkaranInvoices->isNotEmpty())
-                            ->afterHeader([
-                                Text::make(fn (Order $record): string => $this->rahkaranSummary($record))
-                                    ->badge()
-                                    ->color(fn (Order $record): string => $this->rahkaranStatusColor($record->rahkaran_sync_status)),
-                            ])
-                            ->schema([
-                                TextEntry::make('rahkaran_invoice_id')->label('شناسه فاکتور قبلی راهکاران')
-                                    ->copyable()
-                                    ->visible(fn (Order $record): bool => filled($record->rahkaran_invoice_id)),
-                                TextEntry::make('rahkaran_sync_error')
-                                    ->label('خطای ارسال')
-                                    ->color('danger')
-                                    ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_error)
-                                        && ! $record->rahkaranInvoices->contains('last_error', $record->rahkaran_sync_error)),
-                                RepeatableEntry::make('rahkaranInvoices')
-                                    ->label('فاکتورهای راهکاران')
-                                    ->visible(fn (Order $record): bool => $record->rahkaranInvoices->isNotEmpty())
-                                    ->table([
-                                        TableColumn::make('حوزه فروش'),
-                                        TableColumn::make('شناسه فاکتور راهکاران'),
-                                        TableColumn::make('وضعیت ثبت'),
-                                        TableColumn::make('سریال‌ها'),
+                                                        TextEntry::make('payment_status')
+                                                            ->label('وضعیت پرداخت')
+                                                            ->badge()
+                                                            ->color(fn (string $state): string => match ($state) {
+                                                                'paid' => 'success',
+                                                                'failed' => 'danger',
+                                                                'refunded' => 'warning',
+                                                                default => 'gray',
+                                                            })
+                                                            ->formatStateUsing(fn (string $state): string => match ($state) {
+                                                                'pending' => 'در انتظار پرداخت',
+                                                                'paid' => 'پرداخت شده',
+                                                                'failed' => 'ناموفق',
+                                                                'refunded' => 'مسترد شده',
+                                                                default => $state,
+                                                            }),
+
+                                                        TextEntry::make('total_amount')
+                                                            ->label('مبلغ کل')
+                                                            ->formatStateUsing(fn ($state): string => number_format($state).' ریال'),
+
+                                                        TextEntry::make('items_subtotal')
+                                                            ->label('مجموع مبلغ اقلام')
+                                                            ->state(fn ($record): string => number_format($record->items->sum('subtotal')))
+                                                            ->formatStateUsing(fn ($state): string => $state.' ریال'),
+
+                                                        TextEntry::make('shipping.shipping_cost')
+                                                            ->label('هزینه ارسال')
+                                                            ->formatStateUsing(fn ($state): string => $state ? number_format($state).' ریال' : '0')
+                                                            ->placeholder('-'),
+
+                                                        TextEntry::make('installment_fee')
+                                                            ->label('کارمزد اقساط')
+                                                            ->state(fn ($record): ?string => data_get(json_decode($record->notes, true), 'installment_fee'))
+                                                            ->formatStateUsing(fn ($state): string => $state ? number_format($state).' ریال' : '—')
+                                                            ->placeholder('—'),
+
+                                                        TextEntry::make('discount_status')
+                                                            ->label('وضعیت تخفیف')
+                                                            ->state(fn ($record): string => (int) $record->discount_amount > 0 ? 'تخفیف اعمال شده' : 'تخفیفی اعمال نشده')
+                                                            ->badge()
+                                                            ->color(fn ($record): string => (int) $record->discount_amount > 0 ? 'success' : 'gray'),
+
+                                                        TextEntry::make('discount_code_snapshot')
+                                                            ->label('کد تخفیف')
+                                                            ->placeholder('—'),
+
+                                                        TextEntry::make('discount_amount')
+                                                            ->label('مبلغ تخفیف')
+                                                            ->formatStateUsing(fn ($state): string => (int) $state > 0 ? number_format((int) $state).' ریال' : '—'),
+                                                    ])->columnSpanFull(),
+                                            ]),
+
+                                        // ---------- اطلاعات گیرنده و آدرس ----------
+                                        Fieldset::make('اطلاعات گیرنده و آدرس')
+                                            ->schema([
+                                                Grid::make(4)
+                                                    ->schema([
+                                                        TextEntry::make('deliverTo')
+                                                            ->label('تحویل به')
+                                                            ->state(function ($record): string {
+                                                                $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
+
+                                                                return filled($receiverName) && $receiverName !== $record->user?->name ? 'شخص دیگر' : 'خریدار';
+                                                            })
+                                                            ->badge()
+                                                            ->color(function ($record): string {
+                                                                $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
+
+                                                                return filled($receiverName) && $receiverName !== $record->user?->name ? 'warning' : 'success';
+                                                            }),
+
+                                                        TextEntry::make('shipping.shippingMethod.name')
+                                                            ->label('روش ارسال')
+                                                            ->placeholder('—'),
+
+                                                        TextEntry::make('address.receiver_name')
+                                                            ->label('نام گیرنده')
+                                                            ->placeholder('—')
+                                                            ->state(fn ($record): ?string => $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name'))
+                                                            ->visible(function ($record): bool {
+                                                                $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
+
+                                                                return filled($receiverName) && $receiverName !== $record->user?->name;
+                                                            }),
+
+                                                        TextEntry::make('address.receiver_phone')
+                                                            ->label('تلفن گیرنده')
+                                                            ->placeholder('—')
+                                                            ->state(fn ($record): ?string => $record->address?->receiver_phone ?? data_get($record->shipping_address_snapshot, 'phone'))
+                                                            ->visible(function ($record): bool {
+                                                                $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
+
+                                                                return filled($receiverName) && $receiverName !== $record->user?->name;
+                                                            }),
+
+                                                        TextEntry::make('address.province.name')
+                                                            ->label('استان')
+                                                            ->placeholder('—')
+                                                            ->state(fn ($record): ?string => $record->address?->province?->name ?? data_get($record->shipping_address_snapshot, 'province')),
+
+                                                        TextEntry::make('address.postal_code')
+                                                            ->label('کد پستی')
+                                                            ->placeholder('—')
+                                                            ->state(fn ($record): ?string => $record->address?->postal_code ?? data_get($record->shipping_address_snapshot, 'postal_code')),
+
+                                                        TextEntry::make('address.receiver_national_code')
+                                                            ->label('کد ملی')
+                                                            ->placeholder('—')
+                                                            ->state(fn ($record): ?string => $record->address?->receiver_national_code ?? data_get($record->notes, 'customer_national_code'))
+                                                            ->visible(function ($record): bool {
+                                                                $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
+
+                                                                return filled($receiverName) && $receiverName !== $record->user?->name;
+                                                            }),
+
+                                                    ])->columnSpanFull(),
+
+                                                TextEntry::make('address.full_address')
+                                                    ->label('آدرس کامل')
+                                                    ->placeholder('—')
+                                                    ->state(fn ($record): ?string => $record->address?->full_address ?? data_get($record->shipping_address_snapshot, 'address'))
+                                                    ->columnSpanFull(),
+
+                                            ])->columnSpanFull(),
+
+                                        // ---------- اقلام سفارش ----------
+                                        Fieldset::make('اقلام سفارش')
+                                            ->schema([
+                                                RepeatableEntry::make('items')
+                                                    ->label('')
+                                                    ->schema([
+                                                        Grid::make(4)
+                                                            ->schema([
+                                                                TextEntry::make('product_name')
+                                                                    ->label('نام محصول'),
+
+                                                                TextEntry::make('product_price')
+                                                                    ->label('قیمت واحد')
+                                                                    ->formatStateUsing(fn ($state): string => number_format($state).' ریال'),
+
+                                                                TextEntry::make('quantity')
+                                                                    ->label('تعداد'),
+
+                                                                TextEntry::make('subtotal')
+                                                                    ->label('قیمت کل')
+                                                                    ->formatStateUsing(fn ($state): string => number_format($state).' ریال'),
+                                                            ]),
+                                                        RepeatableEntry::make('rahkaranSerials')
+                                                            ->label('سریال‌های تخصیص‌یافته')
+                                                            ->schema([
+                                                                TextEntry::make('serial')->label('سریال'),
+                                                            ])
+                                                            ->columns(1),
+                                                        Grid::make(6)
+                                                            ->visible(fn ($entry): bool => $entry?->getState() ? filled($entry->getState()['price_board_item'] ?? null) : false)
+                                                            ->schema([
+                                                                TextEntry::make('price_board_item')
+                                                                    ->label('آیتم تابلو قیمت')
+                                                                    ->formatStateUsing(fn ($state): string => match ($state) {
+                                                                        'Gold750_Sell' => 'طلای ۷۵۰ (فروش)',
+                                                                        'Gold750_Buy' => 'طلای ۷۵۰ (خرید)',
+                                                                        'Gold995_Sell' => 'طلای ۹۹۵ (فروش)',
+                                                                        'Gold995_Buy' => 'طلای ۹۹۵ (خرید)',
+                                                                        'Gold9999_Sell' => 'طلای ۹۹۹.۹ (فروش)',
+                                                                        'Gold9999_Buy' => 'طلای ۹۹۹.۹ (خرید)',
+                                                                        'Silver9999_Sell' => 'نقره ۹۹۹.۹ (فروش)',
+                                                                        'Silver9999_Buy' => 'نقره ۹۹۹.۹ (خرید)',
+                                                                        default => $state,
+                                                                    }),
+
+                                                                TextEntry::make('board_price')
+                                                                    ->label('قیمت تابلو (تومان/گرم)')
+                                                                    ->formatStateUsing(fn ($state): string => $state ? number_format($state, 2).' تومان' : '—'),
+
+                                                                TextEntry::make('weight')
+                                                                    ->label('وزن (گرم)')
+                                                                    ->formatStateUsing(fn ($state): string => $state ? number_format($state, 2) : '—'),
+
+                                                                TextEntry::make('labor_coefficient')
+                                                                    ->label('ضریب اجرت')
+                                                                    ->formatStateUsing(fn ($state): string => $state ? (number_format($state * 100, 4).'٪') : '—'),
+
+                                                                TextEntry::make('labor_cost')
+                                                                    ->label('مبلغ اجرت (تومان)')
+                                                                    ->formatStateUsing(fn ($state): string => $state ? number_format($state, 2).' تومان' : '—'),
+
+                                                                TextEntry::make('final_price')
+                                                                    ->label('قیمت نهایی واحد (تومان)')
+                                                                    ->formatStateUsing(fn ($state): string => $state ? number_format($state, 2).' تومان' : '—'),
+                                                            ]),
+                                                        Grid::make(1)
+                                                            ->visible(fn ($entry): bool => $entry?->getState() ? filled($entry->getState()['taxes'] ?? null) : false)
+                                                            ->schema([
+                                                                TextEntry::make('taxes')
+                                                                    ->label('ماليیات‌ها')
+                                                                    ->formatStateUsing(function ($state): HtmlString {
+                                                                        if (! is_array($state) || empty($state)) {
+                                                                            return new HtmlString('<span class="text-muted-foreground">—</span>');
+                                                                        }
+                                                                        $lines = [];
+                                                                        foreach ($state as $tax) {
+                                                                            $scope = $tax['scope'] === 'labor' ? 'اجرت' : 'روی کل';
+                                                                            $lines[] = "مالیات {$scope} ({$tax['rate']}٪): ".number_format($tax['amount']).' تومان';
+                                                                        }
+
+                                                                        return new HtmlString(implode('<br>', $lines));
+                                                                    }),
+                                                            ]),
+                                                    ])
+                                                    ->columnSpanFull(),
+                                            ]),
+                                    ]),
+
+                                Section::make('وضعیت راهکاران')
+                                    ->icon('heroicon-o-building-library')
+                                    ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_status)
+                                        || filled($record->rahkaran_invoice_id) || $record->rahkaranInvoices->isNotEmpty())
+                                    ->afterHeader([
+                                        Text::make(fn (Order $record): string => $this->rahkaranSummary($record))
+                                            ->badge()
+                                            ->color(fn (Order $record): string => $this->rahkaranStatusColor($record->rahkaran_sync_status)),
                                     ])
                                     ->schema([
-                                        TextEntry::make('sales_area_id')->hiddenLabel()
-                                            ->formatStateUsing(fn (int $state): string => $this->rahkaranAreaLabel($state))
-                                            ->belowContent(fn (RahkaranInvoice $record): ?Text => filled($record->last_error)
-                                                ? Text::make($record->last_error)->color('danger')
-                                                : null),
-                                        TextEntry::make('remote_id')->hiddenLabel()->placeholder('در انتظار ثبت')->copyable(),
-                                        TextEntry::make('status')->hiddenLabel()->badge()
-                                            ->formatStateUsing(fn (string $state): string => $this->rahkaranStatusLabel($state))
-                                            ->color(fn (string $state): string => $this->rahkaranStatusColor($state)),
-                                        TextEntry::make('serial_status')->hiddenLabel()->badge()
-                                            ->formatStateUsing(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
-                                                ? 'نیاز ندارد'
-                                                : $this->rahkaranStatusLabel($state))
-                                            ->color(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
-                                                ? 'gray'
-                                                : $this->rahkaranStatusColor($state)),
+                                        TextEntry::make('rahkaran_invoice_id')->label('شناسه فاکتور قبلی راهکاران')
+                                            ->copyable()
+                                            ->visible(fn (Order $record): bool => filled($record->rahkaran_invoice_id)),
+                                        TextEntry::make('rahkaran_sync_error')
+                                            ->label('خطای ارسال')
+                                            ->color('danger')
+                                            ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_error)
+                                                && ! $record->rahkaranInvoices->contains('last_error', $record->rahkaran_sync_error)),
+                                        RepeatableEntry::make('rahkaranInvoices')
+                                            ->label('فاکتورهای راهکاران')
+                                            ->visible(fn (Order $record): bool => $record->rahkaranInvoices->isNotEmpty())
+                                            ->table([
+                                                TableColumn::make('حوزه فروش'),
+                                                TableColumn::make('شناسه فاکتور راهکاران'),
+                                                TableColumn::make('وضعیت ثبت'),
+                                                TableColumn::make('سریال‌ها'),
+                                            ])
+                                            ->schema([
+                                                TextEntry::make('sales_area_id')->hiddenLabel()
+                                                    ->formatStateUsing(fn (int $state): string => $this->rahkaranAreaLabel($state))
+                                                    ->belowContent(fn (RahkaranInvoice $record): ?Text => filled($record->last_error)
+                                                        ? Text::make($record->last_error)->color('danger')
+                                                        : null),
+                                                TextEntry::make('remote_id')->hiddenLabel()->placeholder('در انتظار ثبت')->copyable(),
+                                                TextEntry::make('status')->hiddenLabel()->badge()
+                                                    ->formatStateUsing(fn (string $state): string => $this->rahkaranStatusLabel($state))
+                                                    ->color(fn (string $state): string => $this->rahkaranStatusColor($state)),
+                                                TextEntry::make('serial_status')->hiddenLabel()->badge()
+                                                    ->formatStateUsing(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
+                                                        ? 'نیاز ندارد'
+                                                        : $this->rahkaranStatusLabel($state))
+                                                    ->color(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
+                                                        ? 'gray'
+                                                        : $this->rahkaranStatusColor($state)),
+                                            ]),
                                     ]),
                             ]),
 
