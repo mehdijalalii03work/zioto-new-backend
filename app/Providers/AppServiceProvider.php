@@ -34,6 +34,11 @@ use App\Policies\ShippingMethodPolicy;
 use App\Policies\UserPolicy;
 use App\Services\WebpConverter;
 use App\Support\TenantScope;
+use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Forms\Components\BaseFileUpload;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\MarkdownEditor;
@@ -80,6 +85,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->registerPolicies();
+        $this->registerFilamentDeleteAuthorization();
 
         Order::observe(HesabfaObserver::class);
         Order::observe(DiscountCodeUsageObserver::class);
@@ -256,5 +262,43 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(DiscountCode::class, DiscountCodePolicy::class);
         Gate::policy(RoleModel::class, RolePolicy::class);
         Gate::policy(PermissionModel::class, PermissionPolicy::class);
+    }
+
+    private function registerFilamentDeleteAuthorization(): void
+    {
+        $configureAction = static function (Action $action): void {
+            $isAuthorizedForDeletion = static function () use ($action): bool {
+                if (! (auth()->user()?->isAdmin() ?? false)) {
+                    return false;
+                }
+
+                if (($action instanceof DeleteAction || $action instanceof ForceDeleteAction) && ! $action->getRecord()) {
+                    return true;
+                }
+
+                $response = $action->getHasActionsLivewire()?->getDefaultActionAuthorizationResponse($action);
+
+                return $response?->allowed() ?? true;
+            };
+
+            $action
+                ->visible(fn (): bool => auth()->user()?->isAdmin() ?? false)
+                ->authorize($isAuthorizedForDeletion)
+                ->authorizationNotification()
+                ->authorizationMessage('فقط کاربر دارای نقش admin اجازه حذف دارد.');
+        };
+
+        DeleteAction::configureUsing($configureAction);
+        ForceDeleteAction::configureUsing($configureAction);
+
+        DeleteBulkAction::configureUsing(static function (DeleteBulkAction $action) use ($configureAction): void {
+            $configureAction($action);
+            $action->authorizeIndividualRecords();
+        });
+
+        ForceDeleteBulkAction::configureUsing(static function (ForceDeleteBulkAction $action) use ($configureAction): void {
+            $configureAction($action);
+            $action->authorizeIndividualRecords();
+        });
     }
 }

@@ -4,6 +4,9 @@ namespace App\Filament\Pages\Hesabfa;
 
 use App\Enums\Permission;
 use App\Models\HesabfaSyncLog;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Livewire\Attributes\Url;
 
@@ -48,6 +51,40 @@ class HesabfaSyncLogs extends Page
     public function getTitle(): string
     {
         return 'لاگ همگام‌سازی حسابفا';
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('deleteOldLogs')
+                ->label('حذف لاگ‌های قدیمی')
+                ->icon('heroicon-o-trash')
+                ->color('danger')
+                ->visible(fn (): bool => auth()->user()?->isAdmin() ?? false)
+                ->authorize(fn (): bool => (auth()->user()?->isAdmin() ?? false)
+                    && (auth()->user()?->can(Permission::HesabfaSync->value) ?? false))
+                ->authorizationNotification()
+                ->authorizationMessage('فقط کاربر دارای نقش admin اجازه حذف دارد.')
+                ->schema([
+                    Select::make('days')
+                        ->label('حذف لاگ‌های قدیمی‌تر از')
+                        ->options([
+                            0 => 'همهٔ لاگ‌ها',
+                            30 => '۳۰ روز',
+                            60 => '۶۰ روز',
+                            90 => '۹۰ روز',
+                            180 => '۱۸۰ روز',
+                            365 => 'یک سال',
+                        ])
+                        ->default(90)
+                        ->required(),
+                ])
+                ->modalHeading('حذف لاگ‌های قدیمی حسابداری')
+                ->modalDescription('با انتخاب «همهٔ لاگ‌ها»، تمام سوابق حذف می‌شوند؛ در غیر این صورت فقط لاگ‌های قدیمی‌تر از بازهٔ انتخاب‌شده حذف خواهند شد. این عملیات قابل بازگشت نیست.')
+                ->modalSubmitActionLabel('حذف لاگ‌ها')
+                ->requiresConfirmation()
+                ->action(fn (array $data) => $this->deleteOldLogs((int) $data['days'])),
+        ];
     }
 
     public function getLogs()
@@ -113,5 +150,27 @@ class HesabfaSyncLogs extends Page
     {
         $this->filterStatus = $status;
         $this->page = 1;
+    }
+
+    public function deleteOldLogs(int $days): void
+    {
+        $user = auth()->user();
+        abort_unless(($user?->isAdmin() ?? false) && ($user?->can(Permission::HesabfaSync->value) ?? false), 403);
+
+        $query = HesabfaSyncLog::query();
+
+        if ($days !== 0) {
+            $days = max(30, min($days, 365));
+            $query->where('created_at', '<', now()->subDays($days));
+        }
+
+        $deletedCount = $query->delete();
+
+        $this->page = 1;
+
+        Notification::make()
+            ->title($deletedCount > 0 ? "{$deletedCount} لاگ حذف شد" : 'لاگی برای حذف پیدا نشد')
+            ->success()
+            ->send();
     }
 }
