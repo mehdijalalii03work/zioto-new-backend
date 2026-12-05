@@ -24,6 +24,7 @@ class BlogPost extends Model implements HasMedia
         'slug',
         'content',
         'image',
+        'featured_image_alt',
         'status',
         'sort_order',
         'seo_title',

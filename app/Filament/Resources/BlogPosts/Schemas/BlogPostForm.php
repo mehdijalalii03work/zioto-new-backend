@@ -60,8 +60,10 @@ class BlogPostForm
                         RichEditor::make('content')
                             ->label('محتوا')
                             ->required()
+                            ->fileAttachmentsAcceptedFileTypes(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
                             ->fileAttachmentsDisk('public')
                             ->fileAttachmentsDirectory('blog/content')
+                            ->helperText('برای افزودن تصویر در متن، دکمه پیوست فایل در نوار ابزار را انتخاب کنید.')
                             ->toolbarButtons([
                                 ['bold', 'italic', 'underline', 'strike', 'link'],
                                 ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
@@ -85,6 +87,11 @@ class BlogPostForm
                             ->image()
                             ->collection('featured-image')
                             ->nullable(),
+
+                        TextInput::make('featured_image_alt')
+                            ->label('متن جایگزین تصویر شاخص (Alt)')
+                            ->maxLength(255)
+                            ->placeholder('توضیح کوتاه تصویر برای دسترس‌پذیری و SEO'),
                     ])
                     ->columnSpanFull(),
 
