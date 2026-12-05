@@ -29,15 +29,10 @@ class BlogController extends Controller
 
         if ($media && $media->hasResponsiveImages()) {
             $responsiveUrls = [
-                'original' => $media->getUrl(),
+                'original' => $imageUrl,
+                'responsive' => $media->getResponsiveImageUrls(),
             ];
-            foreach (['thumb', 'small', 'medium', 'large'] as $conversion) {
-                $url = $media->getUrl($conversion);
-                if ($url && $url !== $media->getUrl()) {
-                    $responsiveUrls[$conversion] = $url;
-                }
-            }
-            $srcset = $media->getResponsiveImageUrls('srcset') ?? null;
+            $srcset = $media->getSrcset() ?: null;
         }
 
         return [
@@ -117,7 +112,7 @@ class BlogController extends Controller
             $query->whereHas('tags', fn ($q) => $q->where('slug', $tag));
         }
 
-        $posts = $query->orderBy('sort_order')
+        $posts = $query->orderByDesc('sort_order')
             ->orderByDesc('published_at')
             ->paginate(perPage: 9);
 
