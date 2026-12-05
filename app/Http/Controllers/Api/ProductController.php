@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Modules\Order\Models\OrderItem;
 use Modules\Product\Models\Product;
+use Symfony\Component\HttpFoundation\Response;
 
 class ProductController extends Controller
 {
@@ -190,7 +191,7 @@ class ProductController extends Controller
         ]);
     }
 
-    public function recordView(Request $request, string $slugOrId): JsonResponse
+    public function recordView(Request $request, string $slugOrId): Response
     {
         if (! config('product-analytics.view_tracking_enabled')) {
             return response()->noContent();

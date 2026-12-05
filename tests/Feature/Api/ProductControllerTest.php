@@ -129,4 +129,34 @@ class ProductControllerTest extends TestCase
             ->assertJsonPath('data.desc', 'توضیح کامل محصول')
             ->assertJsonPath('data.full_desc', '<p>توضیح کامل محصول</p>');
     }
+
+    public function test_record_view_returns_no_content_when_tracking_is_disabled(): void
+    {
+        config(['product-analytics.view_tracking_enabled' => false]);
+
+        $this->postJson('/api/products/product-view-disabled/view', [
+            'visitor_id' => (string) str()->uuid(),
+        ])->assertNoContent();
+    }
+
+    public function test_record_view_returns_no_content_and_increments_the_product_view_count(): void
+    {
+        config(['product-analytics.view_tracking_enabled' => true]);
+
+        $product = Product::create([
+            'name' => 'محصول بازدید شده',
+            'slug' => 'product-view-count',
+            'price' => 100000,
+            'stock_quantity' => 1,
+            'status' => 'published',
+            'visibility' => 'public',
+            'views_count' => 0,
+        ]);
+
+        $this->postJson('/api/products/product-view-count/view', [
+            'visitor_id' => (string) str()->uuid(),
+        ])->assertNoContent();
+
+        $this->assertSame(1, $product->fresh()->views_count);
+    }
 }
