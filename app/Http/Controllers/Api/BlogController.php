@@ -47,6 +47,7 @@ class BlogController extends Controller
             'summary' => strip_tags(mb_substr($content ?? '', 0, 200, 'UTF-8')),
             'content' => $content,
             'image' => $imageUrl,
+            'image_alt' => $post->featured_image_alt,
             'image_responsive' => $responsiveUrls,
             'image_srcset' => $srcset,
             'status' => $post->status,
@@ -75,6 +76,7 @@ class BlogController extends Controller
             'slug' => $post->slug,
             'summary' => strip_tags($this->sanitize($post->summary_source) ?? ''),
             'image' => $media?->getUrl(),
+            'image_alt' => $post->featured_image_alt,
             'status' => $post->status,
             'category' => $post->category ? [
                 'id' => $post->category->id,
