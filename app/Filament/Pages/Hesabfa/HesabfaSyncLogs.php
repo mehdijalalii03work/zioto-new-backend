@@ -67,7 +67,11 @@ class HesabfaSyncLogs extends Page
                 ->label('حذف لاگ‌های قدیمی')
                 ->icon('heroicon-o-trash')
                 ->color('danger')
-                ->authorize(Permission::HesabfaSync->value)
+                ->visible(fn (): bool => auth()->user()?->isAdmin() ?? false)
+                ->authorize(fn (): bool => (auth()->user()?->isAdmin() ?? false)
+                    && (auth()->user()?->can(Permission::HesabfaSync->value) ?? false))
+                ->authorizationNotification()
+                ->authorizationMessage('فقط کاربر دارای نقش admin اجازه حذف دارد.')
                 ->schema([
                     Select::make('days')
                         ->label('حذف لاگ‌های قدیمی‌تر از')
@@ -167,7 +171,8 @@ class HesabfaSyncLogs extends Page
 
     public function deleteOldLogs(int $days): void
     {
-        abort_unless(auth()->user()?->can(Permission::HesabfaSync->value), 403);
+        $user = auth()->user();
+        abort_unless(($user?->isAdmin() ?? false) && ($user?->can(Permission::HesabfaSync->value) ?? false), 403);
 
         $query = HesabfaSyncLog::query();
 

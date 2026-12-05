@@ -117,10 +117,10 @@ class ViewUser extends ViewRecord
                 ->visible(fn () => filled($this->record->deleted_at)),
             ForceDeleteAction::make()
                 ->label('حذف دائمی')
-                ->visible(fn () => filled($this->record->deleted_at)),
+                ->visible(fn () => (auth()->user()?->isAdmin() ?? false) && filled($this->record->deleted_at)),
             DeleteAction::make()
                 ->label('حذف')
-                ->visible(fn () => is_null($this->record->deleted_at)),
+                ->visible(fn () => (auth()->user()?->isAdmin() ?? false) && is_null($this->record->deleted_at)),
         ];
     }
 }

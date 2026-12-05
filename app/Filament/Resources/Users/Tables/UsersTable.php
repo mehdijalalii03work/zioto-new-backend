@@ -115,13 +115,13 @@ class UsersTable
                     ->visible(fn ($record) => is_null($record->deleted_at)),
                 DeleteAction::make()
                     ->label('حذف')
-                    ->visible(fn ($record) => is_null($record->deleted_at)),
+                    ->visible(fn ($record) => (auth()->user()?->isAdmin() ?? false) && is_null($record->deleted_at)),
                 RestoreAction::make()
                     ->label('بازیابی')
                     ->visible(fn ($record) => filled($record->deleted_at)),
                 ForceDeleteAction::make()
                     ->label('حذف دائمی')
-                    ->visible(fn ($record) => filled($record->deleted_at)),
+                    ->visible(fn ($record) => (auth()->user()?->isAdmin() ?? false) && filled($record->deleted_at)),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
