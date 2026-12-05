@@ -48,5 +48,6 @@ return [
     'blog_revalidation' => [
         'url' => env('BLOG_REVALIDATION_URL', 'https://sawiss.com/api/revalidate'),
         'secret' => env('BLOG_REVALIDATION_SECRET'),
+    ],
 
 ];
