@@ -41,4 +41,9 @@ return [
         'base_url' => env('SHAHKAR_BASE_URL', 'https://napi.jibit.ir/ide'),
     ],
 
+    'blog_revalidation' => [
+        'url' => env('BLOG_REVALIDATION_URL', 'https://sawiss.com/api/revalidate'),
+        'secret' => env('BLOG_REVALIDATION_SECRET'),
+    ],
+
 ];
