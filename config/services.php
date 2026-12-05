@@ -45,4 +45,8 @@ return [
         'silver_price_secret' => env('TOKENIKO_SILVER_PRICE_SECRET', ''),
     ],
 
+    'blog_revalidation' => [
+        'url' => env('BLOG_REVALIDATION_URL', 'https://sawiss.com/api/revalidate'),
+        'secret' => env('BLOG_REVALIDATION_SECRET'),
+
 ];
