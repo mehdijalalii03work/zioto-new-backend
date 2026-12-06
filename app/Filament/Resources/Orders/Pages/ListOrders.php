@@ -106,9 +106,6 @@ class ListOrders extends ListRecords
             ->components([
                 Grid::make(1)
                     ->schema([
-                        $this->getTabsContentComponent()
-                            ->scrollable()
-                            ->extraAttributes(['style' => 'width: fit-content; max-width: 100%; margin-inline: auto;']),
                         SchemaTabs::make('پلتفرم')
                             ->key('platformTabs')
                             ->livewireProperty('activePlatform')
@@ -127,6 +124,9 @@ class ListOrders extends ListRecords
                                     ->extraAttributes(fn (): array => $this->activeTabAttributes('activePlatform', 'tapsi')),
                             ])
                             ->contained(false)
+                            ->scrollable()
+                            ->extraAttributes(['style' => 'width: fit-content; max-width: 100%; margin-inline: auto;']),
+                        $this->getTabsContentComponent()
                             ->scrollable()
                             ->extraAttributes(['style' => 'width: fit-content; max-width: 100%; margin-inline: auto;']),
                     ])
