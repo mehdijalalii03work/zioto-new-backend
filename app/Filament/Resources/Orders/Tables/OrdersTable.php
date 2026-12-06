@@ -262,6 +262,7 @@ class OrdersTable
                     }),
                 TrashedFilter::make(),
             ])
+            ->paginationPageOptions([25, 50, 100, 200])
             ->defaultPaginationPageOption(25)
             ->defaultSort('created_at', 'desc')
             ->recordActions([
