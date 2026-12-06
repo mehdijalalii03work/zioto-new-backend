@@ -8,7 +8,7 @@ use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedTable;
-use Filament\Schemas\Components\Flex;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\RenderHook;
 use Filament\Schemas\Components\Tabs as SchemaTabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -92,31 +92,30 @@ class ListOrders extends ListRecords
     {
         return $schema
             ->components([
-                Flex::make([
-                    $this->getTabsContentComponent()
-                        ->contained()
-                        ->grow()
-                        ->scrollable()
-                        ->extraAttributes(['class' => 'min-w-0']),
-                    SchemaTabs::make('پلتفرم')
-                        ->key('platformTabs')
-                        ->livewireProperty('activePlatform')
-                        ->tabs([
-                            'all' => Tab::make('همه پلتفرم‌ها')
-                                ->badge(fn (): int => Order::withoutTenantScope()->count()),
-                            'main' => Tab::make('زیوتو')
-                                ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'main')->count()),
-                            'nopay' => Tab::make('نوپی')
-                                ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'nopay')->count()),
-                            'tapsi' => Tab::make('تپسی‌شاپ')
-                                ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'tapsi')->count()),
-                        ])
-                        ->grow()
-                        ->scrollable()
-                        ->extraAttributes(['class' => 'min-w-0']),
-                ])
-                    ->from('lg')
-                    ->alignBetween()
+                Grid::make(1)
+                    ->schema([
+                        $this->getTabsContentComponent()
+                            ->contained()
+                            ->scrollable()
+                            ->columnSpanFull()
+                            ->extraAttributes(['class' => 'min-w-0']),
+                        SchemaTabs::make('پلتفرم')
+                            ->key('platformTabs')
+                            ->livewireProperty('activePlatform')
+                            ->tabs([
+                                'all' => Tab::make('همه پلتفرم‌ها')
+                                    ->badge(fn (): int => Order::withoutTenantScope()->count()),
+                                'main' => Tab::make('زیوتو')
+                                    ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'main')->count()),
+                                'nopay' => Tab::make('نوپی')
+                                    ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'nopay')->count()),
+                                'tapsi' => Tab::make('تپسی‌شاپ')
+                                    ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'tapsi')->count()),
+                            ])
+                            ->scrollable()
+                            ->columnSpanFull()
+                            ->extraAttributes(['class' => 'min-w-0']),
+                    ])
                     ->columnSpanFull(),
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
                 EmbeddedTable::make(),
