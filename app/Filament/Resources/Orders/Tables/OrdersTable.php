@@ -121,10 +121,11 @@ class OrdersTable
 
                 TextColumn::make('items_summary')
                     ->label('اقلام خریداری شده')
-                    ->state(fn ($record): string => $record->items
+                    ->badge()
+                    ->state(fn ($record): array => $record->items
                         ->map(fn ($item): string => "{$item->product_name} ({$item->quantity})")
-                        ->implode('، ') ?: '—')
-                    ->width('28rem')
+                        ->all() ?: ['—'])
+                    ->width('18rem')
                     ->wrap(),
 
                 TextColumn::make('shipping.shipping_method_name')
