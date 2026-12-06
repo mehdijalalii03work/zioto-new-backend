@@ -122,8 +122,11 @@ class OrdersTable
                 TextColumn::make('items_summary')
                     ->label('اقلام خریداری شده')
                     ->badge()
+                    ->color('success')
                     ->state(fn ($record): array => $record->items
-                        ->map(fn ($item): string => "{$item->product_name} ({$item->quantity})")
+                        ->groupBy('product_name')
+                        ->map(fn ($items, $productName): string => "{$productName} ({$items->sum('quantity')})")
+                        ->values()
                         ->all() ?: ['—'])
                     ->width('18rem')
                     ->wrap(),
