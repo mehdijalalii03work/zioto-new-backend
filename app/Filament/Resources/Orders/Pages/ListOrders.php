@@ -7,7 +7,15 @@ use App\Filament\Resources\Orders\OrderResource;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Flex;
+use Filament\Schemas\Components\RenderHook;
+use Filament\Schemas\Components\Tabs as SchemaTabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Schema;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Url;
 use Modules\Order\Models\Order;
 use Morilog\Jalali\Jalalian;
 
@@ -16,6 +24,9 @@ class ListOrders extends ListRecords
     protected static string $resource = OrderResource::class;
 
     protected static ?string $title = 'لیست سفارشات';
+
+    #[Url(as: 'platform')]
+    public string $activePlatform = 'all';
 
     protected function getHeaderActions(): array
     {
@@ -46,15 +57,6 @@ class ListOrders extends ListRecords
             'all' => Tab::make('سفارشات فعال')
                 ->query(fn ($query) => $query->where('status', '!=', 'cancelled'))
                 ->badge(fn () => Order::where('status', '!=', 'cancelled')->count()),
-            'platform_main' => Tab::make('زیوتو')
-                ->query(fn ($query) => $query->where('platform', 'main'))
-                ->badge(fn () => Order::withoutTenantScope()->where('platform', 'main')->count()),
-            'platform_nopay' => Tab::make('نوپی')
-                ->query(fn ($query) => $query->where('platform', 'nopay'))
-                ->badge(fn () => Order::withoutTenantScope()->where('platform', 'nopay')->count()),
-            'platform_tapsi' => Tab::make('تپسی شاپ')
-                ->query(fn ($query) => $query->where('platform', 'tapsi'))
-                ->badge(fn () => Order::withoutTenantScope()->where('platform', 'tapsi')->count()),
             'pending' => Tab::make('در انتظار بررسی')
                 ->query(fn ($query) => $query->where('status', 'pending'))
                 ->badge(fn () => Order::where('status', 'pending')->count()),
@@ -68,5 +70,53 @@ class ListOrders extends ListRecords
                 ->query(fn ($query) => $query->where('status', 'cancelled'))
                 ->badge(fn () => Order::where('status', 'cancelled')->count()),
         ];
+    }
+
+    protected function modifyQueryWithActiveTab(Builder $query, bool $isResolvingRecord = false): Builder
+    {
+        $query = parent::modifyQueryWithActiveTab($query, $isResolvingRecord);
+
+        if (in_array($this->activePlatform, ['main', 'nopay', 'tapsi'], true)) {
+            $query->where('platform', $this->activePlatform);
+        }
+
+        return $query;
+    }
+
+    public function updatedActivePlatform(): void
+    {
+        $this->resetPage();
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Flex::make([
+                    $this->getTabsContentComponent()
+                        ->contained()
+                        ->grow(),
+                    SchemaTabs::make('پلتفرم')
+                        ->key('platformTabs')
+                        ->livewireProperty('activePlatform')
+                        ->tabs([
+                            'all' => Tab::make('همه پلتفرم‌ها')
+                                ->badge(fn (): int => Order::withoutTenantScope()->count()),
+                            'main' => Tab::make('زیوتو')
+                                ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'main')->count()),
+                            'nopay' => Tab::make('نوپی')
+                                ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'nopay')->count()),
+                            'tapsi' => Tab::make('تپسی‌شاپ')
+                                ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'tapsi')->count()),
+                        ])
+                        ->grow(),
+                ])
+                    ->from('lg')
+                    ->alignBetween()
+                    ->columnSpanFull(),
+                RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
+                EmbeddedTable::make(),
+                RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_AFTER),
+            ]);
     }
 }
