@@ -144,4 +144,20 @@
         @apply fill-white;
         stroke: #111827;
     }
+
+    .fi-resource-orders .fi-tabs-item.order-filter-tab-active {
+        @apply bg-primary-700 text-white;
+    }
+
+    .fi-resource-orders .fi-tabs-item.order-filter-tab-active .fi-tabs-item-label {
+        @apply text-white;
+    }
+
+    .fi-resource-orders .fi-tabs-item.order-filter-tab-active:hover {
+        @apply bg-primary-800;
+    }
+
+    .fi-resource-orders .fi-tabs-item:not(.order-filter-tab-active):hover {
+        @apply bg-primary-50;
+    }
 }

@@ -92,7 +92,7 @@ class ListOrders extends ListRecords
     private function activeTabAttributes(string $property, string $tab): array
     {
         return $this->{$property} === $tab
-            ? ['style' => 'background-color: var(--primary-100);']
+            ? ['class' => 'order-filter-tab-active']
             : [];
     }
 
