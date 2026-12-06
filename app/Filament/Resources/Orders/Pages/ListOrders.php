@@ -10,6 +10,7 @@ use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\RenderHook;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs as SchemaTabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
@@ -56,19 +57,24 @@ class ListOrders extends ListRecords
         return [
             'all' => Tab::make('سفارشات فعال')
                 ->query(fn ($query) => $query->where('status', '!=', 'cancelled'))
-                ->badge(fn () => Order::where('status', '!=', 'cancelled')->count()),
+                ->badge(fn () => Order::where('status', '!=', 'cancelled')->count())
+                ->extraAttributes(fn (): array => $this->activeTabAttributes('activeTab', 'all')),
             'pending' => Tab::make('در انتظار بررسی')
                 ->query(fn ($query) => $query->where('status', 'pending'))
-                ->badge(fn () => Order::where('status', 'pending')->count()),
+                ->badge(fn () => Order::where('status', 'pending')->count())
+                ->extraAttributes(fn (): array => $this->activeTabAttributes('activeTab', 'pending')),
             'confirmed' => Tab::make('تایید شده')
                 ->query(fn ($query) => $query->where('status', 'confirmed'))
-                ->badge(fn () => Order::where('status', 'confirmed')->count()),
+                ->badge(fn () => Order::where('status', 'confirmed')->count())
+                ->extraAttributes(fn (): array => $this->activeTabAttributes('activeTab', 'confirmed')),
             'completed' => Tab::make('تکمیل شده')
                 ->query(fn ($query) => $query->where('status', 'completed'))
-                ->badge(fn () => Order::where('status', 'completed')->count()),
+                ->badge(fn () => Order::where('status', 'completed')->count())
+                ->extraAttributes(fn (): array => $this->activeTabAttributes('activeTab', 'completed')),
             'cancelled' => Tab::make('لغو شده')
                 ->query(fn ($query) => $query->where('status', 'cancelled'))
-                ->badge(fn () => Order::where('status', 'cancelled')->count()),
+                ->badge(fn () => Order::where('status', 'cancelled')->count())
+                ->extraAttributes(fn (): array => $this->activeTabAttributes('activeTab', 'cancelled')),
         ];
     }
 
@@ -83,6 +89,13 @@ class ListOrders extends ListRecords
         return $query;
     }
 
+    private function activeTabAttributes(string $property, string $tab): array
+    {
+        return $this->{$property} === $tab
+            ? ['style' => 'background-color: var(--primary-100);']
+            : [];
+    }
+
     public function updatedActivePlatform(): void
     {
         $this->resetPage();
@@ -94,28 +107,43 @@ class ListOrders extends ListRecords
             ->components([
                 Grid::make(1)
                     ->schema([
-                        $this->getTabsContentComponent()
-                            ->contained()
-                            ->scrollable()
-                            ->columnSpanFull()
-                            ->extraAttributes(['class' => 'min-w-0']),
-                        SchemaTabs::make('پلتفرم')
-                            ->key('platformTabs')
-                            ->livewireProperty('activePlatform')
-                            ->tabs([
-                                'all' => Tab::make('همه پلتفرم‌ها')
-                                    ->badge(fn (): int => Order::withoutTenantScope()->count()),
-                                'main' => Tab::make('زیوتو')
-                                    ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'main')->count()),
-                                'nopay' => Tab::make('نوپی')
-                                    ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'nopay')->count()),
-                                'tapsi' => Tab::make('تپسی‌شاپ')
-                                    ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'tapsi')->count()),
+                        Section::make('وضعیت سفارش')
+                            ->compact()
+                            ->schema([
+                                $this->getTabsContentComponent()
+                                    ->contained(false)
+                                    ->scrollable()
+                                    ->extraAttributes(['class' => 'min-w-0 max-w-full']),
                             ])
-                            ->scrollable()
-                            ->columnSpanFull()
-                            ->extraAttributes(['class' => 'min-w-0']),
+                            ->extraAttributes(['style' => 'width: fit-content; max-width: 100%; margin-inline-end: auto;']),
+                        Section::make('پلتفرم')
+                            ->compact()
+                            ->schema([
+                                SchemaTabs::make('پلتفرم')
+                                    ->key('platformTabs')
+                                    ->livewireProperty('activePlatform')
+                                    ->tabs([
+                                        'all' => Tab::make('همه پلتفرم‌ها')
+                                            ->badge(fn (): int => Order::withoutTenantScope()->count())
+                                            ->extraAttributes(fn (): array => $this->activeTabAttributes('activePlatform', 'all')),
+                                        'main' => Tab::make('زیوتو')
+                                            ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'main')->count())
+                                            ->extraAttributes(fn (): array => $this->activeTabAttributes('activePlatform', 'main')),
+                                        'nopay' => Tab::make('نوپی')
+                                            ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'nopay')->count())
+                                            ->extraAttributes(fn (): array => $this->activeTabAttributes('activePlatform', 'nopay')),
+                                        'tapsi' => Tab::make('تپسی‌شاپ')
+                                            ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'tapsi')->count())
+                                            ->extraAttributes(fn (): array => $this->activeTabAttributes('activePlatform', 'tapsi')),
+                                    ])
+                                    ->contained(false)
+                                    ->scrollable()
+                                    ->extraAttributes(['class' => 'min-w-0 max-w-full']),
+                            ])
+                            ->extraAttributes(['style' => 'width: fit-content; max-width: 100%; margin-inline-end: auto;']),
                     ])
+                    ->dense()
+                    ->extraAttributes(['style' => 'row-gap: 0.5rem;'])
                     ->columnSpanFull(),
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
                 EmbeddedTable::make(),
