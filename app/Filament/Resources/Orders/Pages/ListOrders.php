@@ -46,6 +46,15 @@ class ListOrders extends ListRecords
             'all' => Tab::make('سفارشات فعال')
                 ->query(fn ($query) => $query->where('status', '!=', 'cancelled'))
                 ->badge(fn () => Order::where('status', '!=', 'cancelled')->count()),
+            'platform_main' => Tab::make('زیوتو')
+                ->query(fn ($query) => $query->where('platform', 'main'))
+                ->badge(fn () => Order::withoutTenantScope()->where('platform', 'main')->count()),
+            'platform_nopay' => Tab::make('نوپی')
+                ->query(fn ($query) => $query->where('platform', 'nopay'))
+                ->badge(fn () => Order::withoutTenantScope()->where('platform', 'nopay')->count()),
+            'platform_tapsi' => Tab::make('تپسی شاپ')
+                ->query(fn ($query) => $query->where('platform', 'tapsi'))
+                ->badge(fn () => Order::withoutTenantScope()->where('platform', 'tapsi')->count()),
             'pending' => Tab::make('در انتظار بررسی')
                 ->query(fn ($query) => $query->where('status', 'pending'))
                 ->badge(fn () => Order::where('status', 'pending')->count()),
