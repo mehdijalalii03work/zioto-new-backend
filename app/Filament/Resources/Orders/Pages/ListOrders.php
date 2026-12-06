@@ -95,7 +95,9 @@ class ListOrders extends ListRecords
                 Flex::make([
                     $this->getTabsContentComponent()
                         ->contained()
-                        ->grow(),
+                        ->grow()
+                        ->scrollable()
+                        ->extraAttributes(['class' => 'min-w-0']),
                     SchemaTabs::make('پلتفرم')
                         ->key('platformTabs')
                         ->livewireProperty('activePlatform')
@@ -109,7 +111,9 @@ class ListOrders extends ListRecords
                             'tapsi' => Tab::make('تپسی‌شاپ')
                                 ->badge(fn (): int => Order::withoutTenantScope()->where('platform', 'tapsi')->count()),
                         ])
-                        ->grow(),
+                        ->grow()
+                        ->scrollable()
+                        ->extraAttributes(['class' => 'min-w-0']),
                 ])
                     ->from('lg')
                     ->alignBetween()
