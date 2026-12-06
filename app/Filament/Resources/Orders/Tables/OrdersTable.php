@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Orders\Tables;
 
 use App\Filament\Resources\Orders\Exports\OrderExcelExport;
 use App\Models\City;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -258,17 +259,19 @@ class OrdersTable
             ->defaultPaginationPageOption(25)
             ->defaultSort('created_at', 'desc')
             ->recordActions([
-                ViewAction::make()
-                    ->label('مشاهده'),
+                ActionGroup::make([
+                    ViewAction::make()
+                        ->label('مشاهده'),
 
-                EditAction::make()
-                    ->label('ویرایش'),
+                    EditAction::make()
+                        ->label('ویرایش'),
 
-                RestoreAction::make()
-                    ->label('بازیابی'),
+                    RestoreAction::make()
+                        ->label('بازیابی'),
 
-                ForceDeleteAction::make()
-                    ->label('حذف دائمی'),
+                    ForceDeleteAction::make()
+                        ->label('حذف دائمی'),
+                ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
