@@ -37,36 +37,36 @@ class OrdersTable
                     ->label('ردیف')
                     ->rowIndex(),
 
-                TextColumn::make('payment_status')
-                    ->label('وضعیت')
+                TextColumn::make('payment_gateway_status')
+                    ->label('درگاه / وضعیت')
                     ->badge()
-                    ->color(fn (?string $state): string => match ($state) {
+                    ->color(fn ($record): string => match ($record->payment_status) {
                         'paid' => 'success',
                         'pending' => 'warning',
                         'failed' => 'danger',
                         'refunded' => 'gray',
                         default => 'gray',
                     })
-                    ->formatStateUsing(fn (?string $state): string => match ($state) {
-                        'pending' => 'در انتظار پرداخت',
-                        'paid' => 'پرداخت شده',
-                        'failed' => 'ناموفق',
-                        'refunded' => 'مسترد شده',
-                        default => $state ?? '—',
-                    }),
+                    ->state(function ($record): string {
+                        $gateway = $record->platform === 'tapsi' ? 'tapsi' : $record->payments->first()?->gateway;
+                        $gatewayLabel = match ($gateway) {
+                            'parsian' => 'پارسیان',
+                            'digipay' => 'دیجی‌پی',
+                            'kamanlend' => 'کمان‌لند',
+                            'smartis' => 'اسمارتیز',
+                            'nopay' => 'نوپی',
+                            'tapsi' => 'تپسی شاپ',
+                            default => '—',
+                        };
+                        $statusLabel = match ($record->payment_status) {
+                            'pending' => 'در انتظار پرداخت',
+                            'paid' => 'پرداخت شده',
+                            'failed' => 'ناموفق',
+                            'refunded' => 'مسترد شده',
+                            default => $record->payment_status ?? '—',
+                        };
 
-                TextColumn::make('payments.gateway')
-                    ->label('درگاه')
-                    ->badge()
-                    ->state(fn ($record): ?string => $record->platform === 'tapsi' ? 'tapsi' : $record->payments->first()?->gateway)
-                    ->formatStateUsing(fn ($state): string => match ($state) {
-                        'parsian' => 'پارسیان',
-                        'digipay' => 'دیجی‌پی',
-                        'kamanlend' => 'کمان‌لند',
-                        'smartis' => 'اسمارتیز',
-                        'nopay' => 'نوپی',
-                        'tapsi' => 'تپسی شاپ',
-                        default => $state ?? '—',
+                        return "{$gatewayLabel} | {$statusLabel}";
                     }),
 
                 TextColumn::make('created_at')
