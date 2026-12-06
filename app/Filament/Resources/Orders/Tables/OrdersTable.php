@@ -40,14 +40,15 @@ class OrdersTable
                 TextColumn::make('payment_gateway_status')
                     ->label('درگاه / وضعیت')
                     ->badge()
-                    ->color(fn ($record): string => match ($record->payment_status) {
-                        'paid' => 'success',
-                        'pending' => 'warning',
-                        'failed' => 'danger',
-                        'refunded' => 'gray',
-                        default => 'gray',
+                    ->listWithLineBreaks()
+                    ->color(fn (string $state): string => match ($state) {
+                        'پرداخت شده' => 'success',
+                        'در انتظار پرداخت' => 'warning',
+                        'ناموفق' => 'danger',
+                        'مسترد شده' => 'gray',
+                        default => 'primary',
                     })
-                    ->state(function ($record): string {
+                    ->state(function ($record): array {
                         $gateway = $record->platform === 'tapsi' ? 'tapsi' : $record->payments->first()?->gateway;
                         $gatewayLabel = match ($gateway) {
                             'parsian' => 'پارسیان',
@@ -66,7 +67,7 @@ class OrdersTable
                             default => $record->payment_status ?? '—',
                         };
 
-                        return "{$gatewayLabel} | {$statusLabel}";
+                        return [$gatewayLabel, $statusLabel];
                     }),
 
                 TextColumn::make('created_at')
