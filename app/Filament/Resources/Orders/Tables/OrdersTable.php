@@ -113,16 +113,17 @@ class OrdersTable
                     ->label('کد ملی')
                     ->state(fn ($record): string => $record->user?->national_code ?? $record->address?->receiver_national_code ?? '—'),
 
-                TextColumn::make('shipping.tracking_number')
+                TextColumn::make('order_number')
                     ->label('کد پیگیری')
                     ->searchable()
-                    ->formatStateUsing(fn ($state): string => $state ?: '—'),
+                    ->formatStateUsing(fn ($state): string => str_pad($state, 5, '0', STR_PAD_LEFT)),
 
                 TextColumn::make('items_summary')
                     ->label('اقلام خریداری شده')
                     ->state(fn ($record): string => $record->items
                         ->map(fn ($item): string => "{$item->product_name} ({$item->quantity})")
                         ->implode('، ') ?: '—')
+                    ->width('28rem')
                     ->wrap(),
 
                 TextColumn::make('shipping.shipping_method_name')
