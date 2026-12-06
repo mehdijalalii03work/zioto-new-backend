@@ -31,14 +31,61 @@ class OrdersTable
     {
         return $table
             ->columns([
+                TextColumn::make('row_index')
+                    ->label('ردیف')
+                    ->rowIndex(),
+
+                TextColumn::make('payment_status')
+                    ->label('وضعیت')
+                    ->badge()
+                    ->color(fn (?string $state): string => match ($state) {
+                        'paid' => 'success',
+                        'pending' => 'warning',
+                        'failed' => 'danger',
+                        'refunded' => 'gray',
+                        default => 'gray',
+                    })
+                    ->formatStateUsing(fn (?string $state): string => match ($state) {
+                        'pending' => 'در انتظار پرداخت',
+                        'paid' => 'پرداخت شده',
+                        'failed' => 'ناموفق',
+                        'refunded' => 'مسترد شده',
+                        default => $state ?? '—',
+                    }),
+
+                TextColumn::make('payments.gateway')
+                    ->label('درگاه')
+                    ->badge()
+                    ->state(fn ($record): ?string => $record->platform === 'tapsi' ? 'tapsi' : $record->payments->first()?->gateway)
+                    ->formatStateUsing(fn ($state): string => match ($state) {
+                        'parsian' => 'پارسیان',
+                        'digipay' => 'دیجی‌پی',
+                        'kamanlend' => 'کمان‌لند',
+                        'smartis' => 'اسمارتیز',
+                        'nopay' => 'نوپی',
+                        'tapsi' => 'تپسی شاپ',
+                        default => $state ?? '—',
+                    }),
+
+                TextColumn::make('created_at')
+                    ->label('تاریخ و ساعت')
+                    ->dateTime()
+                    ->jalaliDateTime('H:i Y/m/d')
+                    ->sortable(),
+
                 TextColumn::make('order_number')
-                    ->label('شماره سفارش')
+                    ->label('شماره فاکتور')
                     ->searchable()
                     ->sortable()
                     ->formatStateUsing(fn ($state): string => str_pad($state, 5, '0', STR_PAD_LEFT)),
 
+                TextColumn::make('paid_amount')
+                    ->label('مبلغ پرداخت شده')
+                    ->state(fn ($record): int => (int) $record->payments->whereNotNull('paid_at')->sum('amount'))
+                    ->formatStateUsing(fn ($state): string => number_format((int) $state)),
+
                 TextColumn::make('user.name')
-                    ->label('مشتری')
+                    ->label('نام مشتری')
                     ->searchable()
                     ->sortable()
                     ->state(function ($record): string {
@@ -53,176 +100,32 @@ class OrdersTable
                             return $record->user->name;
                         }
 
-                        if ($record->platform === 'tapsi') {
-                            return 'مشتری تپسی';
-                        }
-
-                        return '—';
+                        return $record->platform === 'tapsi' ? 'مشتری تپسی' : '—';
                     }),
 
                 TextColumn::make('user.phone')
-                    ->label('شماره موبایل')
-                    ->state(function ($record): string {
-                        if ($record->user?->phone) {
-                            return $record->user->phone;
-                        }
+                    ->label('موبایل')
+                    ->state(fn ($record): string => $record->user?->phone ?? '—'),
 
-                        return '—';
-                    }),
+                TextColumn::make('national_code')
+                    ->label('کد ملی')
+                    ->state(fn ($record): string => $record->user?->national_code ?? $record->address?->receiver_national_code ?? '—'),
 
-                TextColumn::make('address.receiver_name')
-                    ->label('تحویل گیرنده')
-                    ->state(function ($record): string {
-                        $receiverName = $record->address?->receiver_name;
-                        $buyerName = $record->user?->name;
+                TextColumn::make('shipping.tracking_number')
+                    ->label('کد پیگیری')
+                    ->searchable()
+                    ->formatStateUsing(fn ($state): string => $state ?: '—'),
 
-                        if ($receiverName && $receiverName !== $buyerName) {
-                            return $receiverName;
-                        }
-
-                        return '—';
-                    }),
-
-                TextColumn::make('status')
-                    ->label('وضعیت')
-                    ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'pending' => 'warning',
-                        'confirmed' => 'info',
-                        'completed' => 'success',
-                        'cancelled' => 'danger',
-                        default => 'gray',
-                    })
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'pending' => 'در انتظار بررسی',
-                        'confirmed' => 'تایید شده',
-                        'completed' => 'تکمیل شده',
-                        'cancelled' => 'لغو شده',
-                        default => $state,
-                    }),
-
-                TextColumn::make('total_amount')
-                    ->label('مبلغ کل (ریال)')
-                    ->numeric()
-                    ->sortable()
-                    ->formatStateUsing(fn ($state): string => number_format($state)),
-
-                TextColumn::make('payment_status')
-                    ->label('وضعیت پرداخت')
-                    ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'paid' => 'success',
-                        'pending' => 'warning',
-                        'failed' => 'danger',
-                        'refunded' => 'gray',
-                        default => 'gray',
-                    })
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'pending' => 'در انتظار پرداخت',
-                        'paid' => 'پرداخت شده',
-                        'failed' => 'ناموفق',
-                        'refunded' => 'مسترد شده',
-                        default => $state,
-                    }),
-
-                TextColumn::make('platform')
-                    ->label('پلتفرم')
-                    ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'main' => 'info',
-                        'nopay' => 'success',
-                        'tapsi' => 'warning',
-                        default => 'gray',
-                    })
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'main' => 'زیوتو',
-                        'nopay' => 'نوپی',
-                        'tapsi' => 'تپسی شاپ',
-                        default => $state ?? '—',
-                    })
-                    ->toggleable(),
-
-                TextColumn::make('payments.gateway')
-                    ->label('درگاه')
-                    ->badge()
-                    ->color(fn ($state): string => match ($state) {
-                        'parsian' => 'info',
-                        'digipay' => 'primary',
-                        'kamanlend' => 'warning',
-                        'smartis' => 'success',
-                        'nopay' => 'danger',
-                        default => 'gray',
-                    })
-                    ->state(function ($record): ?string {
-                        if ($record->platform === 'tapsi') {
-                            return 'tapsi';
-                        }
-
-                        return $record->payments->first()?->gateway;
-                    })
-                    ->formatStateUsing(fn ($state): string => match ($state) {
-                        'parsian' => 'پارسیان',
-                        'digipay' => 'دیجی‌پی',
-                        'kamanlend' => 'کمان‌لند',
-                        'smartis' => ' اسمارتیز',
-                        'nopay' => 'نوپی',
-                        'tapsi' => 'تپسی شاپ',
-                        default => $state ?? '—',
-                    }),
+                TextColumn::make('items_summary')
+                    ->label('اقلام خریداری شده')
+                    ->state(fn ($record): string => $record->items
+                        ->map(fn ($item): string => "{$item->product_name} ({$item->quantity})")
+                        ->implode('، ') ?: '—')
+                    ->wrap(),
 
                 TextColumn::make('shipping.shipping_method_name')
                     ->label('روش ارسال')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('shipping.tracking_number')
-                    ->label('رهگیری')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true)
-                    ->formatStateUsing(fn ($state) => $state ?: '—'),
-
-                TextColumn::make('hesabfa_invoice_number')
-                    ->label('حسابفا')
-                    ->badge()
-                    ->color(fn ($state) => $state ? 'success' : 'gray')
-                    ->formatStateUsing(fn ($state) => $state ? "فاکتور #{$state}" : 'ارسال نشده')
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('tapsi_order_id')
-                    ->label('شناسه تپسی')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true)
-                    ->formatStateUsing(fn ($state) => $state ?: '—'),
-
-                TextColumn::make('tapsi_shipment_bundle')
-                    ->label('مرسوله تپسی')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true)
-                    ->formatStateUsing(fn ($state) => $state ?: '—'),
-
-                TextColumn::make('tapsi_delivery_method')
-                    ->label('روش ارسال تپسی')
-                    ->badge()
-                    ->color(fn (?string $state): string => match ($state) {
-                        'vendor' => 'info',
-                        'platform' => 'primary',
-                        'pickup' => 'success',
-                        default => 'gray',
-                    })
-                    ->formatStateUsing(fn (?string $state): string => match ($state) {
-                        'vendor' => 'فروشنده',
-                        'platform' => 'پلتفرم',
-                        'pickup' => 'حضوری',
-                        default => '—',
-                    })
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('created_at')
-                    ->label('تاریخ ثبت')
-                    ->dateTime()
-                    ->jalaliDateTime('H:i Y/m/d')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->formatStateUsing(fn ($state): string => $state ?: '—'),
             ])
             ->filters([
                 Filter::make('payment_reconciliation')
