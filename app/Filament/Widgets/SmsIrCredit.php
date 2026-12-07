@@ -25,10 +25,8 @@ class SmsIrCredit extends StatsOverviewWidget
             ];
         }
 
-        $decimals = floor($credit) === $credit ? 0 : 1;
-
         return [
-            Stat::make('اعتبار باقی‌مانده', number_format($credit, $decimals).' پیامک')
+            Stat::make('اعتبار باقی‌مانده', number_format($credit).' پیامک')
                 ->description('تعداد پیامک قابل ارسال در پنل SMS.ir')
                 ->icon('heroicon-m-chat-bubble-left-right')
                 ->color('primary'),

@@ -38,7 +38,7 @@ class SmsIrCreditWidgetTest extends TestCase
         Livewire::test(SmsIrCredit::class)
             ->assertSuccessful()
             ->assertSee('اعتبار باقی‌مانده')
-            ->assertSee('1,234.5 پیامک');
+            ->assertSee('1,235 پیامک');
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
             && $request->url() === 'https://api.sms.ir/v1/credit'
