@@ -19,6 +19,6 @@ class Dashboard extends BaseDashboard
      */
     public function getColumns(): int|array
     {
-        return ['@lg' => 2, '@2xl' => 3];
+        return ['@lg' => 2, '@2xl' => 2];
     }
 }

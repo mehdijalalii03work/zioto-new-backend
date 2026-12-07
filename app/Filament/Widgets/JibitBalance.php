@@ -14,12 +14,13 @@ class JibitBalance extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $balance = app(JibitPpgService::class)->getWalletBalance();
+        $service = app(JibitPpgService::class);
+        $balance = $service->getWalletBalance();
 
         if ($balance === null) {
             return [
                 Stat::make('موجودی کیف پول', 'در دسترس نیست')
-                    ->description('تنظیمات اتصال درگاه جی‌بیت یا وضعیت سرویس را بررسی کنید')
+                    ->description($service->getFailureReason() ?? 'وضعیت اتصال جی‌بیت را بررسی کنید')
                     ->icon('heroicon-m-wallet')
                     ->color('gray'),
             ];
