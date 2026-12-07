@@ -133,7 +133,8 @@ class ReportGatewayFilterTest extends TestCase
             ->assertSee('مبلغ خالص (ریال)')
             ->assertDontSee('مبلغ اقلام (ریال)')
             ->assertDontSee('تفاوت فاکتور و اقلام (ریال)')
-            ->assertDontSee('مبلغ نهایی فاکتورها (ریال)');
+            ->assertDontSee('مبلغ نهایی فاکتورها (ریال)')
+            ->assertDontSee('120,000');
 
         $report = $component->get('report');
 

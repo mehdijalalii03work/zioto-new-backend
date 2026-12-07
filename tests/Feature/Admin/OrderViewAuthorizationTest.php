@@ -5,10 +5,17 @@ namespace Tests\Feature\Admin;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
+use App\Models\DigiExpressWebhookEvent;
+use App\Models\OrderShipping;
+use App\Models\ShippingMethod;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Modules\Order\Models\Order;
 use Tests\TestCase;
@@ -66,5 +73,122 @@ class OrderViewAuthorizationTest extends TestCase
             ->assertActionVisible('changeStatus')
             ->assertActionVisible('edit')
             ->assertActionHidden('syncToHesabfa');
+    }
+
+    public function test_admin_sees_reregister_action_and_internal_note_for_cancelled_digiexpress_shipment(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $order = $this->order();
+        $method = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
+        OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $method->id,
+            'shipping_method_name' => 'ارسال به آدرس',
+            'shipping_cost' => 100000,
+            'provider_shipment_id' => 'cancelled-shipment-123',
+            'provider_reference_id' => '000000000000001',
+            'shipping_status' => 'cancelled',
+        ]);
+        $order->addNote(
+            'مرسولهٔ دیجی‌اکسپرس لغو شد | شناسه مرسوله: cancelled-shipment-123 | شناسه مرجع: 000000000000001',
+            'digiexpress_shipment_cancelled',
+            false,
+        );
+
+        foreach (['InTheRoadBeingDelivering', 'WasDeliveredToRecipient'] as $status) {
+            DigiExpressWebhookEvent::query()->create([
+                'fingerprint' => hash('sha256', $status),
+                'shipping_service_shipment_id' => 'cancelled-shipment-123',
+                'progress_type' => 'ParcelWasDeliveredToRecipient',
+                'shipment_status' => $status,
+                'parcel_status' => 'WasDeliveredToRecipient',
+                'payload' => [],
+                'processed_at' => now(),
+            ]);
+        }
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->assertSee('ثبت مجدد در دیجی‌اکسپرس')
+            ->assertSee('cancelled-shipment-123')
+            ->assertSee('تحویل بسته به گیرنده')
+            ->assertSee('تحویل کل مرسوله به گیرنده')
+            ->assertSee('ParcelWasDeliveredToRecipient')
+            ->assertDontSee('افزودن بسته‌های آماده‌شده');
+    }
+
+    public function test_provider_cancellation_rejection_shows_notification_without_changing_shipment(): void
+    {
+        config()->set('services.digiexpress.base_url', 'https://demo-digiexpress.digikala.com');
+        config()->set('services.digiexpress.username', 'merchant-user');
+        config()->set('services.digiexpress.password', 'merchant-password');
+        Cache::flush();
+        Http::preventStrayRequests();
+        Http::fake([
+            'demo-digiexpress.digikala.com/api/customers/auth/login' => Http::response(['data' => ['access_token' => 'token']]),
+            'demo-digiexpress.digikala.com/api/v2/shipments/shipment-1015/status/cancel' => Http::response([
+                'error_code' => 1015,
+                'message' => 'Cancelling Shipment With Parcels Having These Statuses Is Not Possible: CancellingShipment',
+            ], 400),
+        ]);
+
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $order = $this->order();
+        $method = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
+        $shipping = OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $method->id,
+            'shipping_method_name' => 'ارسال به آدرس',
+            'shipping_cost' => 100000,
+            'provider_shipment_id' => 'shipment-1015',
+            'provider_reference_id' => '000000000000101',
+            'shipping_status' => 'processing',
+        ]);
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->callAction(TestAction::make('cancelDigiExpressShipment')->schemaComponent('orderLogisticsActions', 'infolist'));
+
+        Notification::assertNotified('لغو مرسوله در دیجی‌اکسپرس انجام نشد');
+        $this->assertSame('processing', $shipping->fresh()->shipping_status);
+        $this->assertDatabaseCount('order_notes', 0);
+    }
+
+    public function test_order_event_history_translates_known_codes_and_uses_persian_fallbacks(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $order = $this->order();
+        $shippingMethod = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
+
+        OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $shippingMethod->id,
+            'shipping_method_name' => 'ارسال به آدرس',
+            'shipping_cost' => 0,
+            'provider_reference_id' => (string) $order->id,
+        ]);
+
+        foreach ([
+            ['ParcelFoundCandidateRouteForSelection', 'AwaitingForRouteSelectionAmongFoundOnes'],
+            ['ParcelRequestedInitialRoute', 'AwaitingRegistration'],
+            ['UnmappedProviderEvent', 'UnmappedProviderStatus'],
+        ] as [$progressType, $status]) {
+            DigiExpressWebhookEvent::query()->create([
+                'fingerprint' => hash('sha256', $progressType),
+                'shipment_consignor_reference_id' => (string) $order->id,
+                'progress_type' => $progressType,
+                'shipment_status' => $status,
+                'payload' => [],
+                'processed_at' => now(),
+            ]);
+        }
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->assertSee('مسیرهای پیشنهادی برای بسته پیدا شد')
+            ->assertSee('درخواست بررسی مسیر اولیهٔ بسته')
+            ->assertSee('در انتظار ثبت')
+            ->assertSee('به‌روزرسانی وضعیت ارسال')
+            ->assertSee('وضعیت جدید');
     }
 }
