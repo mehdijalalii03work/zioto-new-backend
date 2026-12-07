@@ -41,6 +41,11 @@ return [
         'base_url' => env('SHAHKAR_BASE_URL', 'https://napi.jibit.ir/ide'),
     ],
 
+    'jibit_ppg' => [
+        'api_key' => env('JIBIT_PPG_API_KEY'),
+        'secret_key' => env('JIBIT_PPG_SECRET_KEY'),
+    ],
+
     'blog_revalidation' => [
         'url' => env('BLOG_REVALIDATION_URL', 'https://sawiss.com/api/revalidate'),
         'secret' => env('BLOG_REVALIDATION_SECRET'),
