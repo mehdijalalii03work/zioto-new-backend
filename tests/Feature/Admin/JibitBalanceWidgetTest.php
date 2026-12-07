@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\Role;
+use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\JibitBalance;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
@@ -62,9 +63,20 @@ class JibitBalanceWidgetTest extends TestCase
 
         Livewire::test(JibitBalance::class)
             ->assertSuccessful()
-            ->assertSee('در دسترس نیست');
+            ->assertSee('در دسترس نیست')
+            ->assertSee('درخواست توکن API درگاه جی‌بیت رد شد (HTTP 401).');
 
         Http::assertSentCount(1);
+    }
+
+    public function test_widget_explains_when_jibit_api_cannot_be_reached(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['napi.jibit.ir/ppg/v3/tokens' => Http::failedConnection()]);
+
+        Livewire::test(JibitBalance::class)
+            ->assertSuccessful()
+            ->assertSee('اتصال به API جی‌بیت برقرار نشد؛ دسترسی شبکه و IP سرور را بررسی کنید.');
     }
 
     public function test_widget_does_not_call_jibit_without_credentials(): void
@@ -78,13 +90,16 @@ class JibitBalanceWidgetTest extends TestCase
 
         Livewire::test(JibitBalance::class)
             ->assertSuccessful()
-            ->assertSee('در دسترس نیست');
+            ->assertSee('در دسترس نیست')
+            ->assertSee('کلیدهای Shahkar در تنظیمات محیطی پروژه پیدا نشدند.');
 
         Http::assertNothingSent();
     }
 
     public function test_widget_is_registered_on_the_admin_dashboard(): void
     {
+        $this->assertSame(['@lg' => 2, '@2xl' => 2], app(Dashboard::class)->getColumns());
+
         $admin = User::factory()->create()->assignRole(Role::Admin->value);
 
         $this->actingAs($admin, 'web')
