@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\Pages\Login as CustomLogin;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Widgets\SmsIrCredit;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -72,10 +73,9 @@ class AdminPanelProvider extends PanelProvider
             ->pages([
                 Dashboard::class,
             ])
-            // ->widgets([
-            //     TrafficSummaryStats::class,
-            //     TrafficOverviewChart::class,
-            // ])
+            ->widgets([
+                SmsIrCredit::class,
+            ])
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
