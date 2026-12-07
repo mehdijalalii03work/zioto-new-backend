@@ -78,6 +78,5 @@ return [
         'estimated_width_cm' => env('DIGIEXPRESS_ESTIMATED_WIDTH_CM'),
         'estimated_height_cm' => env('DIGIEXPRESS_ESTIMATED_HEIGHT_CM'),
     ],
-    ],
 
 ];
