@@ -55,6 +55,29 @@ class DigiExpressWebhookTest extends TestCase
         ]);
     }
 
+    public function test_webhook_accepts_provider_barcode_event_without_status(): void
+    {
+        config()->set('services.digiexpress.webhook_token', 'expected-secret');
+
+        $payload = [
+            'shipping_service_shipment_id' => 'remote-shipment-barcode',
+            'shipping_service_parcel_id' => 'remote-parcel-barcode',
+            'parcel_shipping_code' => 'TOKN000000000014830_1',
+            'provider_barcode' => '051450526119896560003147',
+            'progress_type' => 'LastMilestoneProviderBarcode',
+            'occurred_at' => '2026-12-07 14:43:06',
+        ];
+
+        $this->postJson('/api/digiexpress/webhook', $payload, [
+            'X-DigiExpress-Token' => 'expected-secret',
+        ])->assertOk()->assertJson(['received' => true]);
+
+        $this->assertDatabaseHas('digiexpress_webhook_events', [
+            'progress_type' => 'LastMilestoneProviderBarcode',
+            'parcel_shipping_code' => 'TOKN000000000014830_1',
+        ]);
+    }
+
     public function test_webhook_rejects_payload_without_status_or_shipment_identity(): void
     {
         config()->set('services.digiexpress.webhook_token', 'expected-secret');

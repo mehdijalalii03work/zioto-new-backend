@@ -39,6 +39,7 @@ class DigiExpressWebhookController extends Controller
                 'shipment_consignor_reference_id' => ['nullable', 'string', 'max:100'],
                 'shipping_service_parcel_id' => ['nullable', 'string', 'max:100'],
                 'parcel_shipping_code' => ['nullable', 'string', 'max:100'],
+                'provider_barcode' => ['nullable', 'string', 'max:150'],
             ]);
         } catch (ValidationException $exception) {
             Log::channel('digiexpress')->warning('DigiExpress webhook validation failed', [
@@ -52,8 +53,10 @@ class DigiExpressWebhookController extends Controller
             ], 422);
         }
 
-        if (! filled($payload['shipment_status'] ?? null) && ! filled($payload['parcel_status'] ?? null)) {
-            return $this->respond($request, ['message' => 'وضعیت ارسال یا پارسل الزامی است'], 422);
+        if (! filled($payload['shipment_status'] ?? null)
+            && ! filled($payload['parcel_status'] ?? null)
+            && ! filled($request->input('provider_barcode'))) {
+            return $this->respond($request, ['message' => 'وضعیت ارسال، وضعیت پارسل یا بارکد شرکت حمل الزامی است'], 422);
         }
         if (! filled($payload['shipment_consignor_reference_id'] ?? null)
             && ! filled($payload['shipping_service_shipment_id'] ?? null)
