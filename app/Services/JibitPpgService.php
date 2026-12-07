@@ -16,8 +16,8 @@ class JibitPpgService
 
     public function __construct()
     {
-        $this->apiKey = config('services.jibit_ppg.api_key');
-        $this->secretKey = config('services.jibit_ppg.secret_key');
+        $this->apiKey = config('services.shahkar.api_key');
+        $this->secretKey = config('services.shahkar.secret_key');
     }
 
     /**

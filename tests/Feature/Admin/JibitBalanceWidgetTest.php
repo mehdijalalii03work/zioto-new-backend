@@ -24,8 +24,8 @@ class JibitBalanceWidgetTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         Filament::setCurrentPanel('admin');
         config([
-            'services.jibit_ppg.api_key' => 'jibit-test-api-key',
-            'services.jibit_ppg.secret_key' => 'jibit-test-secret-key',
+            'services.shahkar.api_key' => 'jibit-test-api-key',
+            'services.shahkar.secret_key' => 'jibit-test-secret-key',
         ]);
     }
 
@@ -70,8 +70,8 @@ class JibitBalanceWidgetTest extends TestCase
     public function test_widget_does_not_call_jibit_without_credentials(): void
     {
         config([
-            'services.jibit_ppg.api_key' => null,
-            'services.jibit_ppg.secret_key' => null,
+            'services.shahkar.api_key' => null,
+            'services.shahkar.secret_key' => null,
         ]);
         Http::preventStrayRequests();
         Http::fake();
