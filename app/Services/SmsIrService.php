@@ -10,7 +10,7 @@ use Throwable;
 
 class SmsIrService
 {
-    private string $apiKey;
+    private ?string $apiKey;
 
     private ?string $lineNumber;
 
@@ -373,15 +373,33 @@ class SmsIrService
 
     public function getCredit(): ?float
     {
-        $response = Http::withHeaders([
-            'x-api-key' => $this->apiKey,
-            'Content-Type' => 'application/json',
-        ])->get(self::BASE_URL.'/credit');
-
-        if ($response->successful()) {
-            return $response->json('data');
+        if (blank($this->apiKey)) {
+            return null;
         }
 
-        return null;
+        try {
+            $response = Http::connectTimeout(3)
+                ->timeout(5)
+                ->acceptJson()
+                ->withHeaders(['x-api-key' => $this->apiKey])
+                ->get(self::BASE_URL.'/credit');
+
+            if (! $response->successful()) {
+                return null;
+            }
+
+            $body = $response->json();
+            $credit = is_array($body) ? ($body['data'] ?? null) : null;
+
+            if (! is_array($body) || (int) ($body['status'] ?? 0) !== 1 || ! is_numeric($credit)) {
+                return null;
+            }
+
+            return (float) $credit;
+        } catch (Throwable $exception) {
+            Log::warning('sms.ir credit request failed', ['exception' => $exception->getMessage()]);
+
+            return null;
+        }
     }
 }
