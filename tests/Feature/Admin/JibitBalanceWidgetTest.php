@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Enums\Role;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\JibitBalance;
+use App\Filament\Widgets\SmsIrCredit;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
@@ -96,7 +97,7 @@ class JibitBalanceWidgetTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_widget_is_registered_on_the_admin_dashboard(): void
+    public function test_widget_is_not_registered_on_the_admin_dashboard(): void
     {
         $this->assertSame(['@lg' => 2, '@2xl' => 2], app(Dashboard::class)->getColumns());
 
@@ -105,6 +106,7 @@ class JibitBalanceWidgetTest extends TestCase
         $this->actingAs($admin, 'web')
             ->get(route('filament.admin.pages.dashboard'))
             ->assertOk()
-            ->assertSee(JibitBalance::class, false);
+            ->assertDontSee(JibitBalance::class, false)
+            ->assertSee(SmsIrCredit::class, false);
     }
 }
