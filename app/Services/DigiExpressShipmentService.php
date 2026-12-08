@@ -285,7 +285,7 @@ class DigiExpressShipmentService
 
         $payload = [
             'consignor_unique_reference_id' => $reference,
-            'cargo_ready_date_time' => now()->addDay()->format('Y-m-d H:i:s'),
+            'cargo_ready_date_time' => now()->format('Y-m-d H:i:s'),
             'origin_point_id' => config('services.digiexpress.origin_point_id'),
             'origin_address' => [
                 'city_id' => (string) config('services.digiexpress.origin_city_id'),

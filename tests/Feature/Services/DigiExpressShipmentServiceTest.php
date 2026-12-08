@@ -79,6 +79,8 @@ class DigiExpressShipmentServiceTest extends TestCase
             'shipping_cost' => 100000,
         ]);
 
+        $this->freezeSecond();
+
         $registered = app(DigiExpressShipmentService::class)->register($order, [
             'weight_grams' => 750,
             'dimensions_cm' => [30, 20, 10],
@@ -90,6 +92,7 @@ class DigiExpressShipmentServiceTest extends TestCase
         $this->assertDatabaseHas('order_shippings', ['id' => $shipping->id, 'shipping_status' => 'processing']);
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api-demo.digiexpress.ir/api/v2/shipments'
             && $request['consignor_unique_reference_id'] === str_pad((string) $order->id, 15, '0', STR_PAD_LEFT)
+            && $request['cargo_ready_date_time'] === now()->format('Y-m-d H:i:s')
             && $request['destination_address']['full_address'] === 'چیتگر، خیابان نمونه'
             && $request['destination_address']['city_id'] === '119'
             && $request['destination_address']['building_number'] === $plate
