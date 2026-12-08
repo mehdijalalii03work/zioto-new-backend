@@ -5,10 +5,13 @@ namespace Tests\Feature\Admin;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
+use App\Models\DigiExpressCity;
+use App\Models\DigiExpressCityMapping;
 use App\Models\DigiExpressWebhookEvent;
 use App\Models\OrderShipping;
 use App\Models\ShippingMethod;
 use App\Models\User;
+use App\Models\UserAddress;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -60,6 +63,97 @@ class OrderViewAuthorizationTest extends TestCase
             ->assertActionVisible('changeStatus')
             ->assertActionVisible('syncToHesabfa')
             ->assertActionVisible('edit');
+    }
+
+    public function test_admin_can_change_unregistered_shipping_method_to_digiexpress_without_changing_shipping_cost(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $order = $this->order();
+        $address = UserAddress::factory()->create();
+        $order->update(['user_address_id' => $address->id]);
+        DigiExpressCity::query()->create([
+            'external_id' => 'test-city-14685',
+            'name' => 'شهر آزمون',
+            'state_id' => '1',
+            'state_name' => 'استان آزمون',
+        ]);
+        DigiExpressCityMapping::query()->create([
+            'city_id' => $address->city_id,
+            'digiexpress_city_id' => 'test-city-14685',
+            'is_verified' => true,
+            'is_destination_enabled' => true,
+        ]);
+        $legacyMethod = ShippingMethod::factory()->inactive()->create([
+            'code' => 'legacy_tipax',
+            'name' => 'تیپاکس',
+        ]);
+        $digiExpressMethod = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
+        $shipping = OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $legacyMethod->id,
+            'shipping_method_name' => $legacyMethod->name,
+            'shipping_cost' => 1650000,
+            'tax_amount' => 150000,
+        ]);
+        $changeAction = TestAction::make('changeShippingMethod')->schemaComponent('orderLogisticsActions', 'infolist');
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->assertActionVisible($changeAction)
+            ->callAction($changeAction, [
+                'shipping_method_id' => $digiExpressMethod->id,
+                'reason' => 'درخواست مشتری برای ارسال با دیجی‌اکسپرس',
+            ])
+            ->assertActionVisible(TestAction::make('registerDigiExpressShipment')->schemaComponent('orderLogisticsActions', 'infolist'));
+
+        $this->assertSame($digiExpressMethod->id, $shipping->fresh()->shipping_method_id);
+        $this->assertSame('ارسال به آدرس', $shipping->fresh()->shipping_method_name);
+        $this->assertSame('1650000', $shipping->fresh()->shipping_cost);
+        $this->assertSame('150000', $shipping->fresh()->tax_amount);
+        $this->assertDatabaseHas('order_notes', [
+            'order_id' => $order->id,
+            'type' => 'shipping_method_changed',
+            'is_customer_note' => false,
+        ]);
+        $this->assertStringContainsString('درخواست مشتری برای ارسال با دیجی‌اکسپرس', $order->orderNotes()->where('type', 'shipping_method_changed')->value('note'));
+    }
+
+    public function test_shipping_method_cannot_be_changed_after_tracking_is_assigned(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $order = $this->order();
+        $method = ShippingMethod::factory()->create(['code' => 'legacy_courier']);
+        $shipping = OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $method->id,
+            'shipping_method_name' => $method->name,
+            'shipping_cost' => 200000,
+            'tracking_number' => 'TRACK-123',
+        ]);
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->assertDontSee('تغییر روش ارسال');
+
+        $this->assertSame($method->id, $shipping->fresh()->shipping_method_id);
+    }
+
+    public function test_user_without_shipping_permission_cannot_change_shipping_method(): void
+    {
+        $viewer = User::factory()->create()
+            ->givePermissionTo(Permission::OrderView->value);
+        $order = $this->order();
+        $method = ShippingMethod::factory()->create(['code' => 'legacy_courier']);
+        OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $method->id,
+            'shipping_method_name' => $method->name,
+            'shipping_cost' => 200000,
+        ]);
+
+        Livewire::actingAs($viewer, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->assertDontSee('تغییر روش ارسال');
     }
 
     public function test_operator_without_hesabfa_sync_cannot_see_sync_action(): void

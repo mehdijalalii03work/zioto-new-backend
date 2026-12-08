@@ -4,9 +4,12 @@ namespace App\Filament\Resources\Orders\Pages;
 
 use App\Enums\Permission;
 use App\Filament\Resources\Orders\OrderResource;
+use App\Models\OrderShipping;
+use App\Models\ShippingMethod;
 use App\Observers\HesabfaObserver;
 use App\Services\DigiExpressService;
 use App\Services\DigiExpressShipmentService;
+use App\Services\DigiExpressShippingAvailability;
 use App\Services\DigiExpressWebhookService;
 use App\Support\Platform;
 use Filament\Actions\Action;
@@ -25,10 +28,12 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
+use Modules\Order\Models\Order;
 use UnexpectedValueException;
 
 class ViewOrder extends ViewRecord
@@ -394,7 +399,8 @@ class ViewOrder extends ViewRecord
                             ->schema([
                                 Section::make('لجستیک')
                                     ->icon('heroicon-o-truck')
-                                    ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address')
+                                    ->visible(fn (Order $record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address'
+                                        || $this->canChangeShippingMethod($record))
                                     ->schema([
                                         SchemaActions::make($this->getLogisticsActions())
                                             ->key('orderLogisticsActions')
@@ -513,6 +519,83 @@ class ViewOrder extends ViewRecord
     protected function getLogisticsActions(): array
     {
         return [
+            Action::make('changeShippingMethod')
+                ->label('تغییر روش ارسال')
+                ->icon('heroicon-o-arrows-right-left')
+                ->color('gray')
+                ->authorize(Permission::ShippingEdit->value)
+                ->visible(fn (Order $record): bool => $this->canChangeShippingMethod($record))
+                ->modalHeading('تغییر روش ارسال سفارش')
+                ->modalDescription('این تغییر فقط زمانی ممکن است که سفارش هنوز به شرکت حمل یا شماره رهگیری متصل نشده باشد. هزینهٔ ارسال و مبلغ پرداخت‌شده تغییر نمی‌کند.')
+                ->modalSubmitActionLabel('تغییر روش ارسال')
+                ->form([
+                    Select::make('shipping_method_id')
+                        ->label('روش ارسال جدید')
+                        ->options(fn (Order $record): array => $this->availableShippingMethodOptions($record))
+                        ->searchable()
+                        ->required(),
+                    TextInput::make('reason')
+                        ->label('دلیل تغییر')
+                        ->maxLength(500)
+                        ->required(),
+                ])
+                ->action(function (Order $record, array $data): void {
+                    DB::transaction(function () use ($record, $data): void {
+                        $shipping = OrderShipping::query()
+                            ->where('order_id', $record->id)
+                            ->lockForUpdate()
+                            ->firstOrFail();
+                        $newMethod = ShippingMethod::query()
+                            ->whereKey($data['shipping_method_id'])
+                            ->where('is_active', true)
+                            ->firstOrFail();
+                        $address = $record->address;
+
+                        if ($shipping->shippingMethod?->code === 'digiexpress_address'
+                            || ! $this->canChangeShippingMethodData($shipping)) {
+                            throw ValidationException::withMessages([
+                                'shipping_method_id' => 'این سفارش به شرکت حمل یا رهگیری متصل شده و روش ارسال آن قابل تغییر نیست.',
+                            ]);
+                        }
+
+                        if (! app(DigiExpressShippingAvailability::class)->isAvailable(
+                            $newMethod,
+                            $address?->city_id ? (int) $address->city_id : null,
+                            $address?->province_id ? (int) $address->province_id : null,
+                        )) {
+                            throw ValidationException::withMessages([
+                                'shipping_method_id' => 'روش انتخاب‌شده برای مقصد این سفارش در دسترس نیست.',
+                            ]);
+                        }
+
+                        if ((int) $shipping->shipping_method_id === (int) $newMethod->id) {
+                            throw ValidationException::withMessages([
+                                'shipping_method_id' => 'روش انتخاب‌شده با روش فعلی یکسان است.',
+                            ]);
+                        }
+
+                        $oldMethodName = $shipping->shipping_method_name ?: $shipping->shippingMethod?->name ?: 'نامشخص';
+                        $shipping->update([
+                            'shipping_method_id' => $newMethod->id,
+                            'shipping_method_name' => $newMethod->name,
+                        ]);
+
+                        $record->addNote(
+                            "روش ارسال از «{$oldMethodName}» به «{$newMethod->name}» تغییر کرد. هزینهٔ ارسال تغییر نکرد. دلیل: {$data['reason']}",
+                            'shipping_method_changed',
+                            false,
+                        );
+                    });
+
+                    Notification::make()
+                        ->title('روش ارسال سفارش تغییر کرد')
+                        ->body('هزینهٔ ثبت‌شده تغییر نکرد. اگر روش جدید دیجی‌اکسپرس است، اکنون می‌توانی مرسوله را ثبت کنی.')
+                        ->success()
+                        ->send();
+
+                    $this->record->refresh();
+                    $this->refreshFormData(['shipping']);
+                }),
             Action::make('registerDigiExpressShipment')
                 ->label(fn ($record): string => $record->shipping?->shipping_status === 'cancelled'
                     ? 'ثبت مجدد در دیجی‌اکسپرس'
@@ -790,6 +873,46 @@ class ViewOrder extends ViewRecord
         }
 
         return true;
+    }
+
+    private function canChangeShippingMethod(Order $record): bool
+    {
+        $shipping = $record->shipping;
+
+        return $shipping !== null
+            && $shipping->shippingMethod?->code !== 'digiexpress_address'
+            && $this->canChangeShippingMethodData($shipping);
+    }
+
+    private function canChangeShippingMethodData(OrderShipping $shipping): bool
+    {
+        return blank($shipping->carrier_code)
+            && blank($shipping->provider_shipment_id)
+            && blank($shipping->provider_reference_id)
+            && blank($shipping->provider_status)
+            && blank($shipping->provider_error)
+            && blank($shipping->shipping_status)
+            && blank($shipping->tracking_number)
+            && blank($shipping->tracking_url)
+            && blank($shipping->delivered_at)
+            && ! $shipping->digiExpressParcels()->exists();
+    }
+
+    /** @return array<int, string> */
+    private function availableShippingMethodOptions(Order $record): array
+    {
+        $address = $record->address;
+
+        return ShippingMethod::active()
+            ->get()
+            ->filter(fn (ShippingMethod $method): bool => (int) $method->id !== (int) $record->shipping?->shipping_method_id
+                && app(DigiExpressShippingAvailability::class)->isAvailable(
+                    $method,
+                    $address?->city_id ? (int) $address->city_id : null,
+                    $address?->province_id ? (int) $address->province_id : null,
+                ))
+            ->pluck('name', 'id')
+            ->all();
     }
 
     protected function getHeaderActions(): array
