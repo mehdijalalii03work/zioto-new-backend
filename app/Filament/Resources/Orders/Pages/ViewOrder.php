@@ -531,7 +531,7 @@ class ViewOrder extends ViewRecord
                 ->form([
                     Select::make('shipping_method_id')
                         ->label('روش ارسال جدید')
-                        ->helperText('روش‌های جایگزین مانند تیپاکس برای ثبت دستی نمایش داده می‌شوند. دیجی‌اکسپرس فقط برای مقصد دارای نگاشت تأییدشده و فعال قابل انتخاب است.')
+                        ->helperText('روش‌های جایگزین مانند تیپاکس برای ثبت دستی نمایش داده می‌شوند. دیجی‌اکسپرس فقط برای مقصد دارای نگاشت تأییدشده قابل انتخاب است.')
                         ->options(fn (Order $record): array => $this->availableShippingMethodOptions($record))
                         ->searchable()
                         ->required(),
@@ -560,11 +560,10 @@ class ViewOrder extends ViewRecord
                         }
 
                         if ($newMethod->code === 'digiexpress_address'
-                            && ! app(DigiExpressShippingAvailability::class)->isAvailable(
-                                $newMethod,
-                                $address?->city_id ? (int) $address->city_id : null,
-                                $address?->province_id ? (int) $address->province_id : null,
-                            )) {
+                            && app(DigiExpressShippingAvailability::class)->verifiedMapping(
+                                $address?->city_id,
+                                requireCheckoutEnabled: false,
+                            ) === null) {
                             throw ValidationException::withMessages([
                                 'shipping_method_id' => 'روش انتخاب‌شده برای مقصد این سفارش در دسترس نیست.',
                             ]);
@@ -628,7 +627,7 @@ class ViewOrder extends ViewRecord
                     }
 
                     try {
-                        $shipping = app(DigiExpressShipmentService::class)->register($record, $preparation);
+                        $shipping = app(DigiExpressShipmentService::class)->register($record, $preparation, manual: true);
                     } catch (\Throwable $exception) {
                         if ($exception instanceof ValidationException) {
                             $message = collect($exception->errors())->flatten()->first() ?? 'اطلاعات ثبت مرسوله معتبر نیست.';
@@ -914,6 +913,13 @@ class ViewOrder extends ViewRecord
 
                 if (in_array($method->code, ['tipax', 'post_precious'], true)) {
                     return true;
+                }
+
+                if ($method->code === 'digiexpress_address') {
+                    return app(DigiExpressShippingAvailability::class)->verifiedMapping(
+                        $address?->city_id,
+                        requireCheckoutEnabled: false,
+                    ) !== null;
                 }
 
                 return app(DigiExpressShippingAvailability::class)->isAvailable(

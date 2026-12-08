@@ -146,7 +146,7 @@ class OrderViewAuthorizationTest extends TestCase
         $this->assertSame('0', $shipping->fresh()->shipping_cost);
     }
 
-    public function test_admin_cannot_select_digiexpress_when_destination_mapping_is_disabled(): void
+    public function test_admin_can_select_digiexpress_when_verified_mapping_is_disabled_in_checkout(): void
     {
         $admin = User::factory()->create()->assignRole(Role::Admin->value);
         $order = $this->order();
@@ -169,9 +169,9 @@ class OrderViewAuthorizationTest extends TestCase
                 'shipping_method_id' => $digiExpressMethod->id,
                 'reason' => 'تست مقصد غیرفعال',
             ])
-            ->assertHasActionErrors(['shipping_method_id']);
+            ->assertHasNoActionErrors();
 
-        $this->assertSame($currentMethod->id, $shipping->fresh()->shipping_method_id);
+        $this->assertSame($digiExpressMethod->id, $shipping->fresh()->shipping_method_id);
     }
 
     public function test_shipping_method_cannot_be_changed_after_tracking_is_assigned(): void

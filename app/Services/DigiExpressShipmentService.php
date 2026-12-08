@@ -21,9 +21,9 @@ class DigiExpressShipmentService
     public function __construct(private readonly DigiExpressService $api) {}
 
     /** @param array<string, mixed> $preparation */
-    public function register(Order $order, array $preparation = []): OrderShipping
+    public function register(Order $order, array $preparation = [], bool $manual = false): OrderShipping
     {
-        $shipping = DB::transaction(function () use ($order, $preparation): OrderShipping {
+        $shipping = DB::transaction(function () use ($order, $preparation, $manual): OrderShipping {
             $shipping = OrderShipping::query()->where('order_id', $order->id)->lockForUpdate()->firstOrFail();
             if ($shipping->shippingMethod?->code !== 'digiexpress_address') {
                 throw ValidationException::withMessages(['shipping' => 'این سفارش با روش ارسال به آدرس ثبت نشده است.']);
@@ -47,10 +47,12 @@ class DigiExpressShipmentService
             }
 
             $address = $order->address()->first();
-            $mapping = $address?->city_id ? DigiExpressCityMapping::query()
-                ->where('city_id', $address->city_id)->where('is_verified', true)->where('is_destination_enabled', true)->first() : null;
+            $mapping = app(DigiExpressShippingAvailability::class)->verifiedMapping(
+                $address?->city_id,
+                requireCheckoutEnabled: ! $manual,
+            );
             if (! $address || ! $mapping) {
-                throw ValidationException::withMessages(['shipping' => 'نشانی سفارش شهر دارای نگاشت تأییدشده ندارد.']);
+                throw ValidationException::withMessages(['shipping' => 'برای شهر نشانی سفارش، نگاشت دیجی‌اکسپرس را در بخش «شهرهای دیجی‌اکسپرس» بررسی و تأیید کنید.']);
             }
 
             $reference = $isRetryAfterCancellation

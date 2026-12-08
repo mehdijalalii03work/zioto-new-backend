@@ -145,7 +145,7 @@ class DigiExpressShipmentServiceTest extends TestCase
             'city_id' => $address->city_id,
             'digiexpress_city_id' => '119',
             'is_verified' => true,
-            'is_destination_enabled' => true,
+            'is_destination_enabled' => false,
         ]);
         $shipping = OrderShipping::query()->create([
             'order_id' => $order->id,
@@ -171,7 +171,7 @@ class DigiExpressShipmentServiceTest extends TestCase
         $registered = $shipmentService->register($order, [
             'weight_grams' => 300,
             'dimensions_cm' => [6, 4, 4],
-        ]);
+        ], manual: true);
 
         $this->assertSame('new-shipment', $registered->provider_shipment_id);
         $this->assertSame('processing', $registered->shipping_status);

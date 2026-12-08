@@ -9,6 +9,20 @@ use App\Models\ShippingMethod;
 
 class DigiExpressShippingAvailability
 {
+    public function verifiedMapping(?int $cityId, bool $requireCheckoutEnabled): ?DigiExpressCityMapping
+    {
+        if ($cityId === null) {
+            return null;
+        }
+
+        return DigiExpressCityMapping::query()
+            ->where('city_id', $cityId)
+            ->where('is_verified', true)
+            ->when($requireCheckoutEnabled, fn ($query) => $query->where('is_destination_enabled', true))
+            ->whereHas('digiexpressCity')
+            ->first();
+    }
+
     public function isAvailable(ShippingMethod $method, ?int $cityId, ?int $provinceId): bool
     {
         if (! $method->is_active) {
