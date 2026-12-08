@@ -531,6 +531,7 @@ class ViewOrder extends ViewRecord
                 ->form([
                     Select::make('shipping_method_id')
                         ->label('روش ارسال جدید')
+                        ->helperText('روش‌های جایگزین مانند تیپاکس برای ثبت دستی نمایش داده می‌شوند. دیجی‌اکسپرس فقط برای مقصد دارای نگاشت تأییدشده و فعال قابل انتخاب است.')
                         ->options(fn (Order $record): array => $this->availableShippingMethodOptions($record))
                         ->searchable()
                         ->required(),
@@ -558,11 +559,12 @@ class ViewOrder extends ViewRecord
                             ]);
                         }
 
-                        if (! app(DigiExpressShippingAvailability::class)->isAvailable(
-                            $newMethod,
-                            $address?->city_id ? (int) $address->city_id : null,
-                            $address?->province_id ? (int) $address->province_id : null,
-                        )) {
+                        if ($newMethod->code === 'digiexpress_address'
+                            && ! app(DigiExpressShippingAvailability::class)->isAvailable(
+                                $newMethod,
+                                $address?->city_id ? (int) $address->city_id : null,
+                                $address?->province_id ? (int) $address->province_id : null,
+                            )) {
                             throw ValidationException::withMessages([
                                 'shipping_method_id' => 'روش انتخاب‌شده برای مقصد این سفارش در دسترس نیست.',
                             ]);
@@ -905,12 +907,21 @@ class ViewOrder extends ViewRecord
 
         return ShippingMethod::active()
             ->get()
-            ->filter(fn (ShippingMethod $method): bool => (int) $method->id !== (int) $record->shipping?->shipping_method_id
-                && app(DigiExpressShippingAvailability::class)->isAvailable(
+            ->filter(function (ShippingMethod $method) use ($record, $address): bool {
+                if ((int) $method->id === (int) $record->shipping?->shipping_method_id) {
+                    return false;
+                }
+
+                if (in_array($method->code, ['tipax', 'post_precious'], true)) {
+                    return true;
+                }
+
+                return app(DigiExpressShippingAvailability::class)->isAvailable(
                     $method,
                     $address?->city_id ? (int) $address->city_id : null,
                     $address?->province_id ? (int) $address->province_id : null,
-                ))
+                );
+            })
             ->pluck('name', 'id')
             ->all();
     }

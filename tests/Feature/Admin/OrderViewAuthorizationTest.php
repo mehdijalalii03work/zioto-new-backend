@@ -118,6 +118,62 @@ class OrderViewAuthorizationTest extends TestCase
         $this->assertStringContainsString('درخواست مشتری برای ارسال با دیجی‌اکسپرس', $order->orderNotes()->where('type', 'shipping_method_changed')->value('note'));
     }
 
+    public function test_admin_can_choose_manual_tipax_when_digiexpress_is_disabled_for_destination(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $order = $this->order();
+        $address = UserAddress::factory()->create();
+        $order->update(['user_address_id' => $address->id]);
+        $this->disableDigiExpressForAddress($address);
+        $currentMethod = ShippingMethod::factory()->pickup()->create(['code' => 'legacy_pickup']);
+        $tipaxMethod = ShippingMethod::factory()->create(['code' => 'tipax', 'name' => 'تیپاکس']);
+        $shipping = OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $currentMethod->id,
+            'shipping_method_name' => $currentMethod->name,
+            'shipping_cost' => 0,
+        ]);
+        $changeAction = TestAction::make('changeShippingMethod')->schemaComponent('orderLogisticsActions', 'infolist');
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->callAction($changeAction, [
+                'shipping_method_id' => $tipaxMethod->id,
+                'reason' => 'انتخاب دستی روش جایگزین',
+            ]);
+
+        $this->assertSame($tipaxMethod->id, $shipping->fresh()->shipping_method_id);
+        $this->assertSame('0', $shipping->fresh()->shipping_cost);
+    }
+
+    public function test_admin_cannot_select_digiexpress_when_destination_mapping_is_disabled(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $order = $this->order();
+        $address = UserAddress::factory()->create();
+        $order->update(['user_address_id' => $address->id]);
+        $this->disableDigiExpressForAddress($address);
+        $currentMethod = ShippingMethod::factory()->pickup()->create(['code' => 'legacy_pickup']);
+        $digiExpressMethod = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
+        $shipping = OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $currentMethod->id,
+            'shipping_method_name' => $currentMethod->name,
+            'shipping_cost' => 0,
+        ]);
+        $changeAction = TestAction::make('changeShippingMethod')->schemaComponent('orderLogisticsActions', 'infolist');
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->callAction($changeAction, [
+                'shipping_method_id' => $digiExpressMethod->id,
+                'reason' => 'تست مقصد غیرفعال',
+            ])
+            ->assertHasActionErrors(['shipping_method_id']);
+
+        $this->assertSame($currentMethod->id, $shipping->fresh()->shipping_method_id);
+    }
+
     public function test_shipping_method_cannot_be_changed_after_tracking_is_assigned(): void
     {
         $admin = User::factory()->create()->assignRole(Role::Admin->value);
@@ -154,6 +210,24 @@ class OrderViewAuthorizationTest extends TestCase
         Livewire::actingAs($viewer, 'web')
             ->test(ViewOrder::class, ['record' => $order->getKey()])
             ->assertDontSee('تغییر روش ارسال');
+    }
+
+    private function disableDigiExpressForAddress(UserAddress $address): void
+    {
+        $externalCityId = 'disabled-'.$address->city_id;
+
+        DigiExpressCity::query()->create([
+            'external_id' => $externalCityId,
+            'name' => 'شهر غیرفعال آزمون',
+            'state_id' => '1',
+            'state_name' => 'استان آزمون',
+        ]);
+        DigiExpressCityMapping::query()->create([
+            'city_id' => $address->city_id,
+            'digiexpress_city_id' => $externalCityId,
+            'is_verified' => true,
+            'is_destination_enabled' => false,
+        ]);
     }
 
     public function test_operator_without_hesabfa_sync_cannot_see_sync_action(): void
