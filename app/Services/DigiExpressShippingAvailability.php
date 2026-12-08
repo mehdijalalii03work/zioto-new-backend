@@ -46,8 +46,7 @@ class DigiExpressShippingAvailability
         }
 
         if ($method->code === 'digiexpress_address') {
-            // Restore the province restriction after the Demo shipment test.
-            if (/* $isTehranProvince || */ ! $city) {
+            if (! $city) {
                 return false;
             }
 
