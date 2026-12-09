@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Filament\Resources\Orders\Exports\OrderExcelExport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Order\Models\Order;
+use Modules\Payment\Models\Payment;
 use Tests\TestCase;
 
 class OrderExcelExportTest extends TestCase
@@ -13,7 +14,14 @@ class OrderExcelExportTest extends TestCase
 
     public function test_query_export_streams_an_xlsx_file(): void
     {
-        Order::factory()->create();
+        $order = Order::factory()->create(['payment_method' => 'installment']);
+        Payment::query()->create([
+            'order_id' => $order->id,
+            'transaction_id' => 'excel-export-'.uniqid(),
+            'payment_method' => 'installment',
+            'status' => 'paid',
+            'gateway' => 'digipay',
+        ]);
 
         $response = app(OrderExcelExport::class)->exportFromQuery(Order::query());
 
@@ -40,6 +48,8 @@ class OrderExcelExportTest extends TestCase
             $this->assertStringContainsString('rightToLeft="true"', $sheet);
             $this->assertStringContainsString('<pane', $sheet);
             $this->assertStringContainsString('<autoFilter ref="A1:S2"/>', $sheet);
+            $this->assertStringContainsString('<c r="C2"', $sheet);
+            $this->assertStringContainsString('دیجی‌پی', $sheet);
             $archive->close();
         } finally {
             unlink($temporaryFile);

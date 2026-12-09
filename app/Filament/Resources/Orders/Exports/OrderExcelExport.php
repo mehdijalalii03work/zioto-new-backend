@@ -22,7 +22,7 @@ class OrderExcelExport
 {
     public function export(Collection $orders): StreamedResponse
     {
-        $orders->load(['user', 'items', 'shipping.shippingMethod', 'address.city', 'address.province']);
+        $orders->load(['user', 'items', 'payments', 'shipping.shippingMethod', 'address.city', 'address.province']);
 
         $spreadsheet = new Spreadsheet;
         $ordersData = [];
@@ -98,7 +98,7 @@ class OrderExcelExport
             $writer->addRow($headerRow);
 
             $index = 1;
-            $query->with(['user', 'items', 'shipping.shippingMethod', 'address.city', 'address.province'])
+            $query->with(['user', 'items', 'payments', 'shipping.shippingMethod', 'address.city', 'address.province'])
                 ->chunk(100, function ($orders) use ($writer, $dataStyle, &$index) {
                     foreach ($orders as $order) {
                         $data = $this->prepareOrderData($order);
@@ -128,12 +128,16 @@ class OrderExcelExport
         ];
         $status = $statusLabels[$order->status] ?? $order->status;
 
+        $gateway = $order->platform === 'tapsi' ? 'tapsi' : $order->payments->first()?->gateway;
         $gatewayLabels = [
-            'online' => 'پرداخت آنلاین',
-            'installment' => 'اقساط',
-            'installment_nofee' => 'اقساط بدون کارمزد',
+            'parsian' => 'پارسیان',
+            'digipay' => 'دیجی‌پی',
+            'kamanlend' => 'کمان‌لند',
+            'smartis' => 'اسمارتیز',
+            'nopay' => 'نوپی',
+            'tapsi' => 'تپسی شاپ',
         ];
-        $gateway = $gatewayLabels[$order->payment_method] ?? $order->payment_method;
+        $gatewayLabel = $gatewayLabels[$gateway] ?? ($gateway ?: '—');
 
         $dateStr = $order->created_at ? $this->toJalali($order->created_at->format('Y-m-d H:i:s')) : '';
 
@@ -189,7 +193,7 @@ class OrderExcelExport
         $receiverMobile = $order->address?->receiver_phone ?? $buyerMobile;
 
         return [
-            $status, $gateway, $dateStr, $order->order_number,
+            $status, $gatewayLabel, $dateStr, $order->order_number,
             $buyerName, $buyerMobile, $nationalCode, $trackingCode,
             $itemsText, $itemCountStr, $shippingMethodName, $deliveryType,
             $paymentType, $order->total_amount, $city, $address,
