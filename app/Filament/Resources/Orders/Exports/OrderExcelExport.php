@@ -7,7 +7,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Response;
 use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Row as OpenSpoutRow;
-use OpenSpout\Writer\XLSX\Options as XlsxOptions;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -57,11 +56,8 @@ class OrderExcelExport
         $filename = 'orders-export-'.now()->format('Y-m-d-H-i').'.xlsx';
 
         return Response::stream(function () use ($query, $headers) {
-            $options = new XlsxOptions;
-            $options->setShouldCreateNewSheets(false);
-
-            $writer = new XlsxWriter($options);
-            $writer->openToStream(fopen('php://output', 'w', false));
+            $writer = new XlsxWriter;
+            $writer->openToFile('php://output');
 
             $headerRow = new OpenSpoutRow(array_map(fn ($h) => Cell::fromValue($h), $headers));
             $writer->addRow($headerRow);
