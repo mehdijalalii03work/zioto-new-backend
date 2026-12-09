@@ -7,6 +7,10 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Response;
 use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Row as OpenSpoutRow;
+use OpenSpout\Common\Entity\Style\Color;
+use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\AutoFilter;
+use OpenSpout\Writer\XLSX\Entity\SheetView;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -57,23 +61,55 @@ class OrderExcelExport
 
         return Response::stream(function () use ($query, $headers) {
             $writer = new XlsxWriter;
+            $columnWidths = [8, 18, 18, 22, 16, 22, 17, 17, 17, 48, 22, 20, 23, 22, 18, 18, 55, 24, 20];
+
+            foreach ($columnWidths as $index => $width) {
+                $writer->getOptions()->setColumnWidth($width, $index + 1);
+            }
+
             $writer->openToFile('php://output');
 
-            $headerRow = new OpenSpoutRow(array_map(fn ($h) => Cell::fromValue($h), $headers));
+            $sheet = $writer->getCurrentSheet();
+            $sheet->setName('سفارش‌های ماه');
+            $sheet->setSheetView(
+                (new SheetView)
+                    ->setRightToLeft(true)
+                    ->setFreezeRow(2)
+                    ->setShowGridLines(false)
+            );
+
+            $headerStyle = (new Style)
+                ->setFontName('Tahoma')
+                ->setFontSize(10)
+                ->setFontBold()
+                ->setFontColor(Color::WHITE)
+                ->setBackgroundColor(Color::DARK_BLUE)
+                ->setCellAlignment('center')
+                ->setCellVerticalAlignment('center')
+                ->setShouldWrapText();
+            $dataStyle = (new Style)
+                ->setFontName('Tahoma')
+                ->setFontSize(10)
+                ->setCellAlignment('center')
+                ->setCellVerticalAlignment('center')
+                ->setShouldWrapText();
+
+            $headerRow = new OpenSpoutRow(array_map(fn ($header) => Cell::fromValue($header, $headerStyle), $headers));
             $writer->addRow($headerRow);
 
             $index = 1;
             $query->with(['user', 'items', 'shipping.shippingMethod', 'address.city', 'address.province'])
-                ->chunk(100, function ($orders) use ($writer, &$index) {
+                ->chunk(100, function ($orders) use ($writer, $dataStyle, &$index) {
                     foreach ($orders as $order) {
                         $data = $this->prepareOrderData($order);
                         $rowData = array_merge([$index], $data);
-                        $row = new OpenSpoutRow(array_map(fn ($v) => Cell::fromValue($v), $rowData));
+                        $row = new OpenSpoutRow(array_map(fn ($value) => Cell::fromValue($value, $dataStyle), $rowData));
                         $writer->addRow($row);
                         $index++;
                     }
                 });
 
+            $sheet->setAutoFilter(new AutoFilter(0, 1, count($headers) - 1, $index));
             $writer->close();
         }, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -112,9 +148,9 @@ class OrderExcelExport
 
         $itemsText = '';
         foreach ($order->items as $item) {
-            $itemsText .= $item->product_name.': '.$item->quantity.' عدد'."\n";
+            $itemsText .= $item->product_name.': '.$item->quantity.' عدد، ';
         }
-        $itemsText = trim($itemsText);
+        $itemsText = rtrim($itemsText, '، ');
         $itemCount = $order->items->sum('quantity');
         $itemCountStr = 'تعداد اقلام سفارش '.$itemCount.' عدد';
 

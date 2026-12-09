@@ -13,6 +13,8 @@ class OrderExcelExportTest extends TestCase
 
     public function test_query_export_streams_an_xlsx_file(): void
     {
+        Order::factory()->create();
+
         $response = app(OrderExcelExport::class)->exportFromQuery(Order::query());
 
         ob_start();
@@ -25,5 +27,22 @@ class OrderExcelExportTest extends TestCase
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             $response->headers->get('Content-Type'),
         );
+
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'orders-export-');
+        file_put_contents($temporaryFile, $contents);
+
+        try {
+            $archive = new \ZipArchive;
+            $this->assertSame(true, $archive->open($temporaryFile));
+
+            $sheet = $archive->getFromName('xl/worksheets/sheet1.xml');
+            $this->assertIsString($sheet);
+            $this->assertStringContainsString('rightToLeft="true"', $sheet);
+            $this->assertStringContainsString('<pane', $sheet);
+            $this->assertStringContainsString('<autoFilter ref="A1:S2"/>', $sheet);
+            $archive->close();
+        } finally {
+            unlink($temporaryFile);
+        }
     }
 }
