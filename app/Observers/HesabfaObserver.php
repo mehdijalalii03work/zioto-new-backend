@@ -293,8 +293,8 @@ class HesabfaObserver
 
     private function buildInvoiceReference(Order $order): string
     {
-        if ($order->platform === Platform::TAPSI && filled($order->tapsi_order_id)) {
-            return (string) $order->tapsi_order_id;
+        if ($order->platform === Platform::TAPSI && filled($order->tapsi_order_number)) {
+            return (string) $order->tapsi_order_number;
         }
 
         $totalInRials = (int) $order->total_amount;

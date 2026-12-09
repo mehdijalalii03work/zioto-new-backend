@@ -156,11 +156,12 @@ class HesabfaObserverTaxTest extends TestCase
         $this->assertSame(500_000, $items[0]['unitPrice'] * $items[0]['quantity']);
     }
 
-    public function test_tapsi_order_id_is_used_as_hesabfa_invoice_reference(): void
+    public function test_tapsi_order_number_is_used_as_hesabfa_invoice_reference(): void
     {
         $order = Order::factory()->create([
             'platform' => Platform::TAPSI,
-            'tapsi_order_id' => 'tapsi-12345',
+            'tapsi_order_id' => '1580209364731424768',
+            'tapsi_order_number' => '405091832160',
             'total_amount' => 25_000_000,
         ]);
         $observer = new HesabfaObserver($this->createMock(HesabfaService::class));
@@ -168,7 +169,7 @@ class HesabfaObserverTaxTest extends TestCase
 
         $reference = $method->invoke($observer, $order);
 
-        $this->assertSame('tapsi-12345', $reference);
+        $this->assertSame('405091832160', $reference);
     }
 
     public function test_non_tapsi_order_keeps_existing_hesabfa_invoice_reference(): void
