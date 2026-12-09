@@ -14,7 +14,10 @@ class OrderExcelExportTest extends TestCase
 
     public function test_query_export_streams_an_xlsx_file(): void
     {
-        $order = Order::factory()->create(['payment_method' => 'installment']);
+        $order = Order::factory()->create([
+            'payment_method' => 'installment',
+            'tapsi_order_number' => 'TAPSI-ORDER-9876',
+        ]);
         Payment::query()->create([
             'order_id' => $order->id,
             'transaction_id' => 'excel-export-'.uniqid(),
@@ -47,9 +50,11 @@ class OrderExcelExportTest extends TestCase
             $this->assertIsString($sheet);
             $this->assertStringContainsString('rightToLeft="true"', $sheet);
             $this->assertStringContainsString('<pane', $sheet);
-            $this->assertStringContainsString('<autoFilter ref="A1:S2"/>', $sheet);
+            $this->assertStringContainsString('<autoFilter ref="A1:T2"/>', $sheet);
             $this->assertStringContainsString('<c r="C2"', $sheet);
             $this->assertStringContainsString('دیجی‌پی', $sheet);
+            $this->assertStringContainsString('شماره سفارش تپسی‌شاپ', $sheet);
+            $this->assertStringContainsString('TAPSI-ORDER-9876', $sheet);
             $archive->close();
         } finally {
             unlink($temporaryFile);

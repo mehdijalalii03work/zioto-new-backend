@@ -82,6 +82,10 @@ class OrdersTable
                     ->sortable()
                     ->formatStateUsing(fn ($state): string => str_pad($state, 5, '0', STR_PAD_LEFT)),
 
+                TextColumn::make('tapsi_order_number')
+                    ->label('شماره سفارش تپسی‌شاپ')
+                    ->toggleable(isToggledHiddenByDefault: true),
+
                 TextColumn::make('paid_amount')
                     ->label('مبلغ پرداخت شده')
                     ->state(fn ($record): int => (int) $record->payments->whereNotNull('paid_at')->sum('amount'))

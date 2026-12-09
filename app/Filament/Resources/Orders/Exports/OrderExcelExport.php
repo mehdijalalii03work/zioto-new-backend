@@ -54,14 +54,14 @@ class OrderExcelExport
             'ردیف', 'وضعیت', 'درگاه پرداخت', 'تاریخ و ساعت', 'شماره فاکتور',
             'نام خریدار', 'موبایل خریدار', 'کد ملی', 'کد پیگیری', 'اقلام خریداری شده',
             'تعداد اقلام', 'روش ارسال', 'نوع تحویل', 'نوع پرداخت', 'مبلغ پرداخت شده',
-            'شهر', 'آدرس', 'نام گیرنده', 'موبایل گیرنده',
+            'شهر', 'آدرس', 'نام گیرنده', 'موبایل گیرنده', 'شماره سفارش تپسی‌شاپ',
         ];
 
         $filename = 'orders-export-'.now()->format('Y-m-d-H-i').'.xlsx';
 
         return Response::stream(function () use ($query, $headers) {
             $writer = new XlsxWriter;
-            $columnWidths = [8, 18, 18, 22, 16, 22, 17, 17, 17, 48, 22, 20, 23, 22, 18, 18, 55, 24, 20];
+            $columnWidths = [8, 18, 18, 22, 16, 22, 17, 17, 17, 48, 22, 20, 23, 22, 18, 18, 55, 24, 20, 24];
 
             foreach ($columnWidths as $index => $width) {
                 $writer->getOptions()->setColumnWidth($width, $index + 1);
@@ -197,7 +197,7 @@ class OrderExcelExport
             $buyerName, $buyerMobile, $nationalCode, $trackingCode,
             $itemsText, $itemCountStr, $shippingMethodName, $deliveryType,
             $paymentType, $order->total_amount, $city, $address,
-            $receiverName, $receiverMobile,
+            $receiverName, $receiverMobile, $order->tapsi_order_number ?? '',
         ];
     }
 
@@ -216,7 +216,7 @@ class OrderExcelExport
             'ردیف', 'وضعیت', 'درگاه پرداخت', 'تاریخ و ساعت', 'شماره فاکتور',
             'نام خریدار', 'موبایل خریدار', 'کد ملی', 'کد پیگیری', 'اقلام خریداری شده',
             'تعداد اقلام', 'روش ارسال', 'نوع تحویل', 'نوع پرداخت', 'مبلغ پرداخت شده',
-            'شهر', 'آدرس', 'نام گیرنده', 'موبایل گیرنده',
+            'شهر', 'آدرس', 'نام گیرنده', 'موبایل گیرنده', 'شماره سفارش تپسی‌شاپ',
         ];
 
         $headerStyle = [
