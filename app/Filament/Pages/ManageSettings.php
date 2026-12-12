@@ -79,8 +79,6 @@ class ManageSettings extends Page
             'send_invoices_to_rahkaran' => setting('send_invoices_to_rahkaran', false),
             'rahkaran_serial_tracking_enabled' => setting('rahkaran_serial_tracking_enabled', false),
             'tapsi_emergency_status' => setting('tapsi_emergency_status', 'open'),
-            'tapsi_auth_token' => config('tapsi.auth_token'),
-            'tapsi_auth_name' => config('tapsi.auth_name'),
             'digiexpress_registration_timing' => Setting::getValue('digiexpress_registration_timing', 'after_preparation'),
             'digiexpress_estimated_length_cm' => Setting::getValue('digiexpress_estimated_length_cm'),
             'digiexpress_estimated_width_cm' => Setting::getValue('digiexpress_estimated_width_cm'),
@@ -193,22 +191,6 @@ class ManageSettings extends Page
                             ->label('تپسی شاپ')
                             ->icon('heroicon-o-truck')
                             ->schema([
-                                Section::make('تنظیمات تپسی شاپ')
-                                    ->description('ارسال محصولات و قیمت‌ها به تپسی شاپ')
-                                    ->icon('heroicon-o-cog-6-tooth')
-                                    ->schema([
-                                        Grid::make(2)->schema([
-                                            TextInput::make('tapsi_auth_token')
-                                                ->label('توکن احراز هویت')
-                                                ->maxLength(255)
-                                                ->placeholder('اختیاری - توکن ذخیره شده در دیتابیس اولویت دارد'),
-                                            TextInput::make('tapsi_auth_name')
-                                                ->label('نام توکن')
-                                                ->maxLength(255)
-                                                ->default('zioto_sync_node'),
-                                        ]),
-                                    ]),
-
                                 Section::make('کلید اضطراری (Kill Switch)')
                                     ->description('با فعال کردن این گزینه، موجودی تمام محصولات ارسالی به تپسی شاپ صفر ارسال می‌شود')
                                     ->icon('heroicon-o-exclamation-triangle')
@@ -603,24 +585,6 @@ class ManageSettings extends Page
             'category' => 'tapsi',
             'label' => 'وضعیت اضطراری تپسی شاپ',
         ]);
-
-        $envPath = base_path('.env');
-        $envContent = file_get_contents($envPath);
-
-        $envMap = [
-            'tapsi_auth_token' => 'TAPSI_AUTH_TOKEN',
-            'tapsi_auth_name' => 'TAPSI_AUTH_NAME',
-        ];
-
-        foreach ($envMap as $formKey => $envKey) {
-            if (! array_key_exists($formKey, $data)) {
-                continue;
-            }
-            $value = $data[$formKey] ?? '';
-            $envContent = $this->setEnvValue($envContent, $envKey, (string) $value);
-        }
-
-        file_put_contents($envPath, $envContent);
     }
 
     private function saveHesabfaSettings(array $data): void

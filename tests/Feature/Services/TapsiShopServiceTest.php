@@ -184,7 +184,7 @@ class TapsiShopServiceTest extends TestCase
         $this->assertCount(0, Http::recorded());
     }
 
-    public function test_database_token_takes_precedence_over_env_token(): void
+    public function test_env_token_takes_precedence_over_legacy_database_token(): void
     {
         Setting::create([
             'key' => 'tapsi_shop_outgoing_auth_token',
@@ -212,7 +212,7 @@ class TapsiShopServiceTest extends TestCase
         ]]);
 
         $this->assertTrue($result);
-        $this->assertSame(['db-token'], $requests[0]->header('TapsiShop.Hub.Authorization'));
+        $this->assertSame(['env-token'], $requests[0]->header('TapsiShop.Hub.Authorization'));
     }
 
     public function test_env_token_is_used_when_database_token_is_empty(): void

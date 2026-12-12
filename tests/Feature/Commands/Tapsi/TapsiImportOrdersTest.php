@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Commands\Tapsi;
 
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\Platform;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -57,10 +56,7 @@ class TapsiImportOrdersTest extends TestCase
 
     private function enableTapsi(): void
     {
-        Setting::updateOrCreate(
-            ['key' => 'tapsi_shop_outgoing_auth_token'],
-            ['value' => 'test-token', 'type' => 'string', 'category' => 'tapsi', 'label' => 'Tapsi Token']
-        );
+        config(['tapsi.auth_token' => 'test-token']);
     }
 
     public function test_command_fails_when_tapsi_disabled(): void

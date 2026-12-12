@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Setting;
 use Generator;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
@@ -352,12 +351,6 @@ class TapsiShopService
 
     private function getToken(): string
     {
-        $stored = Setting::getValue('tapsi_shop_outgoing_auth_token', '');
-
-        if (! empty($stored)) {
-            return trim(str_ireplace('Bearer ', '', $stored));
-        }
-
         return trim(str_ireplace('Bearer ', '', config('tapsi.auth_token', '')));
     }
 
@@ -387,16 +380,6 @@ class TapsiShopService
 
         if ($response->successful() && ! empty($body['success']) && ! empty($body['data']['token'])) {
             $newToken = trim($body['data']['token']);
-
-            Setting::updateOrCreate(
-                ['key' => 'tapsi_shop_outgoing_auth_token'],
-                [
-                    'value' => $newToken,
-                    'type' => 'string',
-                    'category' => 'tapsi',
-                    'label' => 'Tapsi Shop Outgoing Auth Token',
-                ]
-            );
 
             Log::info('[TapsiShop] Token refreshed successfully');
 

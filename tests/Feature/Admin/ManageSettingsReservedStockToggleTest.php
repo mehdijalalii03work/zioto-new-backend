@@ -26,7 +26,7 @@ class ManageSettingsReservedStockToggleTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         Filament::setCurrentPanel('admin');
 
-        // ManageSettings persists the hesabfa_*/tapsi_* fields straight into .env.
+        // ManageSettings persists the hesabfa_* fields straight into .env.
         $this->envBackup = (string) file_get_contents(base_path('.env'));
     }
 
