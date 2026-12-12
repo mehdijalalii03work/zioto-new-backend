@@ -16,6 +16,7 @@ use Filament\Tables\Columns\SpatieMediaLibraryImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Product\Models\Product;
@@ -123,6 +124,30 @@ class ProductsTable
                     ->label('موجودی')
                     ->numeric()
                     ->sortable(),
+
+                TextColumn::make('rahkaran_available_serial_count')
+                    ->label('سریال آزاد')
+                    ->counts([
+                        'rahkaranSerials as rahkaran_available_serial_count' => fn (Builder $query): Builder => $query->where('status', 'available'),
+                        'baseProduct.rahkaranSerials as base_rahkaran_available_serial_count' => fn (Builder $query): Builder => $query->where('status', 'available'),
+                    ])
+                    ->state(fn (Product $record): int => (int) ($record->base_product_id
+                        ? $record->base_rahkaran_available_serial_count
+                        : $record->rahkaran_available_serial_count))
+                    ->numeric()
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                TextColumn::make('rahkaran_reserved_serial_count')
+                    ->label('سریال رزرو')
+                    ->counts([
+                        'rahkaranSerials as rahkaran_reserved_serial_count' => fn (Builder $query): Builder => $query->where('status', 'reserved'),
+                        'baseProduct.rahkaranSerials as base_rahkaran_reserved_serial_count' => fn (Builder $query): Builder => $query->where('status', 'reserved'),
+                    ])
+                    ->state(fn (Product $record): int => (int) ($record->base_product_id
+                        ? $record->base_rahkaran_reserved_serial_count
+                        : $record->rahkaran_reserved_serial_count))
+                    ->numeric()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('hesabfa_physical_stock')
                     ->label('موجودی فیزیکی')
