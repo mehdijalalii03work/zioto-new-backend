@@ -129,7 +129,7 @@ class ProductsTable
                     ->label('سریال آزاد')
                     ->counts([
                         'rahkaranSerials as rahkaran_available_serial_count' => fn (Builder $query): Builder => $query->where('status', 'available'),
-                        'baseProduct.rahkaranSerials as base_rahkaran_available_serial_count' => fn (Builder $query): Builder => $query->where('status', 'available'),
+                        'baseProductRahkaranSerials as base_rahkaran_available_serial_count' => fn (Builder $query): Builder => $query->where('status', 'available'),
                     ])
                     ->state(fn (Product $record): int => (int) ($record->base_product_id
                         ? $record->base_rahkaran_available_serial_count
@@ -141,7 +141,7 @@ class ProductsTable
                     ->label('سریال رزرو')
                     ->counts([
                         'rahkaranSerials as rahkaran_reserved_serial_count' => fn (Builder $query): Builder => $query->where('status', 'reserved'),
-                        'baseProduct.rahkaranSerials as base_rahkaran_reserved_serial_count' => fn (Builder $query): Builder => $query->where('status', 'reserved'),
+                        'baseProductRahkaranSerials as base_rahkaran_reserved_serial_count' => fn (Builder $query): Builder => $query->where('status', 'reserved'),
                     ])
                     ->state(fn (Product $record): int => (int) ($record->base_product_id
                         ? $record->base_rahkaran_reserved_serial_count
