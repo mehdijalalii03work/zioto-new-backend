@@ -319,7 +319,10 @@ class RahkaranInvoiceService
 
     private function findCustomerId(Order $order): int
     {
-        $nationalId = $order->user?->national_code ?? $order->address?->receiver_national_code;
+        $orderNotes = json_decode((string) $order->notes, true);
+        $nationalId = $order->user?->national_code
+            ?? $order->address?->receiver_national_code
+            ?? data_get($orderNotes, 'customer_national_code');
         if (! $nationalId) {
             throw new RuntimeException('کد ملی مشتری برای یافتن حساب راهکاران موجود نیست.');
         }
@@ -335,22 +338,21 @@ class RahkaranInvoiceService
     private function customerPayload(Order $order, string $nationalId): array
     {
         $user = $order->user;
-        $address = $order->address;
+        $address = $this->shippingAddressData($order);
         if (! $address) {
             throw new RuntimeException('برای ساخت مشتری راهکاران، نشانی سفارش لازم است.');
         }
 
-        $regionalDivisionRef = ($this->settings->get('regional_division_refs') ?? [])[$address->city_id]
-            ?? $this->settings->get('default_regional_division_ref');
+        $regionalDivisionRef = $address['regional_division_ref'];
         $regionalDivisionRef = filter_var($regionalDivisionRef, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if ($regionalDivisionRef === false) {
-            throw new RuntimeException("ناحیهٔ راهکاران برای شهر {$address->city_id} تنظیم نشده است.");
+            throw new RuntimeException("ناحیهٔ راهکاران برای شهر {$address['city_name']} تنظیم نشده است.");
         }
 
         $firstName = $this->normalizePersianText(trim((string) ($user?->first_name ?? '')));
         $lastName = $this->normalizePersianText(trim((string) ($user?->last_name ?? '')));
         if ($firstName === '' && $lastName === '') {
-            $receiverName = $this->normalizePersianText(trim((string) ($address->receiver_name ?: $user?->name)));
+            $receiverName = $this->normalizePersianText(trim((string) ($address['receiver_name'] ?: $user?->name)));
             $nameParts = preg_split('/\s+/u', $receiverName, 2) ?: [];
             $firstName = $nameParts[0] ?? '';
             $lastName = $nameParts[1] ?? '';
@@ -367,23 +369,23 @@ class RahkaranInvoiceService
 
         $now = now();
         $date = '/Date('.$now->getTimestampMs().'+0330)/';
-        $phone = (string) ($address->receiver_phone ?: $user?->phone);
+        $phone = (string) ($address['phone'] ?: $user?->phone);
 
         return [
             'Addresses' => [[
-                'Details' => $this->normalizePersianText($address->full_address),
+                'Details' => $this->normalizePersianText($address['details']),
                 'Email' => $user?->email,
                 'Fax' => null,
                 'IsDefault' => true,
                 'Location' => [
-                    'Latitude' => $address->latitude,
-                    'Longitude' => $address->longitude,
+                    'Latitude' => $address['latitude'],
+                    'Longitude' => $address['longitude'],
                 ],
-                'Name' => $this->normalizePersianText((string) ($address->label ?: 'آدرس اصلی')),
+                'Name' => $this->normalizePersianText((string) ($address['name'] ?: 'آدرس اصلی')),
                 'RegionalDivisionRef' => $regionalDivisionRef,
                 'Tel' => $phone,
                 'Type' => 3,
-                'ZipCode' => $address->postal_code,
+                'ZipCode' => $address['postal_code'],
             ]],
             'CurrencyRef' => $currencyId,
             'DeclarationDate' => $date,
@@ -420,30 +422,74 @@ class RahkaranInvoiceService
         ]);
     }
 
-    private function ensureCustomerAddress(Order $order, int $customerId): ?int
+    /**
+     * @return array{details: string, postal_code: ?string, phone: ?string, receiver_name: ?string, name: ?string, latitude: ?string, longitude: ?string, regional_division_ref: mixed, city_name: string}|null
+     */
+    private function shippingAddressData(Order $order): ?array
     {
         $address = $order->address;
+        if ($address) {
+            $cityName = (string) ($address->city?->name ?? $address->city_id ?? 'نامشخص');
+
+            return [
+                'details' => $address->full_address,
+                'postal_code' => $address->postal_code,
+                'phone' => $address->receiver_phone,
+                'receiver_name' => $address->receiver_name,
+                'name' => $address->label,
+                'latitude' => $address->latitude,
+                'longitude' => $address->longitude,
+                'regional_division_ref' => ($this->settings->get('regional_division_refs') ?? [])[$address->city_id]
+                    ?? $this->settings->get('default_regional_division_ref'),
+                'city_name' => $cityName,
+            ];
+        }
+
+        $snapshot = json_decode((string) $order->shipping_address_snapshot, true);
+        if (! is_array($snapshot) || ! filled(data_get($snapshot, 'address'))) {
+            return null;
+        }
+
+        $cityName = (string) data_get($snapshot, 'city', 'نامشخص');
+        $provinceName = (string) data_get($snapshot, 'province', '');
+        $details = implode('، ', array_filter([$provinceName, $cityName, (string) data_get($snapshot, 'address')]));
+
+        return [
+            'details' => $details,
+            'postal_code' => data_get($snapshot, 'postal_code'),
+            'phone' => data_get($snapshot, 'phone'),
+            'receiver_name' => data_get($snapshot, 'full_name'),
+            'name' => 'آدرس تپسی‌شاپ',
+            'latitude' => data_get($snapshot, 'latitude'),
+            'longitude' => data_get($snapshot, 'longitude'),
+            'regional_division_ref' => ($this->settings->get('regional_division_refs') ?? [])[$cityName]
+                ?? $this->settings->get('default_regional_division_ref'),
+            'city_name' => $cityName,
+        ];
+    }
+
+    private function ensureCustomerAddress(Order $order, int $customerId): ?int
+    {
+        $address = $this->shippingAddressData($order);
         if (! $address) {
             return null;
         }
 
-        $details = $address->full_address;
-        $postalCode = (string) $address->postal_code;
+        $details = $address['details'];
+        $postalCode = (string) $address['postal_code'];
         $addressId = $this->rahkaran->findShippingAddressId($customerId, $details, $postalCode);
         if ($addressId === null) {
-            $regionalDivisionRef = ($this->settings->get('regional_division_refs') ?? [])[$address->city_id]
-                ?? $this->settings->get('default_regional_division_ref');
-            $regionalDivisionRef = filter_var($regionalDivisionRef, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $regionalDivisionRef = filter_var($address['regional_division_ref'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($regionalDivisionRef === false) {
-                throw new RuntimeException("ناحیهٔ راهکاران برای شهر {$address->city_id} تنظیم نشده است.");
+                throw new RuntimeException("ناحیهٔ راهکاران برای شهر {$address['city_name']} تنظیم نشده است.");
             }
 
             $this->rahkaran->createCustomerAddress($customerId, [
                 'regional_division_ref' => $regionalDivisionRef,
-                'details' => $address->full_address,
-                'phone' => (string) $address->receiver_phone,
-                'zip_code' => (string) $address->postal_code,
-                'name' => (string) ($address->label ?: 'آدرس سفارش سایت'),
+                'details' => $details,
+                'phone' => (string) $address['phone'],
+                'zip_code' => $postalCode,
+                'name' => (string) ($address['name'] ?: 'آدرس سفارش سایت'),
             ]);
 
             $addressId = $this->rahkaran->findShippingAddressId($customerId, $details, $postalCode);
@@ -453,7 +499,9 @@ class RahkaranInvoiceService
             throw new RuntimeException('شناسه نشانی ارسال کالا از راهکاران دریافت نشد.');
         }
 
-        $address->forceFill(['rahkaran_address_id' => $addressId])->save();
+        if ($order->address) {
+            $order->address->forceFill(['rahkaran_address_id' => $addressId])->save();
+        }
 
         return $addressId;
     }
