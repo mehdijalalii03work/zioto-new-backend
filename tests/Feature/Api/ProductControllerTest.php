@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Setting;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Modules\Product\Models\Product;
@@ -11,6 +12,61 @@ use Tests\TestCase;
 class ProductControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_catalog_and_protected_routes_use_the_same_token_lifetime(): void
+    {
+        $this->freezeSecond();
+        $user = User::factory()->create(['token_created_at' => now()->subHours(71)]);
+        $product = Product::create([
+            'name' => 'Personalized product',
+            'slug' => 'personalized-product',
+            'price' => 100000,
+            'stock_quantity' => 1,
+            'status' => 'published',
+            'visibility' => 'public',
+        ]);
+        $user->wishlists()->attach($product->id);
+
+        $this->withToken($user->api_token)->getJson('/api/products')
+            ->assertOk()->assertJsonPath('data.0.is_wishlist', true)->assertHeaderContains('Cache-Control', 'no-store');
+        $this->getJson('/api/products/'.$product->slug)
+            ->assertOk()->assertJsonPath('data.is_wishlist', true)->assertHeaderContains('Cache-Control', 'no-store');
+        $this->getJson('/api/wishlist')->assertOk();
+
+        $this->withHeader('X-Platform', 'nopay')->getJson('/api/products/'.$product->slug)
+            ->assertOk()->assertJsonPath('data.is_wishlist', false);
+        $this->getJson('/api/wishlist')
+            ->assertUnauthorized()->assertJsonPath('error_code', 'TOKEN_INVALID');
+        $this->withHeader('X-Platform', 'main');
+
+        foreach ([now()->subHours(72), null, now()->addMinute()] as $issuedAt) {
+            $user->update(['token_created_at' => $issuedAt]);
+            $this->getJson('/api/products')->assertOk()->assertJsonPath('data.0.is_wishlist', false);
+            $this->getJson('/api/products/'.$product->slug)->assertOk()->assertJsonPath('data.is_wishlist', false);
+            $this->getJson('/api/wishlist')->assertUnauthorized()->assertJsonPath('error_code', 'TOKEN_EXPIRED');
+        }
+
+        $user->update(['api_token_hash' => null, 'token_created_at' => now()]);
+        $this->getJson('/api/products/'.$product->slug)->assertOk()->assertJsonPath('data.is_wishlist', false);
+        $this->getJson('/api/wishlist')->assertUnauthorized()->assertJsonPath('error_code', 'TOKEN_INVALID');
+    }
+
+    public function test_plaintext_cleanup_preserves_active_token_and_hides_credentials(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->api_token;
+        $migration = require database_path('migrations/2026_12_12_000001_clear_plaintext_api_tokens.php');
+        $migration->up();
+
+        $user->refresh();
+        $this->assertNull($user->api_token);
+        $this->assertSame(hash('sha256', $token), $user->api_token_hash);
+        foreach (['api_token', 'api_token_hash', 'token_created_at'] as $field) {
+            $this->assertArrayNotHasKey($field, $user->toArray());
+        }
+
+        $this->withToken($token)->getJson('/api/wishlist')->assertOk();
+    }
 
     public function test_product_price_mode_switch_does_not_reuse_the_other_modes_api_cache(): void
     {

@@ -101,7 +101,7 @@ class OtpController extends Controller
             $apiToken = Str::random(64);
             $user->update([
                 'phone_verified_at' => now(),
-                'api_token' => $apiToken,
+                'api_token' => null,
                 'api_token_hash' => hash('sha256', $apiToken),
                 'token_created_at' => now(),
             ]);
@@ -208,7 +208,7 @@ class OtpController extends Controller
             'identity_verified_at' => null,
             'birth_date' => $birthDate,
             'platform' => $platform,
-            'api_token' => $apiToken,
+            'api_token' => null,
             'api_token_hash' => hash('sha256', $apiToken),
             'token_created_at' => now(),
         ]);

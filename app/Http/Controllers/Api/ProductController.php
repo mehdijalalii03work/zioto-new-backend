@@ -4,10 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductResource;
-use App\Models\User;
 use App\Services\Pricing\DynamicPriceService;
 use App\Services\Pricing\PricingSettings;
-use App\Support\Platform;
+use App\Support\ApiToken;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -62,21 +61,9 @@ class ProductController extends Controller
                 ->toArray();
         });
 
-        $token = request()->bearerToken();
-        $wishlistIds = [];
-        $userId = null;
-
-        if ($token) {
-            $tokenHash = hash('sha256', $token);
-            $user = User::withoutTenantScope()
-                ->where('api_token_hash', $tokenHash)
-                ->where('platform', Platform::fromRequest())
-                ->first();
-            if ($user) {
-                $wishlistIds = $user->wishlists()->pluck('products.id')->toArray();
-                $userId = $user->id;
-            }
-        }
+        $user = ApiToken::authenticatedUser(request());
+        $wishlistIds = $user?->wishlists()->pluck('products.id')->toArray() ?? [];
+        $userId = $user?->id;
 
         $wishlistSet = array_flip($wishlistIds);
         $dynamicPrice = app(DynamicPriceService::class);
@@ -141,10 +128,17 @@ class ProductController extends Controller
             return $product;
         }, $products);
 
-        return response()->json([
+        $response = response()->json([
             'data' => $products,
             'sales_enabled' => $salesEnabled,
         ]);
+
+        $response->setVary(['Authorization', 'X-Platform'], replace: false);
+        if ($user !== null) {
+            $response->headers->addCacheControlDirective('no-store');
+        }
+
+        return $response;
     }
 
     public function show(string $slugOrId): JsonResponse
@@ -163,21 +157,8 @@ class ProductController extends Controller
 
         $data = (new ProductResource($product))->toArray(request());
 
-        $token = request()->bearerToken();
-        $data['is_wishlist'] = false;
-
-        if ($token) {
-            $tokenHash = hash('sha256', $token);
-            $user = User::withoutTenantScope()
-                ->where('api_token_hash', $tokenHash)
-                ->where('platform', Platform::fromRequest())
-                ->first();
-            if ($user) {
-                $data['is_wishlist'] = $user->wishlists()
-                    ->where('products.id', $product->id)
-                    ->exists();
-            }
-        }
+        $user = ApiToken::authenticatedUser(request());
+        $data['is_wishlist'] = $user?->wishlists()->where('products.id', $product->id)->exists() ?? false;
 
         $salesEnabled = PricingSettings::salesEnabled();
         if (! $salesEnabled) {
@@ -185,10 +166,17 @@ class ProductController extends Controller
             $data['unavailable_reason'] = 'sales_closed';
         }
 
-        return response()->json([
+        $response = response()->json([
             'data' => $data,
             'sales_enabled' => $salesEnabled,
         ]);
+
+        $response->setVary(['Authorization', 'X-Platform'], replace: false);
+        if ($user !== null) {
+            $response->headers->addCacheControlDirective('no-store');
+        }
+
+        return $response;
     }
 
     public function recordView(Request $request, string $slugOrId): Response

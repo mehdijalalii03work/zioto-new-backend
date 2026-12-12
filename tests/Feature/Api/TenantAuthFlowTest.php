@@ -93,6 +93,8 @@ class TenantAuthFlowTest extends TestCase
         $user = User::withoutTenantScope()->where('phone', '09120000010')->first();
         $this->assertNotNull($user);
         $this->assertSame('nopay', $user->platform);
+        $this->assertNull($user->api_token);
+        $this->assertSame(hash('sha256', $reg->json('token')), $user->api_token_hash);
         $this->assertSame('pending', $user->identity_verification_status);
         $this->assertNull($user->identity_verified_at);
         $this->assertSame('علی', $user->first_name);
@@ -157,9 +159,13 @@ class TenantAuthFlowTest extends TestCase
         $this->postJson('/api/auth/send-otp', ['phone' => $user->phone])->assertOk();
         $code = Cache::get('otp:'.$user->phone);
 
-        $this->postJson('/api/auth/verify-otp', ['phone' => $user->phone, 'code' => $code])
+        $response = $this->postJson('/api/auth/verify-otp', ['phone' => $user->phone, 'code' => $code])
             ->assertOk()
             ->assertJsonPath('user.id', $user->id);
+
+        $user->refresh();
+        $this->assertNull($user->api_token);
+        $this->assertSame(hash('sha256', $response->json('token')), $user->api_token_hash);
 
         Queue::assertNotPushed(SendWelcomeSms::class);
     }
