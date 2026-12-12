@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ShippingMethods\Schemas;
 
 use App\Models\City;
+use App\Models\Province;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -81,6 +82,16 @@ class ShippingMethodForm
                             ->helperText('شهرهایی که انتخاب می‌کنید، این روش ارسال در آنها نمایش داده نمی‌شود')
                             ->multiple()
                             ->options(fn () => City::orderBy('name')->pluck('name', 'id')->toArray())
+                            ->searchable()
+                            ->preload()
+                            ->nullable(),
+
+                        Select::make('exclude_provinces')
+                            ->label('عدم نمایش در استان‌های')
+                            ->placeholder('انتخاب کنید...')
+                            ->helperText('شهرهای استان‌های انتخاب‌شده از این روش ارسال مستثنا می‌شوند')
+                            ->multiple()
+                            ->options(fn (): array => Province::orderBy('name')->pluck('name', 'id')->toArray())
                             ->searchable()
                             ->preload()
                             ->nullable(),

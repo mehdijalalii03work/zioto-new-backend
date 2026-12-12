@@ -75,6 +75,33 @@ class ShippingCalculationTest extends TestCase
             ->assertJsonCount(0, 'methods');
     }
 
+    public function test_methods_filters_all_cities_in_excluded_provinces(): void
+    {
+        $user = User::factory()->create();
+        $excludedProvince = Province::factory()->create();
+        $excludedCity = City::factory()->create(['province_id' => $excludedProvince->id]);
+        $otherCity = City::factory()->create(['province_id' => $excludedProvince->id]);
+        UserAddress::factory()->create([
+            'user_id' => $user->id,
+            'province_id' => $excludedProvince->id,
+            'city_id' => $otherCity->id,
+        ]);
+
+        $method = ShippingMethod::factory()->create([
+            'is_active' => true,
+            'exclude_provinces' => [$excludedProvince->id],
+        ]);
+        ShippingRate::factory()->create([
+            'shipping_method_id' => $method->id,
+            'rate_type' => 'flat',
+        ]);
+
+        $response = $this->withHeaders($this->authHeaders($user))->getJson('/api/shipping/methods');
+
+        $response->assertOk()->assertJsonCount(0, 'methods');
+        $this->assertNotSame($excludedCity->id, $otherCity->id);
+    }
+
     public function test_methods_returns_only_pickup_when_no_address(): void
     {
         $user = User::factory()->create();

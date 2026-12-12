@@ -17,7 +17,7 @@ class ShippingMethod extends Model
 
     protected $fillable = [
         'id', 'code', 'name', 'description', 'icon',
-        'is_active', 'is_pickup', 'sort_order', 'exclude_cities',
+        'is_active', 'is_pickup', 'sort_order', 'exclude_cities', 'exclude_provinces',
     ];
 
     protected function casts(): array
@@ -27,6 +27,7 @@ class ShippingMethod extends Model
             'is_pickup' => 'boolean',
             'sort_order' => 'integer',
             'exclude_cities' => 'array',
+            'exclude_provinces' => 'array',
         ];
     }
 

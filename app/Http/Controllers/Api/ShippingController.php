@@ -39,6 +39,11 @@ class ShippingController extends Controller
 
         if ($cityId || $provinceId) {
             $methods = $methods->filter(function (ShippingMethod $method) use ($cityId, $provinceId) {
+                $excludedProvinces = $method->exclude_provinces ?? [];
+                if ($provinceId && in_array((int) $provinceId, array_map('intval', $excludedProvinces), true)) {
+                    return false;
+                }
+
                 $exclude = $method->exclude_cities ?? [];
                 if ($cityId && in_array((int) $cityId, array_map('intval', $exclude))) {
                     return false;
