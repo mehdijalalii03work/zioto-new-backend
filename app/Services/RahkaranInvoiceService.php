@@ -1,0 +1,570 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\HesabfaSyncLog;
+use App\Models\RahkaranInvoice;
+use App\Support\InventorySource;
+use Closure;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Modules\Order\Models\Order;
+use RuntimeException;
+
+class RahkaranInvoiceService
+{
+    public function __construct(
+        private RahkaranService $rahkaran,
+        private RahkaranInventoryService $inventory,
+        private RahkaranSettings $settings,
+    ) {}
+
+    public function syncOrder(Order $order, bool $force = false, bool $refreshCustomerAddress = false): array
+    {
+        $lock = Cache::lock("rahkaran:invoice:{$order->id}", 900);
+        if (! $lock->get()) {
+            return ['success' => false, 'message' => 'ارسال این سفارش به راهکاران در حال انجام است'];
+        }
+
+        try {
+            $order->refresh();
+            if ($order->payment_status !== 'paid' || ! in_array($order->status, ['confirmed', 'completed'], true)) {
+                return ['success' => false, 'message' => 'فقط سفارش پرداخت‌شده و تأییدشده یا تکمیل‌شده به راهکاران ارسال می‌شود'];
+            }
+            if (! setting('send_invoices_to_rahkaran', false)) {
+                return ['success' => false, 'message' => 'ارسال فاکتور به راهکاران غیرفعال است'];
+            }
+
+            $invoices = $order->rahkaranInvoices()->orderBy('sales_area_id')->get();
+            if ($order->rahkaran_sync_status === 'success' || ($order->rahkaran_invoice_id && $invoices->isEmpty())) {
+                return ['success' => true, 'message' => 'سفارش قبلاً به راهکاران ارسال شده'];
+            }
+            if (! $this->rahkaran->isConfigured()) {
+                throw new RuntimeException('تنظیمات اتصال راهکاران کامل نیست');
+            }
+            $order->forceFill(['rahkaran_sync_status' => 'processing', 'rahkaran_sync_error' => null])->saveQuietly();
+            $order->load(['items.product.baseProduct', 'items.rahkaranSerials', 'user', 'address', 'shipping']);
+
+            if ($invoices->isEmpty()) {
+                $this->prepareInvoices($order);
+                $invoices = $order->rahkaranInvoices()->orderBy('sales_area_id')->get();
+            }
+
+            if ($force) {
+                $this->refreshInvalidCustomerAddress($order, $invoices, $refreshCustomerAddress);
+            }
+
+            foreach ($invoices as $invoice) {
+                $this->sendInvoice($order, $invoice, $force);
+            }
+
+            $this->inventory->finalizeOrder($order);
+            $invoiceIds = $invoices->pluck('remote_id')->all();
+            $order->forceFill([
+                'rahkaran_synced_at' => now(),
+                'rahkaran_sync_status' => 'success',
+                'rahkaran_sync_error' => null,
+            ])->saveQuietly();
+
+            HesabfaSyncLog::query()->create([
+                'order_id' => $order->id,
+                'sync_type' => 'rahkaran_invoice',
+                'status' => 'success',
+                'request_data' => ['order_number' => $order->order_number],
+                'response_data' => ['invoice_ids' => $invoiceIds, 'customer_id' => $order->rahkaran_customer_id],
+            ]);
+
+            return ['success' => true, 'message' => 'فاکتورهای راهکاران ثبت شدند', 'invoice_ids' => $invoiceIds];
+        } catch (\Throwable $exception) {
+            return $this->fail($order, $this->submissionError($exception));
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function prepareInvoices(Order $order): void
+    {
+        $isTapsi = filled($order->tapsi_order_id);
+        if (! $isTapsi && (int) $order->discount_amount !== 0) {
+            throw new RuntimeException('ثبت سند حوزه آنلاین - خدمات برای تخفیف هنوز آماده نیست.');
+        }
+
+        $gateway = $isTapsi ? null : $order->payments()->where('status', 'paid')->latest('id')->first()?->gateway;
+        $channel = $isTapsi ? 'tapsi' : match ($gateway) {
+            'digipay', 'smartis' => $gateway,
+            default => 'online',
+        };
+        $salesTypeId = (string) $this->settings->get($gateway === 'wallet' ? 'sales_types.wallet' : 'sales_types.cash');
+
+        if ($order->items->isEmpty()) {
+            throw new RuntimeException('سفارش قلمی برای ثبت فاکتور ندارد.');
+        }
+
+        $groups = $order->items->groupBy(function ($item) use ($channel): int {
+            $metal = $item->product?->metal_type?->value;
+            $area = (int) config("rahkaran.sales_areas.{$channel}.{$metal}");
+            if ($area <= 0) {
+                throw new RuntimeException("حوزه فروش راهکاران برای {$item->product_name} مشخص نیست.");
+            }
+
+            return $area;
+        });
+
+        $plans = [];
+        foreach ($groups as $area => $items) {
+            $plans[$area]['payload'] = $this->buildInvoice($order, $items, $area, $salesTypeId);
+        }
+
+        $shippingCost = max(0, (int) $order->shipping?->shipping_cost - (int) $order->shipping?->tax_amount);
+        if ($shippingCost > 0) {
+            $servicesArea = (int) config('rahkaran.sales_areas.online.services');
+            if ($servicesArea <= 0) {
+                throw new RuntimeException('حوزه فروش خدمات راهکاران تنظیم نشده است.');
+            }
+
+            $shippingInvoice = $this->buildShippingInvoice($order, $servicesArea, $salesTypeId, $shippingCost);
+            if (isset($plans[$servicesArea])) {
+                $shippingInvoiceItem = $shippingInvoice['items'][0];
+                $shippingInvoiceItem['index'] = count($plans[$servicesArea]['payload']['items']) + 1;
+                $plans[$servicesArea]['payload']['items'][] = $shippingInvoiceItem;
+
+                $plans[$servicesArea]['payload']['price'] = (string) ((int) $plans[$servicesArea]['payload']['price'] + $shippingCost);
+                $plans[$servicesArea]['payload']['netPrice'] = (string) ((int) $plans[$servicesArea]['payload']['netPrice'] + $shippingCost);
+            } else {
+                $plans[$servicesArea] = [
+                    'payload' => $shippingInvoice,
+                    'tracking_factors' => [],
+                ];
+            }
+        }
+
+        if (setting('rahkaran_serial_tracking_enabled', false) || InventorySource::usesRahkaranInventory()) {
+            $this->inventory->reserveForOrder($order);
+            $order->items->load('rahkaranSerials');
+        }
+        foreach ($groups as $area => $items) {
+            $plans[$area]['tracking_factors'] = $this->buildTrackingFactors($items, $plans[$area]['payload']['items']);
+        }
+
+        $customerId = $order->rahkaran_customer_id ?: $this->findCustomerId($order);
+        $addressId = $this->ensureCustomerAddress($order, $customerId);
+
+        DB::transaction(function () use ($order, $plans, $customerId, $addressId): void {
+            foreach ($plans as $area => $plan) {
+                $plan['payload']['customerId'] = (string) $customerId;
+                $plan['payload']['addressId'] = (string) ($addressId ?? '');
+                $order->rahkaranInvoices()->create(['sales_area_id' => $area, ...$plan]);
+            }
+            $order->forceFill(['rahkaran_customer_id' => $customerId])->saveQuietly();
+        });
+    }
+
+    private function sendInvoice(Order $order, RahkaranInvoice $invoice, bool $force = false): void
+    {
+        foreach (['status', 'serial_status'] as $stage) {
+            if (in_array($invoice->{$stage}, ['submitting', 'reconciliation'], true)) {
+                if (! $force) {
+                    $message = $invoice->last_error;
+                    if (! $message || $message === "نتیجه ثبت حوزه {$invoice->sales_area_id} باید در راهکاران تطبیق داده شود.") {
+                        $message = "پیام خطای راهکاران برای تلاش قبلی حوزه {$invoice->sales_area_id} در دسترس نیست. نتیجه ثبت نامشخص است.";
+                    }
+                    $invoice->update([$stage => 'reconciliation', 'last_error' => $message]);
+
+                    throw new RuntimeException($message);
+                }
+
+                $invoice->update([
+                    $stage => $stage === 'status' && $invoice->remote_id ? 'success' : 'failed',
+                    'last_error' => null,
+                ]);
+            }
+        }
+
+        if (! $invoice->remote_id) {
+            $this->correctStoredShippingPrice($order, $invoice);
+            $this->submit($invoice, 'status', function () use ($order, $invoice): array {
+                $payload = $this->withoutSilverTax($order, $invoice);
+                $temporaryId = -1;
+                foreach (array_keys($payload['items'] ?? []) as $index) {
+                    $payload['items'][$index]['id'] = (string) $temporaryId--;
+                }
+                if ($payload !== $invoice->payload) {
+                    $invoice->update(['payload' => $payload]);
+                }
+
+                return ['remote_id' => $this->rahkaran->placeInvoice($invoice->payload)];
+            });
+        }
+        if ($invoice->serial_status !== 'success') {
+            if ($invoice->tracking_factors === []) {
+                $invoice->update(['serial_status' => 'success', 'last_error' => null]);
+
+                return;
+            }
+
+            $this->submit($invoice, 'serial_status', function () use ($invoice): array {
+                $factors = array_map(fn (array $factor): array => [...$factor, '_MasterRef' => $invoice->remote_id], $invoice->tracking_factors);
+                $this->rahkaran->addInvoiceTrackingFactors($invoice->remote_id, $factors);
+
+                return [];
+            });
+        }
+    }
+
+    private function withoutSilverTax(Order $order, RahkaranInvoice $invoice): array
+    {
+        $payload = $invoice->payload;
+        $silverAreas = array_column(config('rahkaran.sales_areas', []), 'silver');
+        if (! in_array($invoice->sales_area_id, $silverAreas, true)) {
+            return $payload;
+        }
+
+        $silverItems = $order->items->filter(fn ($item): bool => $item->product?->metal_type?->value === 'silver')->values();
+        foreach ($silverItems as $index => $item) {
+            $line = $payload['items'][$index] ?? null;
+            if (($line['description'] ?? null) !== $item->product_name
+                || (int) $line['quantity'] !== (int) $item->quantity
+                || (int) $line['fee'] !== (int) $item->product_price
+                || (int) $line['price'] !== (int) $item->subtotal
+                || (int) $line['netPrice'] !== (int) $item->subtotal) {
+                continue;
+            }
+
+            $rate = $item->taxes === null
+                ? (filled($order->tapsi_order_id) ? 0 : (float) setting('tax_silver', 0))
+                : (float) (collect($item->taxes)->firstWhere('scope', 'total')['rate'] ?? 0);
+            if ($rate <= 0) {
+                continue;
+            }
+
+            $baseFee = (int) round((int) $item->product_price / (1 + $rate / 100));
+            $basePrice = $baseFee * (int) $item->quantity;
+            $includedTax = (int) $item->subtotal - $basePrice;
+            if ($includedTax <= 0) {
+                continue;
+            }
+
+            $payload['items'][$index] = [...$line, 'fee' => (string) $baseFee, 'price' => (string) $basePrice, 'netPrice' => (string) $basePrice];
+            $payload['price'] = (string) ((int) $payload['price'] - $includedTax);
+            $payload['netPrice'] = (string) ((int) $payload['netPrice'] - $includedTax);
+        }
+
+        return $payload;
+    }
+
+    private function correctStoredShippingPrice(Order $order, RahkaranInvoice $invoice): void
+    {
+        $tax = (int) $order->shipping?->tax_amount;
+        $grossCost = (int) $order->shipping?->shipping_cost;
+        if ($tax <= 0 || $tax >= $grossCost) {
+            return;
+        }
+
+        $payload = $invoice->payload;
+        foreach ($payload['items'] ?? [] as $index => $item) {
+            if (($item['description'] ?? null) !== 'هزینه ارسال سفارش '.$order->order_number
+                || (int) $item['fee'] !== $grossCost
+                || (int) $item['price'] !== $grossCost
+                || (int) $item['netPrice'] !== $grossCost) {
+                continue;
+            }
+
+            $baseCost = (string) ($grossCost - $tax);
+            $payload['items'][$index] = [...$item, 'fee' => $baseCost, 'price' => $baseCost, 'netPrice' => $baseCost];
+            $payload['price'] = (string) ((int) $payload['price'] - $tax);
+            $payload['netPrice'] = (string) ((int) $payload['netPrice'] - $tax);
+
+            $invoice->update(['payload' => $payload]);
+
+            return;
+        }
+    }
+
+    private function submit(RahkaranInvoice $invoice, string $stage, Closure $request): void
+    {
+        $invoice->update([$stage => 'submitting']);
+        try {
+            $invoice->update([...$request(), $stage => 'success', 'last_error' => null]);
+        } catch (\Throwable $exception) {
+            $rejected = $exception instanceof RequestException
+                && in_array($exception->response->status(), [400, 401, 403, 404, 422, 429], true);
+            $message = $this->submissionError($exception, $invoice->sales_area_id, $rejected);
+            $invoice->update([$stage => $rejected ? 'failed' : 'reconciliation', 'last_error' => $message]);
+
+            throw new RuntimeException($message, previous: $exception);
+        }
+    }
+
+    private function submissionError(\Throwable $exception, ?int $salesAreaId = null, bool $rejected = false): string
+    {
+        $area = $salesAreaId === null ? '' : " برای حوزه {$salesAreaId}";
+        $uncertain = $salesAreaId === null || $rejected ? '' : ' نتیجه ثبت نامشخص است.';
+
+        if ($exception instanceof RequestException) {
+            $response = $exception->response;
+
+            return RahkaranService::errorMessage($response->body())
+                ?? "راهکاران{$area} پاسخ HTTP {$response->status()} بدون پیام خطا برگرداند.{$uncertain}";
+        }
+
+        if ($exception instanceof ConnectionException) {
+            return "پاسخ راهکاران دریافت نشد{$area}.{$uncertain}";
+        }
+
+        return $exception->getMessage() ?: "خطای داخلی زیوتو هنگام ارسال به راهکاران{$area}.{$uncertain}";
+    }
+
+    private function findCustomerId(Order $order): int
+    {
+        $nationalId = $order->user?->national_code ?? $order->address?->receiver_national_code;
+        if (! $nationalId) {
+            throw new RuntimeException('کد ملی مشتری برای یافتن حساب راهکاران موجود نیست.');
+        }
+
+        $customerId = $this->rahkaran->findCustomerIdByNationalId($nationalId);
+        if (! $customerId) {
+            throw new RuntimeException('مشتری با این کد ملی در راهکاران پیدا نشد.');
+        }
+
+        return $customerId;
+    }
+
+    private function ensureCustomerAddress(Order $order, int $customerId): ?int
+    {
+        $address = $order->address;
+        if (! $address) {
+            return null;
+        }
+
+        $details = $address->full_address;
+        $postalCode = (string) $address->postal_code;
+        $addressId = $this->rahkaran->findShippingAddressId($customerId, $details, $postalCode);
+        if ($addressId === null) {
+            $regionalDivisionRef = ($this->settings->get('regional_division_refs') ?? [])[$address->city_id]
+                ?? $this->settings->get('default_regional_division_ref');
+            $regionalDivisionRef = filter_var($regionalDivisionRef, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($regionalDivisionRef === false) {
+                throw new RuntimeException("ناحیهٔ راهکاران برای شهر {$address->city_id} تنظیم نشده است.");
+            }
+
+            $this->rahkaran->createCustomerAddress($customerId, [
+                'regional_division_ref' => $regionalDivisionRef,
+                'details' => $address->full_address,
+                'phone' => (string) $address->receiver_phone,
+                'zip_code' => (string) $address->postal_code,
+                'name' => (string) ($address->label ?: 'آدرس سفارش سایت'),
+            ]);
+
+            $addressId = $this->rahkaran->findShippingAddressId($customerId, $details, $postalCode);
+        }
+
+        if ($addressId === null) {
+            throw new RuntimeException('شناسه نشانی ارسال کالا از راهکاران دریافت نشد.');
+        }
+
+        $address->forceFill(['rahkaran_address_id' => $addressId])->save();
+
+        return $addressId;
+    }
+
+    private function refreshInvalidCustomerAddress(Order $order, Collection $invoices, bool $forceRefresh = false): void
+    {
+        $pendingInvoices = $invoices->whereNull('remote_id');
+        $failedInvoices = $forceRefresh
+            ? $pendingInvoices
+            : $pendingInvoices->filter(fn (RahkaranInvoice $invoice): bool => in_array($invoice->status, ['failed', 'reconciliation'], true)
+                && str_contains((string) $invoice->last_error, 'آدرس مشتری نامعتبر است'));
+        if ($failedInvoices->isEmpty()) {
+            if ($forceRefresh) {
+                throw new RuntimeException('فاکتور ارسال‌نشده‌ای برای اصلاح آدرس در راهکاران وجود ندارد.');
+            }
+
+            return;
+        }
+
+        $address = $order->address;
+        if (! $address) {
+            throw new RuntimeException('آدرس سفارش برای ساخت آدرس معتبر جدید در راهکاران موجود نیست.');
+        }
+
+        $customerId = (int) ($order->rahkaran_customer_id ?: data_get($failedInvoices->first()->payload, 'customerId', 0));
+        if ($customerId <= 0) {
+            $customerId = $this->findCustomerId($order);
+        }
+
+        $addressId = $this->ensureCustomerAddress($order, $customerId);
+
+        DB::transaction(function () use ($order, $invoices, $customerId, $addressId): void {
+            foreach ($invoices->whereNull('remote_id') as $invoice) {
+                $payload = $invoice->payload;
+                $payload['customerId'] = (string) $customerId;
+                $payload['addressId'] = (string) $addressId;
+                $invoice->update(['payload' => $payload]);
+            }
+
+            $order->forceFill(['rahkaran_customer_id' => $customerId])->saveQuietly();
+        });
+    }
+
+    private function buildInvoice(Order $order, Collection $group, int $area, string $salesTypeId): array
+    {
+        $unitRefs = $this->settings->get('unit_refs') ?? [];
+        $items = [];
+
+        foreach ($group->values() as $index => $item) {
+            if (! $item->product) {
+                throw new RuntimeException("محصول سفارش {$item->product_name} حذف شده است.");
+            }
+
+            $product = $item->product->baseProduct ?? $item->product;
+            $partRef = $item->product->rahkaran_part_ref ?? $product->rahkaran_part_ref;
+            $unitRef = $item->product->rahkaran_unit_ref
+                ?? $product->rahkaran_unit_ref
+                ?? $unitRefs[$item->product->sku]
+                ?? $unitRefs[$product->sku]
+                ?? null;
+            if (! $partRef || ! $unitRef) {
+                throw new RuntimeException("شناسهٔ کالا یا واحد راهکاران برای SKU {$item->product->sku} تنظیم نشده است.");
+            }
+
+            $items[] = [
+                'id' => '-1',
+                'index' => $index + 1,
+                'productId' => (string) $partRef,
+                'quantity' => (string) (int) $item->quantity,
+                'salesAreaId' => (string) $area,
+                'type' => 1,
+                'fee' => (string) $item->product_price,
+                'price' => (string) $item->subtotal,
+                'netPrice' => (string) $item->subtotal,
+                'additionAmount' => '0',
+                'reductionAmount' => '0',
+                'inventoryID' => (string) $this->settings->get('inventory_id'),
+                'plantID' => (string) $this->settings->get('plant_id'),
+                'unitId' => (string) $unitRef,
+                'description' => $item->product_name,
+                'productPackQuantity' => '0',
+            ];
+        }
+
+        $itemsTotal = $group->sum(fn ($item): int => (int) $item->subtotal);
+
+        return $this->invoicePayload($order, $area, $salesTypeId, $items, $itemsTotal);
+    }
+
+    private function buildShippingInvoice(Order $order, int $area, string $salesTypeId, int $shippingCost): array
+    {
+        $partRef = (int) $this->settings->get('shipping_part_ref');
+        $unitRef = (int) $this->settings->get('shipping_unit_ref');
+        if ($partRef <= 0 || $unitRef <= 0) {
+            throw new RuntimeException('شناسه کالا یا واحد هزینه ارسال در تنظیمات راهکاران معتبر نیست.');
+        }
+
+        $items = [[
+            'id' => '-1',
+            'index' => 1,
+            'productId' => (string) $partRef,
+            'quantity' => '1',
+            'salesAreaId' => (string) $area,
+            'type' => 1,
+            'fee' => (string) $shippingCost,
+            'price' => (string) $shippingCost,
+            'netPrice' => (string) $shippingCost,
+            'additionAmount' => '0',
+            'reductionAmount' => '0',
+            'inventoryID' => (string) $this->settings->get('inventory_id'),
+            'plantID' => (string) $this->settings->get('plant_id'),
+            'unitId' => (string) $unitRef,
+            'description' => 'هزینه ارسال سفارش '.$order->order_number,
+            'productPackQuantity' => '0',
+        ]];
+
+        return $this->invoicePayload($order, $area, $salesTypeId, $items, $shippingCost);
+    }
+
+    private function invoicePayload(Order $order, int $area, string $salesTypeId, array $items, int $itemsTotal): array
+    {
+        return [
+            'id' => '-1',
+            'recipientType' => (int) $this->settings->get('invoice_recipient_type'),
+            'customerId' => '',
+            'oneTimeCustomerId' => '',
+            'salesAreaId' => (string) $area,
+            'salesOfficeId' => (string) $this->settings->get('sales_office_id'),
+            'salesTypeId' => $salesTypeId,
+            'date' => '/Date('.now()->getTimestampMs().now()->format('O').')/',
+            'addressId' => '',
+            'currencyId' => (string) $this->settings->get('currency_id'),
+            'payerType' => (int) $this->settings->get('invoice_payer_type'),
+            'plantId' => (string) $this->settings->get('plant_id'),
+            'inventoryId' => (string) $this->settings->get('inventory_id'),
+            'price' => (string) $itemsTotal,
+            'netPrice' => (string) $itemsTotal,
+            'additionAmount' => '0',
+            'reductionAmount' => '0',
+            'description' => 'سفارش زیوتو '.$order->order_number.' / '.$area,
+            'items' => $items,
+        ];
+    }
+
+    private function buildTrackingFactors(Collection $group, array $invoiceItems): array
+    {
+        $factorRef = (int) $this->settings->get('tracking_factor_ref');
+        $hasAssignedSerials = $group->contains(fn ($item) => $item->rahkaranSerials->isNotEmpty());
+        if ($factorRef <= 0 && $hasAssignedSerials) {
+            throw new RuntimeException('شناسه عامل کنترل موجودی سریال در تنظیمات راهکاران وارد نشده است.');
+        }
+
+        $factors = [];
+
+        foreach ($group->values() as $rowIndex => $item) {
+            $serials = $item->rahkaranSerials->pluck('serial')->values();
+            $stockProduct = $item->product?->baseProduct ?? $item->product;
+            $serialAllocationEnabled = setting('rahkaran_serial_tracking_enabled', false)
+                || InventorySource::usesRahkaranInventory();
+            if ($serialAllocationEnabled && $stockProduct?->rahkaran_serial_tracked) {
+                $required = (int) $item->quantity * ($item->product?->pack_size ?? 1);
+                if ($serials->count() < $required) {
+                    throw new RuntimeException("برای قلم سفارش {$item->product_name} سریال کافی تخصیص داده نشده است.");
+                }
+            }
+
+            if ($serials->isEmpty()) {
+                continue;
+            }
+            $line = $invoiceItems[$rowIndex];
+
+            foreach ($serials as $serial) {
+                $factors[] = [
+                    'ID' => 0,
+                    'Radif' => $rowIndex + 1,
+                    'MahsolRef' => (int) $line['productId'],
+                    'VahedRef' => (int) $line['unitId'],
+                    'AmelKontrolMojodi' => (string) $serial,
+                    'Meghdar' => 1,
+                    'Sys__EntityModificationState' => 'New',
+                    'sys__entityCode' => $factorRef,
+                ];
+            }
+        }
+
+        return $factors;
+    }
+
+    private function fail(Order $order, string $message): array
+    {
+        $order->forceFill(['rahkaran_sync_status' => 'failed', 'rahkaran_sync_error' => $message])->saveQuietly();
+        HesabfaSyncLog::query()->create([
+            'order_id' => $order->id,
+            'sync_type' => 'rahkaran_invoice',
+            'status' => 'failed',
+            'request_data' => ['order_number' => $order->order_number],
+            'error_message' => $message,
+        ]);
+
+        return ['success' => false, 'message' => $message];
+    }
+}

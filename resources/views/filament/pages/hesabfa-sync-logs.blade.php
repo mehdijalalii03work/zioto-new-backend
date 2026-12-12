@@ -3,21 +3,23 @@
         <div class="fi-card-body p-6">
             <div class="mb-4 flex items-center gap-2 flex-wrap">
                 <span class="text-sm text-gray-500 dark:text-gray-400">فیلتر:</span>
-                @php
-                    $activeClass = 'inline-flex items-center gap-1 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm ring-1 ring-inset ring-primary-600 hover:bg-primary-500 transition';
-                    $inactiveClass = 'inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-600 dark:hover:bg-gray-700 transition';
-                @endphp
-                <button wire:click="setFilterType(null)" class="{{ !$this->filterType ? $activeClass : $inactiveClass }}">
+                <button wire:click="setFilterType(null)" class="{{ !$this->filterType ? 'inline-flex items-center gap-1 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm ring-1 ring-inset ring-primary-600 transition hover:bg-primary-500' : 'inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-600 dark:hover:bg-gray-700' }}">
                     همه
                 </button>
-                <button wire:click="setFilterType('full_sync')" class="{{ $this->filterType === 'full_sync' ? $activeClass : $inactiveClass }}">
+                <button wire:click="setFilterType('full_sync')" class="{{ $this->filterType === 'full_sync' ? 'inline-flex items-center gap-1 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm ring-1 ring-inset ring-primary-600 transition hover:bg-primary-500' : 'inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-600 dark:hover:bg-gray-700' }}">
                     همگام‌سازی کامل
                 </button>
-                <button wire:click="setFilterType('contact')" class="{{ $this->filterType === 'contact' ? $activeClass : $inactiveClass }}">
+                <button wire:click="setFilterType('contact')" class="{{ $this->filterType === 'contact' ? 'inline-flex items-center gap-1 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm ring-1 ring-inset ring-primary-600 transition hover:bg-primary-500' : 'inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-600 dark:hover:bg-gray-700' }}">
                     مشتری
                 </button>
-                <button wire:click="setFilterType('invoice')" class="{{ $this->filterType === 'invoice' ? $activeClass : $inactiveClass }}">
+                <button wire:click="setFilterType('invoice')" class="{{ $this->filterType === 'invoice' ? 'inline-flex items-center gap-1 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm ring-1 ring-inset ring-primary-600 transition hover:bg-primary-500' : 'inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-600 dark:hover:bg-gray-700' }}">
                     فاکتور
+                </button>
+                <button wire:click="setFilterType('rahkaran_invoice')" class="{{ $this->filterType === 'rahkaran_invoice' ? 'inline-flex items-center gap-1 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm ring-1 ring-inset ring-primary-600 transition hover:bg-primary-500' : 'inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-600 dark:hover:bg-gray-700' }}">
+                    فاکتور راهکاران
+                </button>
+                <button wire:click="setFilterType('rahkaran_stock_sync')" class="{{ $this->filterType === 'rahkaran_stock_sync' ? 'inline-flex items-center gap-1 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm ring-1 ring-inset ring-primary-600 transition hover:bg-primary-500' : 'inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-600 dark:hover:bg-gray-700' }}">
+                    موجودی/سریال راهکاران
                 </button>
             </div>
 
@@ -34,7 +36,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 dark:divide-white/10">
-                        @forelse($this->getLogs() as $log)
+                        @forelse($logs as $log)
                             <tr class="transition hover:bg-gray-50 dark:hover:bg-white/5">
                                 <td class="px-4 py-3 text-gray-500 dark:text-gray-400">{{ $log->id }}</td>
                                 <td class="px-4 py-3">
@@ -50,6 +52,8 @@
                                             'full_sync' => 'bg-success-50 text-success-700 ring-success-600/20 dark:bg-success-500/10 dark:text-success-500 dark:ring-success-500/30',
                                             'contact' => 'bg-info-50 text-info-700 ring-info-600/20 dark:bg-info-500/10 dark:text-info-500 dark:ring-info-500/30',
                                             'invoice' => 'bg-warning-50 text-warning-700 ring-warning-600/20 dark:bg-warning-500/10 dark:text-warning-500 dark:ring-warning-500/30',
+                                            'rahkaran_invoice' => 'bg-info-50 text-info-700 ring-info-600/20 dark:bg-info-500/10 dark:text-info-500 dark:ring-info-500/30',
+                                            'rahkaran_stock_sync' => 'bg-warning-50 text-warning-700 ring-warning-600/20 dark:bg-warning-500/10 dark:text-warning-500 dark:ring-warning-500/30',
                                         ];
                                         $colorClass = $typeColors[$log->sync_type] ?? 'bg-gray-50 text-gray-700 ring-gray-600/20 dark:bg-gray-500/10 dark:text-gray-400 dark:ring-gray-500/30';
                                     @endphp
@@ -90,8 +94,43 @@
                 </table>
             </div>
 
-            <div class="mt-4">
-                {{ $this->getLogs()->links() }}
+            <div class="mt-4 flex flex-col gap-4 rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-white/10 dark:bg-white/5 sm:flex-row sm:items-center sm:justify-between">
+                <p class="m-0 text-sm text-gray-600 dark:text-gray-300">
+                    @if($logs->total() > 0)
+                        نمایش <span class="font-semibold text-gray-950 dark:text-white">{{ number_format($logs->firstItem()) }} تا {{ number_format($logs->lastItem()) }}</span>
+                        از <span class="font-semibold text-gray-950 dark:text-white">{{ number_format($logs->total()) }}</span> لاگ
+                    @else
+                        هیچ لاگی برای نمایش وجود ندارد
+                    @endif
+                </p>
+
+                @if($logs->lastPage() > 1)
+                    @php
+                        $startPage = max(1, $logs->currentPage() - 2);
+                        $endPage = min($logs->lastPage(), $logs->currentPage() + 2);
+                    @endphp
+                    <nav aria-label="صفحه‌بندی لاگ‌ها" class="flex flex-wrap items-center justify-center gap-1" dir="rtl">
+                        <button type="button" wire:click="goToPage(1)" @disabled($logs->currentPage() === 1) aria-label="صفحه اول" class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg border border-gray-300 bg-white px-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700">
+                            <x-heroicon-o-chevron-double-right class="h-4 w-4" />
+                        </button>
+                        <button type="button" wire:click="goToPage({{ $logs->currentPage() - 1 }})" @disabled($logs->currentPage() === 1) aria-label="صفحه قبل" class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg border border-gray-300 bg-white px-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700">
+                            <x-heroicon-o-chevron-right class="h-4 w-4" />
+                        </button>
+
+                        @foreach(range($startPage, $endPage) as $pageNumber)
+                            <button type="button" wire:click="goToPage({{ $pageNumber }})" class="{{ $logs->currentPage() === $pageNumber ? 'inline-flex h-9 min-w-9 items-center justify-center rounded-lg bg-primary-600 px-3 text-sm font-semibold text-white shadow-sm transition' : 'inline-flex h-9 min-w-9 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700' }}" aria-current="{{ $logs->currentPage() === $pageNumber ? 'page' : 'false' }}">
+                                {{ number_format($pageNumber) }}
+                            </button>
+                        @endforeach
+
+                        <button type="button" wire:click="goToPage({{ $logs->currentPage() + 1 }})" @disabled($logs->currentPage() === $logs->lastPage()) aria-label="صفحه بعد" class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg border border-gray-300 bg-white px-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700">
+                            <x-heroicon-o-chevron-left class="h-4 w-4" />
+                        </button>
+                        <button type="button" wire:click="goToPage({{ $logs->lastPage() }})" @disabled($logs->currentPage() === $logs->lastPage()) aria-label="صفحه آخر" class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg border border-gray-300 bg-white px-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700">
+                            <x-heroicon-o-chevron-double-left class="h-4 w-4" />
+                        </button>
+                    </nav>
+                @endif
             </div>
         </div>
     </div>

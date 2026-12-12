@@ -35,12 +35,12 @@ class HesabfaSyncLogs extends Page
 
     public static function getNavigationLabel(): string
     {
-        return 'لاگ همگام‌سازی';
+        return 'لاگ حسابداری';
     }
 
     public static function getNavigationGroup(): string|\UnitEnum|null
     {
-        return 'حسابفا';
+        return 'حسابداری';
     }
 
     public static function getNavigationSort(): ?int
@@ -50,7 +50,14 @@ class HesabfaSyncLogs extends Page
 
     public function getTitle(): string
     {
-        return 'لاگ همگام‌سازی حسابفا';
+        return 'لاگ همگام‌سازی حسابداری';
+    }
+
+    protected function getViewData(): array
+    {
+        return [
+            'logs' => $this->getLogs(),
+        ];
     }
 
     protected function getHeaderActions(): array
@@ -108,6 +115,8 @@ class HesabfaSyncLogs extends Page
             'full_sync' => 'success',
             'contact' => 'info',
             'invoice' => 'warning',
+            'rahkaran_invoice' => 'info',
+            'rahkaran_stock_sync' => 'warning',
             default => 'gray',
         };
     }
@@ -127,6 +136,8 @@ class HesabfaSyncLogs extends Page
             'full_sync' => 'همگام‌سازی کامل',
             'contact' => 'مشتری',
             'invoice' => 'فاکتور',
+            'rahkaran_invoice' => 'فاکتور راهکاران',
+            'rahkaran_stock_sync' => 'موجودی و سریال راهکاران',
             default => $type,
         };
     }
@@ -150,6 +161,12 @@ class HesabfaSyncLogs extends Page
     {
         $this->filterStatus = $status;
         $this->page = 1;
+    }
+
+    public function goToPage(int $page): void
+    {
+        $lastPage = $this->getLogs()->lastPage();
+        $this->page = max(1, min($page, $lastPage));
     }
 
     public function deleteOldLogs(int $days): void

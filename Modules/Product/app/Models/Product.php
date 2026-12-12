@@ -6,7 +6,9 @@ use App\Enums\Product\Ayar;
 use App\Enums\Product\MetalType;
 use App\Enums\Product\ProductShape;
 use App\Models\Brand;
+use App\Models\RahkaranSerial;
 use App\Services\Pricing\DynamicPriceService;
+use App\Support\InventorySource;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -55,6 +57,13 @@ class Product extends Model implements HasMedia
         'hesabfa_exclude_from_sync',
         'hesabfa_stock_locked',
         'hesabfa_stock_synced_at',
+        'rahkaran_physical_stock',
+        'rahkaran_reserved_stock',
+        'rahkaran_serial_tracked',
+        'rahkaran_part_ref',
+        'serial_prefix',
+        'rahkaran_item_code',
+        'rahkaran_unit_ref',
         'is_nopay',
     ];
 
@@ -78,6 +87,11 @@ class Product extends Model implements HasMedia
             'hesabfa_exclude_from_sync' => 'boolean',
             'hesabfa_stock_locked' => 'boolean',
             'hesabfa_stock_synced_at' => 'datetime',
+            'rahkaran_physical_stock' => 'integer',
+            'rahkaran_reserved_stock' => 'integer',
+            'rahkaran_serial_tracked' => 'boolean',
+            'rahkaran_part_ref' => 'integer',
+            'rahkaran_unit_ref' => 'integer',
             'contact_only' => 'boolean',
             'is_nopay' => 'boolean',
             'labor_coefficients' => 'array',
@@ -114,6 +128,11 @@ class Product extends Model implements HasMedia
         return $this->hasMany(self::class, 'base_product_id');
     }
 
+    public function rahkaranSerials(): HasMany
+    {
+        return $this->hasMany(RahkaranSerial::class);
+    }
+
     public function getPackSizeAttribute(): int
     {
         return max(1, (int) ($this->attributes['pack_size'] ?? 1));
@@ -122,6 +141,21 @@ class Product extends Model implements HasMedia
     public function sellableSingles(): int
     {
         $source = $this->baseProduct ?? $this;
+        if (InventorySource::usesRahkaranInventory()) {
+            $physical = (int) ($source->rahkaran_physical_stock ?? 0);
+            if (! $source->rahkaran_serial_tracked) {
+                return $source->sellableRahkaranStock($physical);
+            }
+
+            $availableSerials = RahkaranSerial::query()
+                ->where('product_id', $source->id)
+                ->where('status', 'available')
+                ->forCurrentInventory()
+                ->count();
+
+            return max(0, (InventorySource::isOffline() ? $availableSerials : min($availableSerials, $physical)) - (int) $source->hesabfa_manual_reserved);
+        }
+
         $physical = $source->hesabfa_exclude_from_sync
             ? (int) ($source->stock_quantity ?? 0)
             : (int) ($source->hesabfa_physical_stock ?? $source->stock_quantity ?? 0);
@@ -148,7 +182,21 @@ class Product extends Model implements HasMedia
         $reserved = static::ignoresReservedStock() ? 0 : (int) ($this->hesabfa_reserved_stock ?? 0);
         $manualReserved = (int) ($this->hesabfa_manual_reserved ?? 0);
 
-        return max(0, $physicalStock - $reserved - $manualReserved);
+        return $this->sellableFromStockBalances($physicalStock, $reserved, $manualReserved);
+    }
+
+    public function sellableRahkaranStock(?int $physicalStock = null): int
+    {
+        return $this->sellableFromStockBalances(
+            $physicalStock ?? (int) $this->rahkaran_physical_stock,
+            (int) $this->rahkaran_reserved_stock,
+            (int) $this->hesabfa_manual_reserved,
+        );
+    }
+
+    private function sellableFromStockBalances(int $physicalStock, int $reservedStock, int $manualReservedStock): int
+    {
+        return max(0, $physicalStock - $reservedStock - $manualReservedStock);
     }
 
     public static function ignoresReservedStock(): bool

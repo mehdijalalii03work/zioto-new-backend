@@ -5,18 +5,21 @@ namespace App\Filament\Resources\Orders\Pages;
 use App\Enums\Permission;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Models\OrderShipping;
+use App\Models\RahkaranInvoice;
 use App\Models\ShippingMethod;
 use App\Observers\HesabfaObserver;
 use App\Services\DigiExpressService;
 use App\Services\DigiExpressShipmentService;
 use App\Services\DigiExpressShippingAvailability;
 use App\Services\DigiExpressWebhookService;
+use App\Services\RahkaranInvoiceService;
 use App\Support\Platform;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
 use Filament\Notifications\Notification;
@@ -25,6 +28,7 @@ use Filament\Schemas\Components\Actions as SchemaActions;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -32,6 +36,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
 use Modules\Order\Models\Order;
 use UnexpectedValueException;
@@ -331,6 +336,12 @@ class ViewOrder extends ViewRecord
                                                             ->label('قیمت کل')
                                                             ->formatStateUsing(fn ($state): string => number_format($state).' ریال'),
                                                     ]),
+                                                RepeatableEntry::make('rahkaranSerials')
+                                                    ->label('سریال‌های تخصیص‌یافته')
+                                                    ->schema([
+                                                        TextEntry::make('serial')->label('سریال'),
+                                                    ])
+                                                    ->columns(1),
                                                 Grid::make(6)
                                                     ->visible(fn ($entry): bool => $entry?->getState() ? filled($entry->getState()['price_board_item'] ?? null) : false)
                                                     ->schema([
@@ -406,6 +417,53 @@ class ViewOrder extends ViewRecord
                                             ->key('orderLogisticsActions')
                                             ->fullWidth()
                                             ->extraAttributes(['class' => 'order-logistics-actions']),
+                                    ]),
+
+                                Section::make('وضعیت راهکاران')
+                                    ->icon('heroicon-o-building-library')
+                                    ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_status)
+                                        || filled($record->rahkaran_invoice_id) || $record->rahkaranInvoices->isNotEmpty())
+                                    ->afterHeader([
+                                        Text::make(fn (Order $record): string => $this->rahkaranSummary($record))
+                                            ->badge()
+                                            ->color(fn (Order $record): string => $this->rahkaranStatusColor($record->rahkaran_sync_status)),
+                                    ])
+                                    ->schema([
+                                        TextEntry::make('rahkaran_invoice_id')->label('شناسه فاکتور قبلی راهکاران')
+                                            ->copyable()
+                                            ->visible(fn (Order $record): bool => filled($record->rahkaran_invoice_id)),
+                                        TextEntry::make('rahkaran_sync_error')
+                                            ->label('خطای ارسال')
+                                            ->color('danger')
+                                            ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_error)
+                                                && ! $record->rahkaranInvoices->contains('last_error', $record->rahkaran_sync_error)),
+                                        RepeatableEntry::make('rahkaranInvoices')
+                                            ->label('فاکتورهای راهکاران')
+                                            ->visible(fn (Order $record): bool => $record->rahkaranInvoices->isNotEmpty())
+                                            ->table([
+                                                TableColumn::make('حوزه فروش'),
+                                                TableColumn::make('شناسه فاکتور راهکاران'),
+                                                TableColumn::make('وضعیت ثبت'),
+                                                TableColumn::make('سریال‌ها'),
+                                            ])
+                                            ->schema([
+                                                TextEntry::make('sales_area_id')->hiddenLabel()
+                                                    ->formatStateUsing(fn (int $state): string => $this->rahkaranAreaLabel($state))
+                                                    ->belowContent(fn (RahkaranInvoice $record): ?Text => filled($record->last_error)
+                                                        ? Text::make($record->last_error)->color('danger')
+                                                        : null),
+                                                TextEntry::make('remote_id')->hiddenLabel()->placeholder('در انتظار ثبت')->copyable(),
+                                                TextEntry::make('status')->hiddenLabel()->badge()
+                                                    ->formatStateUsing(fn (string $state): string => $this->rahkaranStatusLabel($state))
+                                                    ->color(fn (string $state): string => $this->rahkaranStatusColor($state)),
+                                                TextEntry::make('serial_status')->hiddenLabel()->badge()
+                                                    ->formatStateUsing(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
+                                                        ? 'نیاز ندارد'
+                                                        : $this->rahkaranStatusLabel($state))
+                                                    ->color(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
+                                                        ? 'gray'
+                                                        : $this->rahkaranStatusColor($state)),
+                                            ]),
                                     ]),
 
                                 Section::make('یادداشت‌ها')
@@ -511,6 +569,68 @@ class ViewOrder extends ViewRecord
                             ]),
                     ]),
             ]);
+    }
+
+    private function rahkaranSummary(Order $order): string
+    {
+        $total = $order->rahkaranInvoices->count();
+        $registered = $order->rahkaranInvoices->whereNotNull('remote_id')->count();
+        $status = $order->rahkaran_sync_status;
+
+        if ($total === 0) {
+            return $this->rahkaranStatusLabel($status ?? ($order->rahkaran_invoice_id ? 'success' : 'pending'));
+        }
+
+        $totalLabel = Number::format($total, locale: 'fa');
+        if ($registered === $total && $status === 'success') {
+            return "هر {$totalLabel} فاکتور ثبت شد";
+        }
+
+        $registeredLabel = Number::format($registered, locale: 'fa');
+
+        return $this->rahkaranStatusLabel($status)." · {$registeredLabel} از {$totalLabel} فاکتور ثبت شد";
+    }
+
+    private function rahkaranAreaLabel(int $area): string
+    {
+        foreach (config('rahkaran.sales_areas', []) as $areas) {
+            $type = array_search($area, $areas, true);
+            $label = match ($type) {
+                'gold' => 'طلا',
+                'silver' => 'نقره',
+                'services' => 'هزینه حمل',
+                default => null,
+            };
+
+            if ($label !== null) {
+                return "{$label} · ".Number::format($area, locale: 'fa');
+            }
+        }
+
+        return 'حوزه '.Number::format($area, locale: 'fa');
+    }
+
+    private function rahkaranStatusLabel(?string $status): string
+    {
+        return match ($status) {
+            'success' => 'ثبت شد',
+            'failed' => 'ناموفق',
+            'processing', 'submitting' => 'در حال ارسال',
+            'reconciliation' => 'نیاز به تطبیق',
+            'pending', null => 'در انتظار ارسال',
+            default => 'وضعیت نامشخص',
+        };
+    }
+
+    private function rahkaranStatusColor(?string $status): string
+    {
+        return match ($status) {
+            'success' => 'success',
+            'failed' => 'danger',
+            'reconciliation' => 'warning',
+            'processing', 'submitting' => 'info',
+            default => 'gray',
+        };
     }
 
     /**
@@ -987,6 +1107,55 @@ class ViewOrder extends ViewRecord
                     }
 
                     $this->refreshFormData(['hesabfa_contact_code', 'hesabfa_invoice_number', 'hesabfa_synced_at']);
+                }),
+
+            Action::make('syncToRahkaran')
+                ->label(fn ($record): string => filled($record->rahkaran_sync_status) ? 'ارسال مجدد به راهکاران' : 'ارسال به راهکاران')
+                ->icon('heroicon-o-arrow-up-tray')
+                ->color('info')
+                ->authorize(Permission::HesabfaSync->value)
+                ->visible(fn ($record): bool => (bool) setting('send_invoices_to_rahkaran', false) && $record->rahkaran_sync_status !== 'success')
+                ->modalHeading('ارسال مجدد فاکتور به راهکاران')
+                ->modalDescription('اگر ثبت فاکتور یا سریال‌ها در راهکاران انجام شده ولی پاسخ به زیوتو نرسیده باشد، ارسال مجدد ممکن است رکورد تکراری بسازد. پیش از تأیید، وضعیت فاکتور و سریال‌ها را در راهکاران بررسی کنید.')
+                ->requiresConfirmation()
+                ->action(function ($record): void {
+                    $result = app(RahkaranInvoiceService::class)->syncOrder($record, force: true);
+
+                    $notification = Notification::make()->title($result['message']);
+                    if ($result['success']) {
+                        $notification->success();
+                    } else {
+                        $notification->danger();
+                    }
+                    $notification->send();
+
+                    $record->refresh();
+                }),
+
+            Action::make('refreshRahkaranAddressAndSync')
+                ->label('اصلاح آدرس و ارسال مجدد')
+                ->icon('heroicon-o-map-pin')
+                ->color('warning')
+                ->authorize(Permission::HesabfaSync->value)
+                ->visible(fn ($record): bool => (bool) setting('send_invoices_to_rahkaran', false)
+                    && $record->rahkaran_sync_status !== 'success'
+                    && $record->address()->exists()
+                    && $record->rahkaranInvoices()->whereNull('remote_id')->exists())
+                ->modalHeading('اصلاح آدرس و ارسال مجدد')
+                ->modalDescription('نشانی سفارش در راهکاران تطبیق داده می‌شود و فاکتورهای ثبت‌نشده با شناسهٔ نشانی ارسال کالا فرستاده می‌شوند. اگر فاکتوری قبلاً در راهکاران ثبت شده، ابتدا وضعیت آن را تطبیق دهید تا از ثبت تکراری جلوگیری شود.')
+                ->requiresConfirmation()
+                ->action(function ($record): void {
+                    $result = app(RahkaranInvoiceService::class)->syncOrder($record, force: true, refreshCustomerAddress: true);
+
+                    $notification = Notification::make()->title($result['message']);
+                    if ($result['success']) {
+                        $notification->success();
+                    } else {
+                        $notification->danger();
+                    }
+                    $notification->send();
+
+                    $record->refresh();
                 }),
 
             Action::make('edit')

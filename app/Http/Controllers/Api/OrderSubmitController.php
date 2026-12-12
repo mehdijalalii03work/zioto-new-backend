@@ -19,8 +19,11 @@ use App\Services\DiscountCodeService;
 use App\Services\InstallmentService;
 use App\Services\Pricing\DynamicPriceService;
 use App\Services\Pricing\SalesRestrictionService;
+use App\Services\RahkaranInventoryService;
 use App\Services\ShahkarService;
+use App\Support\InventorySource;
 use App\Support\Platform;
+use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -39,7 +42,7 @@ class OrderSubmitController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $orders = Order::with(['shipping', 'items', 'address.province', 'address.city'])
+        $orders = Order::with(['shipping', 'items.rahkaranSerials', 'address.province', 'address.city'])
             ->where('user_id', $request->user()->id)
             ->orderBy('created_at', 'desc')
             ->get();
@@ -51,7 +54,7 @@ class OrderSubmitController extends Controller
 
     public function show(Request $request, int $orderId): JsonResponse
     {
-        $order = Order::with(['shipping', 'items', 'address.province', 'address.city', 'orderNotes'])
+        $order = Order::with(['shipping', 'items.rahkaranSerials', 'address.province', 'address.city', 'orderNotes'])
             ->where('id', $orderId)
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
@@ -100,8 +103,8 @@ class OrderSubmitController extends Controller
         $validated = $request->validated();
 
         $cartItems = Cart::where('user_id', $user->id)
-            ->with('product:id,name,price,is_nopay,weight,stock_quantity,pack_size,base_product_id,hesabfa_physical_stock,hesabfa_reserved_stock,hesabfa_manual_reserved,price_board_item,price_type,labor_coefficients,category_id,metal_type,tokeniko_sku')
-            ->with('product.baseProduct:id,hesabfa_physical_stock,hesabfa_reserved_stock,hesabfa_manual_reserved,stock_quantity')
+            ->with('product:id,name,price,is_nopay,weight,stock_quantity,pack_size,base_product_id,hesabfa_physical_stock,hesabfa_reserved_stock,hesabfa_manual_reserved,rahkaran_physical_stock,rahkaran_reserved_stock,rahkaran_serial_tracked,price_board_item,price_type,labor_coefficients,category_id,metal_type,tokeniko_sku')
+            ->with('product.baseProduct:id,hesabfa_physical_stock,hesabfa_reserved_stock,hesabfa_manual_reserved,stock_quantity,rahkaran_physical_stock,rahkaran_reserved_stock,rahkaran_serial_tracked')
             ->get();
 
         if ($cartItems->isEmpty()) {
@@ -216,33 +219,42 @@ class OrderSubmitController extends Controller
             ]);
         }
 
-        $result = DB::transaction(function () use ($validated, $user, $cartItems, $requestedDiscountCode, $discountCodeService) {
-            $address = empty($validated['user_address_id'])
-                ? null
-                : $user->addresses()->with(['province', 'city'])->find($validated['user_address_id']);
+        try {
+            $result = DB::transaction(function () use ($validated, $user, $cartItems, $requestedDiscountCode, $discountCodeService) {
+                $address = empty($validated['user_address_id'])
+                    ? null
+                    : $user->addresses()->with(['province', 'city'])->find($validated['user_address_id']);
 
-            if ($requestedDiscountCode !== null) {
-                DiscountCode::query()
-                    ->where('code', $requestedDiscountCode)
-                    ->lockForUpdate()
-                    ->first();
-            }
+                if ($requestedDiscountCode !== null) {
+                    DiscountCode::query()
+                        ->where('code', $requestedDiscountCode)
+                        ->lockForUpdate()
+                        ->first();
+                }
 
-            $existingOrder = $this->findExistingSimilarOrder(
-                $user,
-                $cartItems,
-                $validated,
-                $requestedDiscountCode,
-                $discountCodeService,
-                $address,
-            );
+                $existingOrder = $this->findExistingSimilarOrder(
+                    $user,
+                    $cartItems,
+                    $validated,
+                    $requestedDiscountCode,
+                    $discountCodeService,
+                    $address,
+                );
 
-            if ($existingOrder) {
-                return ['order' => $existingOrder, 'is_existing' => true];
-            }
+                if ($existingOrder) {
+                    $existingOrder = Order::query()->lockForUpdate()->findOrFail($existingOrder->id);
+                    if ($existingOrder->status === 'pending' && InventorySource::usesRahkaranInventory()) {
+                        app(RahkaranInventoryService::class)->reserveForOrder($existingOrder);
+                    }
 
-            return $this->createOrder($validated, $user, $cartItems, $requestedDiscountCode, $discountCodeService, $address);
-        }, attempts: 3);
+                    return ['order' => $existingOrder, 'is_existing' => true];
+                }
+
+                return $this->createOrder($validated, $user, $cartItems, $requestedDiscountCode, $discountCodeService, $address);
+            }, attempts: 3);
+        } catch (DomainException $exception) {
+            return response()->json(['message' => $exception->getMessage(), 'error_code' => 'INSUFFICIENT_STOCK'], 422);
+        }
 
         if (isset($result['error'])) {
             return response()->json([
@@ -343,7 +355,7 @@ class OrderSubmitController extends Controller
 
     private function validateCartStock($cartItems): array
     {
-        if (! config('hesabfa.enable_reserved_stock', false)) {
+        if (InventorySource::usesRahkaranInventory() || ! config('hesabfa.enable_reserved_stock', false)) {
             return ['valid' => true];
         }
 
@@ -438,6 +450,10 @@ class OrderSubmitController extends Controller
 
         foreach ($orderData['items'] as $orderItem) {
             $order->items()->create($orderItem);
+        }
+
+        if (InventorySource::usesRahkaranInventory()) {
+            app(RahkaranInventoryService::class)->reserveForOrder($order);
         }
 
         $discountCodeService->reserveUsage($order);

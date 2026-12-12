@@ -140,6 +140,45 @@ class ProductForm
                     ])
                     ->columnSpanFull(),
 
+                Section::make('تنظیمات راهکاران')
+                    ->description('شناسه کالا، واحد و روش رهگیری موجودی این محصول در راهکاران')
+                    ->icon('heroicon-o-building-office-2')
+                    ->collapsible()
+                    ->schema([
+                        Grid::make(3)
+                            ->schema([
+                                TextInput::make('rahkaran_part_ref')
+                                    ->label('شناسه کالا در راهکاران')
+                                    ->numeric()
+                                    ->minValue(1)
+                                    ->helperText('برای همگام‌سازی موجودی و صدور فاکتور.'),
+
+                                TextInput::make('rahkaran_item_code')
+                                    ->label('کد کالای راهکاران')
+                                    ->maxLength(100)
+                                    ->unique(ignoreRecord: true),
+
+                                TextInput::make('serial_prefix')
+                                    ->label('پیشوند سریال شمش')
+                                    ->maxLength(30)
+                                    ->placeholder('مثلاً zft')
+                                    ->helperText('بخش حروفی سریال حک‌شده روی بسته‌بندی و خود شمش.'),
+
+                                Select::make('rahkaran_unit_ref')
+                                    ->label('واحد کالا در راهکاران')
+                                    ->options(config('rahkaran.units'))
+                                    ->searchable()
+                                    ->placeholder('انتخاب واحد راهکاران')
+                                    ->helperText('واحدی که برای این محصول به راهکاران ارسال می‌شود.'),
+
+                                Toggle::make('rahkaran_serial_tracked')
+                                    ->label('رهگیری موجودی با سریال راهکاران')
+                                    ->helperText('برای کالاهایی که در فایل شارژ، عامل اول سریال دارد روشن کنید. کالاهای بدون سریال فقط با تعداد موجودی انبار راهکاران کنترل می‌شوند.')
+                                    ->inline(false),
+                            ]),
+                    ])
+                    ->columnSpanFull(),
+
                 Section::make('قیمت و موجودی')
                     ->description('قیمت، وزن و موجودی انبار')
                     ->icon('heroicon-o-currency-dollar')
@@ -194,6 +233,7 @@ class ProductForm
                                     ->default(0)
                                     ->minValue(0)
                                     ->helperText('بر حسب عدد واحد (تکی)، نه بسته'),
+
                             ]),
 
                         Grid::make(2)

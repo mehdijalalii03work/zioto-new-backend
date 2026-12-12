@@ -2,8 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Support\InventorySource;
+use App\Support\TenantScope;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\Order\Models\Order;
 use Modules\Payment\Models\Payment;
 
@@ -16,30 +19,46 @@ class CancelUnpaidOrders extends Command
     public function handle(): int
     {
         // Scheduled job: must cover orders from ALL platforms.
-        $eligibleOrders = Order::withoutTenantScope()
+        $orders = Order::withoutTenantScope()
             ->where('status', 'pending')
-            ->where(function ($query) {
+            ->where(function ($query): void {
                 $query->where('payment_status', 'pending')
                     ->orWhere('payment_status', 'failed');
             })
-            ->where('created_at', '<', now()->subMinutes(20))
-            ->whereDoesntHave('payments', fn ($q) => $q->whereIn('status', ['processing', Payment::AWAITING_VERIFICATION]));
+            ->where('created_at', '<=', now()->subMinutes(20))
+            ->whereDoesntHave('payments', fn ($query) => $query->where('status', Payment::AWAITING_VERIFICATION))
+            ->lazyById();
 
         $cancelled = 0;
 
-        foreach ((clone $eligibleOrders)->select('id')->lazyById() as $candidate) {
-            $cancelled += (int) DB::transaction(function () use ($eligibleOrders, $candidate): bool {
-                $order = Order::withoutTenantScope()->lockForUpdate()->find($candidate->id);
-
-                if (! $order || ! (clone $eligibleOrders)->whereKey($candidate->id)->exists()) {
-                    return false;
+        foreach ($orders as $order) {
+            $cancelled += DB::transaction(function () use ($order): int {
+                $lockedOrder = Order::withoutTenantScope()->lockForUpdate()->find($order->id);
+                if (! $lockedOrder || $lockedOrder->status !== 'pending'
+                    || ! in_array($lockedOrder->payment_status, ['pending', 'failed'], true)
+                    || $lockedOrder->payments()->withoutGlobalScope(TenantScope::class)
+                        ->where('status', Payment::AWAITING_VERIFICATION)->exists()) {
+                    return 0;
                 }
 
-                return $order->update([
-                    'status' => 'cancelled',
-                    'cancel_reason' => 'عدم پرداخت ظرف ۲۰ دقیقه',
-                ]);
-            });
+                $processing = $lockedOrder->payments()->withoutGlobalScope(TenantScope::class)
+                    ->where('status', 'processing')->latest('updated_at')->first();
+                if ($processing && (! InventorySource::usesRahkaranInventory()
+                    || $processing->updated_at->gt(now()->subMinutes(5)))) {
+                    return 0;
+                }
+
+                $lockedOrder->update(['status' => 'cancelled', 'cancel_reason' => 'عدم پرداخت ظرف ۲۰ دقیقه']);
+                if ($processing) {
+                    $lockedOrder->addNote('نتیجهٔ پرداخت مشخص نشد و نیازمند تطبیق مالی است.', 'payment');
+                    Log::warning('Expired order has an unresolved payment', [
+                        'order_id' => $lockedOrder->id,
+                        'payment_id' => $processing->id,
+                    ]);
+                }
+
+                return 1;
+            }, attempts: 3);
         }
 
         if ($cancelled > 0) {

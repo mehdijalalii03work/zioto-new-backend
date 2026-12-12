@@ -4,6 +4,11 @@ namespace App\Filament\Pages;
 
 use App\Enums\Permission;
 use App\Models\Setting;
+use App\Services\RahkaranInventoryService;
+use App\Services\RahkaranService;
+use App\Services\StockSyncService;
+use App\Support\InventorySource;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -15,6 +20,8 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 class ManageSettings extends Page
 {
@@ -65,6 +72,12 @@ class ManageSettings extends Page
             'hesabfa_webhook_secret' => config('hesabfa.webhook_secret'),
             'show_price_with_tax' => setting('show_price_with_tax', true),
             'ignore_reserved_stock' => setting('ignore_reserved_stock', true),
+            'inventory_source' => setting('inventory_source', 'hesabfa'),
+            'offline_serial_origin' => setting('offline_serial_origin', 'combined'),
+            'rahkaran_stock_quantity_source' => setting('rahkaran_stock_quantity_source', 'stock_api'),
+            'send_invoices_to_hesabfa' => setting('send_invoices_to_hesabfa', config('hesabfa.auto_sync', true)),
+            'send_invoices_to_rahkaran' => setting('send_invoices_to_rahkaran', false),
+            'rahkaran_serial_tracking_enabled' => setting('rahkaran_serial_tracking_enabled', false),
             'tapsi_emergency_status' => setting('tapsi_emergency_status', 'open'),
             'tapsi_auth_token' => config('tapsi.auth_token'),
             'tapsi_auth_name' => config('tapsi.auth_name'),
@@ -113,6 +126,56 @@ class ManageSettings extends Page
                             ->label('حسابفا')
                             ->icon('heroicon-o-arrow-path')
                             ->schema($this->getHesabfaSchema()),
+                        Tabs\Tab::make('accounting')
+                            ->label('حسابداری و موجودی')
+                            ->icon('heroicon-o-building-library')
+                            ->schema([
+                                Section::make('منبع موجودی سایت')
+                                    ->description('در هر لحظه فقط منبع انتخاب‌شده موجودی قابل‌فروش سایت را تعیین می‌کند.')
+                                    ->schema([
+                                        Select::make('inventory_source')
+                                            ->label('منبع موجودی')
+                                            ->options([
+                                                'hesabfa' => 'حسابفا',
+                                                'rahkaran' => 'راهکاران',
+                                                'offline' => 'آفلاین (ثبت ورود با اکسل)',
+                                            ])
+                                            ->default('hesabfa')
+                                            ->live()
+                                            ->required(),
+                                        Select::make('offline_serial_origin')
+                                            ->label('منشأ سریال‌های قابل فروش')
+                                            ->options(['combined' => 'ترکیبی', 'api' => 'فقط API', 'excel' => 'فقط فایل اکسل'])
+                                            ->default('combined')
+                                            ->visible(fn ($get): bool => $get('inventory_source') === 'offline')
+                                            ->required(),
+                                        Select::make('rahkaran_stock_quantity_source')
+                                            ->label('مبنای تعداد موجودی کالاهای سریالی راهکاران')
+                                            ->options([
+                                                'stock_api' => 'تعداد از API موجودی راهکاران (پیش‌فرض، بیشترین درخواست)',
+                                                'live_serials' => 'تعداد سریال‌های فعلی راهکاران (آزمایشی، درخواست کمتر)',
+                                                'stored_serials' => 'تعداد سریال‌های ذخیره‌شده در سایت (کمترین درخواست)',
+                                            ])
+                                            ->default('stock_api')
+                                            ->helperText('در همگام‌سازی بعدی اعمال می‌شود. حالت سریال‌های ذخیره‌شده فقط از آخرین داده‌های سایت استفاده می‌کند. تعداد کالاهای غیرسریالی از API موجودی خوانده می‌شود.')
+                                            ->required(),
+                                    ]),
+                                Section::make('ارسال فاکتور فروش')
+                                    ->description('ارسال هر سفارش به هر سامانه مستقل است.')
+                                    ->schema([
+                                        Toggle::make('send_invoices_to_hesabfa')
+                                            ->label('ارسال فاکتور به حسابفا'),
+                                        Toggle::make('send_invoices_to_rahkaran')
+                                            ->label('ارسال فاکتور به راهکاران')
+                                            ->helperText('برای ارسال باید تنظیمات مشتری و کدهای کالا در راهکاران معتبر باشند.'),
+                                    ]),
+                                Section::make('رهگیری سریال')
+                                    ->description('برای هر محصول، رهگیری سریال را در فرم همان محصول روشن کنید. موجودی سایر کالاها فقط از تعداد انبار راهکاران خوانده می‌شود.')
+                                    ->schema([
+                                        Toggle::make('rahkaran_serial_tracking_enabled')
+                                            ->label('فعال‌سازی رهگیری سریال راهکاران'),
+                                    ]),
+                            ]),
                         Tabs\Tab::make('display')
                             ->label('نمایش')
                             ->icon('heroicon-o-eye')
@@ -200,6 +263,36 @@ class ManageSettings extends Page
                     ]),
             ])
             ->statePath('data');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('testRahkaranConnection')
+                ->label('آزمون اتصال راهکاران')
+                ->icon('heroicon-o-signal')
+                ->color('info')
+                ->action(function (): void {
+                    try {
+                        $result = app(RahkaranService::class)->testConnection();
+                        $notification = Notification::make()
+                            ->title($result['success'] ? 'اتصال راهکاران برقرار است' : 'اتصال راهکاران برقرار نشد')
+                            ->body((string) ($result['server_time'] ?? ''));
+                        if ($result['success']) {
+                            $notification->success();
+                        } else {
+                            $notification->danger();
+                        }
+                        $notification->send();
+                    } catch (Throwable $exception) {
+                        Notification::make()
+                            ->title('آزمون اتصال راهکاران ناموفق بود')
+                            ->body($exception->getMessage())
+                            ->danger()
+                            ->send();
+                    }
+                }),
+        ];
     }
 
     private function getHesabfaSchema(): array
@@ -370,11 +463,102 @@ class ManageSettings extends Page
             'label' => 'نادیده گرفتن رزرو موجودی',
         ]);
 
+        Setting::updateOrCreate(['key' => 'send_invoices_to_hesabfa'], [
+            'value' => ($data['send_invoices_to_hesabfa'] ?? true) ? 'true' : 'false',
+            'type' => 'boolean',
+            'category' => 'accounting',
+            'label' => 'ارسال فاکتور به حسابفا',
+        ]);
+
+        Setting::updateOrCreate(['key' => 'send_invoices_to_rahkaran'], [
+            'value' => ($data['send_invoices_to_rahkaran'] ?? false) ? 'true' : 'false',
+            'type' => 'boolean',
+            'category' => 'accounting',
+            'label' => 'ارسال فاکتور به راهکاران',
+        ]);
+
+        Setting::updateOrCreate(['key' => 'rahkaran_serial_tracking_enabled'], [
+            'value' => ($data['rahkaran_serial_tracking_enabled'] ?? false) ? 'true' : 'false',
+            'type' => 'boolean',
+            'category' => 'inventory',
+            'label' => 'فعال‌سازی رهگیری سریال راهکاران',
+        ]);
+
+        Setting::updateOrCreate(['key' => 'rahkaran_stock_quantity_source'], [
+            'value' => $data['rahkaran_stock_quantity_source'] ?? 'stock_api',
+            'type' => 'string',
+            'category' => 'inventory',
+            'label' => 'مبنای تعداد موجودی کالاهای سریالی راهکاران',
+        ]);
+
         $hesabfaData = collect($data)->filter(fn ($v, $k) => str_starts_with($k, 'hesabfa_'));
         $this->saveHesabfaSettings($hesabfaData->toArray());
 
         $this->saveTapsiSettings($data);
         $this->saveDigiExpressSettings($data);
+
+        $inventorySource = $data['inventory_source'] ?? 'hesabfa';
+        $currentInventorySource = setting('inventory_source', 'hesabfa');
+        $inventorySyncFailure = null;
+        if ($inventorySource === 'offline' || $currentInventorySource === 'offline') {
+            $saved = Cache::lock(InventorySource::SYNC_LOCK, 3600)->get(function () use ($data, $inventorySource): bool {
+                if ($inventorySource === 'offline') {
+                    Setting::updateOrCreate(['key' => 'offline_serial_origin'], [
+                        'value' => $data['offline_serial_origin'] ?? 'combined',
+                        'type' => 'string',
+                        'category' => 'inventory',
+                        'label' => 'منشأ سریال‌های قابل فروش آفلاین',
+                    ]);
+                }
+
+                $this->saveInventorySource($inventorySource);
+
+                return true;
+            });
+            if (! $saved) {
+                Notification::make()->title('همگام‌سازی یا ثبت ورود موجودی در حال اجراست. دوباره تلاش کنید.')->warning()->send();
+
+                return;
+            }
+        }
+
+        if ($inventorySource !== 'offline' && $inventorySource !== $currentInventorySource) {
+            try {
+                $syncResult = $inventorySource === 'rahkaran'
+                    ? app(RahkaranInventoryService::class)->syncAllSerials()
+                    : app(StockSyncService::class)->syncAllStock(force: true);
+
+                if (! ($syncResult['success'] ?? false)) {
+                    $syncErrors = collect($syncResult['errors'] ?? [])
+                        ->map(fn (string $error, string|int $key): string => "{$key}: {$error}")
+                        ->implode('; ');
+
+                    $inventorySyncFailure = collect([
+                        $syncResult['message'] ?? null,
+                        $syncErrors,
+                        empty($syncResult['message']) && $syncErrors === ''
+                            ? 'همگام‌سازی موجودی ناموفق بود.'
+                            : null,
+                    ])->filter()->implode("\n");
+                }
+            } catch (Throwable $exception) {
+                $inventorySyncFailure = $exception->getMessage();
+            }
+        }
+
+        if ($inventorySource !== 'offline' && $currentInventorySource !== 'offline') {
+            $this->saveInventorySource($inventorySource);
+        }
+
+        if ($inventorySyncFailure !== null) {
+            Notification::make()
+                ->title('منبع موجودی تغییر کرد؛ همگام‌سازی ناقص است')
+                ->body($inventorySyncFailure)
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         Notification::make()
             ->title('تنظیمات با موفقیت ذخیره شد')
@@ -399,6 +583,16 @@ class ManageSettings extends Page
                 'label' => $label,
             ]);
         }
+    }
+
+    private function saveInventorySource(string $inventorySource): void
+    {
+        Setting::updateOrCreate(['key' => 'inventory_source'], [
+            'value' => $inventorySource,
+            'type' => 'string',
+            'category' => 'inventory',
+            'label' => 'منبع موجودی سایت',
+        ]);
     }
 
     private function saveTapsiSettings(array $data): void

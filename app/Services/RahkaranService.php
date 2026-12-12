@@ -1,0 +1,460 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+
+class RahkaranService
+{
+    private const string SESSION_COOKIES_CACHE_KEY = 'rahkaran:session-cookies';
+
+    public function __construct(private RahkaranSettings $settings) {}
+
+    public function isConfigured(): bool
+    {
+        return filter_var($this->settings->get('base_url'), FILTER_VALIDATE_URL) !== false
+            && filled($this->settings->get('username'))
+            && filled($this->settings->get('password'));
+    }
+
+    public function getProductCatalogPage(int $page, int $pageSize): array
+    {
+        $products = $this->post($this->url('/Sales/ProductManagement/Services/ProductManagementService.svc/GetProducts'), [
+            'filter' => ['PageIndex' => $page, 'PageSize' => $pageSize, 'TrackingFactorFilter' => 'All'],
+        ])->throw()->json();
+
+        if (! is_array($products) || ! array_is_list($products)) {
+            throw new RuntimeException('پاسخ فهرست کالاهای راهکاران معتبر نیست.');
+        }
+
+        return $products;
+    }
+
+    public function getSerialsForPart(int $partRef): array
+    {
+        return $this->getSerialsForParts([$partRef])[$partRef]
+            ?? throw new RuntimeException('کالای راهکاران در پاسخ دریافت سریال پیدا نشد.');
+    }
+
+    /**
+     * @param  list<int>  $partRefs
+     * @return array<int, list<array{Serial: string}>>
+     */
+    public function getSerialsForParts(array $partRefs): array
+    {
+        $result = [];
+        foreach (array_chunk(array_values(array_unique($partRefs)), 100) as $chunk) {
+            $response = $this->post($this->url('/Sales/SalesDocument/Services/SalesDocumentService.svc/products'), [
+                'ProductIDs' => $chunk,
+                'InventoryID' => (int) $this->settings->get('inventory_id'),
+                'CalculateRemaining' => true,
+                'IncludeTrackingFactors' => true,
+                'PageIndex' => 0,
+                'PageSize' => count($chunk),
+            ]);
+            $products = $this->decode($response->throw()->json());
+            if (! is_array($products) || ! array_is_list($products)) {
+                throw new RuntimeException('پاسخ دریافت گروهی سریال راهکاران معتبر نیست.');
+            }
+
+            foreach ($products as $product) {
+                $id = (int) ($product['id'] ?? 0);
+                if (! in_array($id, $chunk, true)) {
+                    continue;
+                }
+
+                $trackingFactors = $product['trackingFactors'] ?? null;
+                if (! is_array($trackingFactors)
+                    || ! is_array($trackingFactors['structure'] ?? null)
+                    || ! is_array($trackingFactors['values'] ?? null)) {
+                    continue;
+                }
+
+                $result[$id] = $this->serialsFromTrackingFactors($trackingFactors);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return list<array{Serial: string}>
+     */
+    private function serialsFromTrackingFactors(array $trackingFactors): array
+    {
+        $serialIndex = collect($trackingFactors['structure'] ?? [])
+            ->search(fn (array $factor): bool => trim((string) ($factor['title'] ?? '')) === 'سریال');
+        if ($serialIndex === false) {
+            return [];
+        }
+
+        $serials = [];
+        foreach ($trackingFactors['values'] ?? [] as $record) {
+            $serial = trim((string) ($record['values'][$serialIndex] ?? ''));
+            if ($serial !== '' && (float) ($record['remaining']['physical'] ?? 0) > 0) {
+                $serials[$serial] = ['Serial' => $serial];
+            }
+        }
+
+        return array_values($serials);
+    }
+
+    public function getPartBySerial(string $serial): ?array
+    {
+        $response = $this->get($this->url('/Logistics/InventorySerialManagement/WebServices/LicenseBasedServices/InventorySerialManagement.svc/PartBySerial/'.rawurlencode($serial)));
+        $data = $this->decode($response->throw()->json());
+
+        if (isset($data[0]) && is_array($data[0])) {
+            return $data[0];
+        }
+
+        return is_array($data) ? $data : null;
+    }
+
+    public function getStock(int $partRef, int $inventoryId, int $plantId): float
+    {
+        $response = $this->post($this->url('/Sales/SalesDocument/Services/SalesDocumentService.svc/productInventoryRemainingValue'), [
+            'ProductID' => $partRef,
+            'InventoryID' => $inventoryId,
+            'PlantID' => $plantId,
+        ]);
+        $data = $this->decode($response->throw()->json());
+
+        $quantity = $data['ActualRemainingValue'] ?? $data['actualRemainingValue'] ?? $data[0]['ActualRemainingValue'] ?? $data[0]['actualRemainingValue'] ?? null;
+        if (! is_numeric($quantity)) {
+            throw new RuntimeException('پاسخ تعداد موجودی راهکاران معتبر نیست.');
+        }
+
+        return (float) $quantity;
+    }
+
+    public function findCustomerIdByNationalId(string $nationalId): ?int
+    {
+        $result = $this->callBusinessRule('وب سرویس فراخوانی شناسه مشتری با کد ملی', ['NationalID' => $nationalId]);
+        $customerId = $result['CustomerID'] ?? $result[0]['CustomerID'] ?? null;
+
+        return $customerId ? (int) $customerId : null;
+    }
+
+    public function findShippingAddressId(int $customerId, string $details, string $postalCode): ?int
+    {
+        $now = now();
+        $toDate = '/Date('.$now->getTimestampMs().$now->format('O').')/';
+        $response = $this->post($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/GetCustomerList'), [
+            'MasterEntityID' => $customerId,
+            'PageIndex' => 1,
+            'PageSize' => 1,
+            'FromDate' => '/Date(0+0330)/',
+            'ToDate' => $toDate,
+            'LastModificationDate' => $toDate,
+        ]);
+        $customers = $this->decode($response->throw()->json());
+        $customer = $customers[0] ?? null;
+        if ((int) ($customer['ID'] ?? 0) !== $customerId || ! array_key_exists('Addresses', $customer)
+            || ($customer['Addresses'] !== null && ! is_array($customer['Addresses']))) {
+            throw new RuntimeException('فهرست نشانی‌های مشتری از راهکاران دریافت نشد.');
+        }
+
+        $addressId = null;
+        foreach ($customer['Addresses'] ?? [] as $address) {
+            if ((int) ($address['Type'] ?? 0) === 1
+                && trim((string) ($address['Details'] ?? '')) === trim($details)
+                && trim((string) ($address['ZipCode'] ?? '')) === trim($postalCode)) {
+                $id = (int) ($address['ID'] ?? 0);
+                if ($id > 0) {
+                    $addressId = max($addressId ?? 0, $id);
+                }
+            }
+        }
+
+        return $addressId;
+    }
+
+    public function createCustomerAddress(int $customerId, array $address): ?int
+    {
+        $result = $this->callBusinessRule('ایجاد آدرس جدید برای مشتری', [
+            'CustomerID' => $customerId,
+            'RegionalDivisionRef' => $address['regional_division_ref'],
+            'Details' => $address['details'],
+            'Phone' => $address['phone'],
+            'ZipCode' => $address['zip_code'],
+            'AddressName' => $address['name'],
+            'Type' => 1,
+        ]);
+        $addressId = $result['CustomerAddressID'] ?? null;
+
+        return $addressId ? (int) $addressId : null;
+    }
+
+    public function placeInvoice(array $invoice): int
+    {
+        $response = $this->post($this->url('/Sales/InvoiceManagement/Services/InvoiceManagementService.svc/PlaceInvoice'), $invoice);
+        $data = $response->throw()->json();
+        if (is_string($data)) {
+            $data = json_decode($data, true) ?? $data;
+        }
+
+        $invoiceId = is_array($data)
+            ? ($data['ID'] ?? $data[0]['ID'] ?? null)
+            : $data;
+        $successMessage = is_string($data) ? $data : $response->body();
+        if (preg_match('/^فاکتور\s+با\s+شناسه\s+([0-9]+)\s+ثبت\s+شد[.،]?$/u', trim($successMessage), $matches) === 1) {
+            $invoiceId = $matches[1];
+        }
+
+        $invoiceId = is_int($invoiceId) || is_string($invoiceId)
+            ? filter_var($invoiceId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+        if ($invoiceId === false) {
+            throw new RuntimeException(self::errorMessage($response->body()) ?? 'راهکاران شناسه فاکتور را برنگرداند.');
+        }
+
+        return $invoiceId;
+    }
+
+    public static function errorMessage(string $body): ?string
+    {
+        $body = trim($body);
+        $decoded = json_decode($body, true);
+        $message = json_last_error() === JSON_ERROR_NONE ? self::extractErrorMessage($decoded) : $body;
+        if ($message === null || str_starts_with(ltrim($message), '<')) {
+            return null;
+        }
+
+        $message = str_replace(['\\r\\n', '\\n', '\\r', "\r\n", "\r"], "\n", $message);
+        $message = preg_split('/\n\s*at\s+/u', $message, 2)[0] ?? $message;
+        $message = preg_replace('/^.*?Exception:\s*/u', '', $message, 1) ?? $message;
+
+        $message = trim($message);
+
+        return $message === '' ? null : $message;
+    }
+
+    private static function extractErrorMessage(mixed $value): ?string
+    {
+        if (is_string($value)) {
+            return trim($value) !== '' && ! is_numeric($value) ? $value : null;
+        }
+
+        if (is_array($value)) {
+            foreach (['Message', 'message', 'ExceptionMessage', 'exceptionMessage', 'detail', 'Exception', 'exception', 'Error', 'error'] as $key) {
+                if (($message = self::extractErrorMessage($value[$key] ?? null)) !== null) {
+                    return $message;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public function addInvoiceTrackingFactors(int $invoiceId, array $factors): void
+    {
+        $this->callBusinessRule('اضافه کردن عامل کنترل موجودی در فاکتور فروش', [
+            'InvoiceID' => $invoiceId,
+            'InEtelatTakmiliFaktorItemList' => $factors,
+        ]);
+    }
+
+    public function testConnection(): array
+    {
+        $response = $this->get($this->url('/Framework/Services/AuthenticationService.svc/now'));
+
+        $response->throw();
+
+        return ['success' => true, 'server_time' => $response->json()];
+    }
+
+    private function callBusinessRule(string $name, array $parameters): array
+    {
+        $response = $this->post($this->url('/System/BusinessRuleEngine/Service.svc/Call'), [
+            'Name' => $name,
+            'Parameters' => json_encode($parameters, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+        ]);
+
+        $result = $this->decode($response->throw()->json());
+        if (is_string($result)) {
+            return json_decode($result, true, flags: JSON_THROW_ON_ERROR);
+        }
+
+        return is_array($result) ? $result : [];
+    }
+
+    private function request(?array $cookies = null): PendingRequest
+    {
+        if (! $this->isConfigured()) {
+            throw new RuntimeException('تنظیمات اتصال راهکاران کامل نیست.');
+        }
+
+        return Http::timeout(30)
+            ->acceptJson()
+            ->withCookies($cookies ?? $this->sessionCookies(), (string) parse_url((string) $this->settings->get('base_url'), PHP_URL_HOST));
+    }
+
+    private function get(string $url): Response
+    {
+        $response = $this->request()->get($url);
+        if (in_array($response->status(), [401, 403], true)) {
+            Cache::forget(self::SESSION_COOKIES_CACHE_KEY);
+            $response = $this->request()->get($url);
+        }
+
+        return $response;
+    }
+
+    private function post(string $url, array $payload): Response
+    {
+        $cookies = $this->sessionCookies();
+        $this->logInvoiceRequestAsCurl($url, $payload, $cookies);
+        $response = $this->request($cookies)->post($url, $payload);
+        if (in_array($response->status(), [401, 403], true)) {
+            Cache::forget(self::SESSION_COOKIES_CACHE_KEY);
+            $cookies = $this->sessionCookies();
+            $this->logInvoiceRequestAsCurl($url, $payload, $cookies);
+            $response = $this->request($cookies)->post($url, $payload);
+        }
+
+        return $response;
+    }
+
+    /**
+     * @param  array<string, string>  $cookies
+     */
+    private function logInvoiceRequestAsCurl(string $url, array $payload, array $cookies): void
+    {
+        if (! config('rahkaran.log_invoice_curl') || ! str_ends_with($url, '/InvoiceManagementService.svc/PlaceInvoice')) {
+            return;
+        }
+
+        $cookieHeader = collect($cookies)
+            ->map(fn (string $value, string $name): string => $name.'='.$value)
+            ->implode('; ');
+        $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $curl = 'curl --request POST '.escapeshellarg($url)
+            .' --header '.escapeshellarg('Accept: application/json')
+            .' --header '.escapeshellarg('Content-Type: application/json')
+            .' --cookie '.escapeshellarg($cookieHeader)
+            .' --data-raw '.escapeshellarg($body);
+
+        Log::channel('rahkaran')->info($curl);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function sessionCookies(): array
+    {
+        return Cache::remember(self::SESSION_COOKIES_CACHE_KEY, now()->addMinutes(20), function (): array {
+            $baseUrl = rtrim((string) $this->settings->get('base_url'), '/');
+            $session = Http::timeout(30)->acceptJson()->get($baseUrl.'/Framework/Services/AuthenticationService.svc/session')->throw()->json();
+            $encryptedPassword = $this->encryptPassword(
+                (string) $session['id'],
+                (string) $session['rsa']['M'],
+                (string) $session['rsa']['E'],
+            );
+            $login = Http::timeout(30)->acceptJson()->post($baseUrl.'/Framework/Services/AuthenticationService.svc/login', [
+                'sessionId' => $session['id'],
+                'username' => $this->settings->get('username'),
+                'password' => $encryptedPassword,
+            ])->throw();
+            $sessionCookie = collect($login->cookies()->toArray())
+                ->first(fn (array $cookie): bool => str_starts_with((string) ($cookie['Name'] ?? ''), 'sg-auth'));
+            $cookie = $sessionCookie['Value'] ?? null;
+
+            if (! $cookie) {
+                throw new RuntimeException('ورود به راهکاران انجام شد اما کوکی نشست دریافت نشد.');
+            }
+
+            return [$sessionCookie['Name'] => $cookie];
+        });
+    }
+
+    private function encryptPassword(string $sessionId, string $modulus, string $exponent): string
+    {
+        $rsaPublicKey = $this->derSequence(
+            $this->derInteger($this->decodeHex($modulus))
+                .$this->derInteger($this->decodeHex($exponent)),
+        );
+        $rsaAlgorithm = hex2bin('300d06092a864886f70d0101010500');
+        $subjectPublicKey = "\x03".$this->derLength(strlen($rsaPublicKey) + 1)."\x00".$rsaPublicKey;
+        $subjectPublicKeyInfo = $this->derSequence($rsaAlgorithm.$subjectPublicKey);
+        $rsaKey = "-----BEGIN PUBLIC KEY-----\n".chunk_split(base64_encode($subjectPublicKeyInfo), 64, "\n")."-----END PUBLIC KEY-----\n";
+        $publicKey = openssl_pkey_get_public($rsaKey);
+        if ($publicKey === false) {
+            throw new RuntimeException('کلید عمومی RSA دریافتی از راهکاران معتبر نیست.');
+        }
+
+        if (! openssl_public_encrypt($sessionId.'**'.$this->settings->get('password'), $encrypted, $publicKey, OPENSSL_PKCS1_PADDING)) {
+            throw new RuntimeException('رمزنگاری گذرواژه راهکاران انجام نشد.');
+        }
+
+        return strtoupper(bin2hex($encrypted));
+    }
+
+    private function decodeHex(string $value): string
+    {
+        $hex = preg_replace('/\s+/', '', trim($value)) ?? '';
+        $hex = preg_replace('/^0x/i', '', $hex) ?? '';
+        if ($hex === '' || ! ctype_xdigit($hex)) {
+            throw new RuntimeException('پارامترهای کلید عمومی RSA راهکاران قالب هگز معتبر ندارند.');
+        }
+
+        if (strlen($hex) % 2 !== 0) {
+            $hex = '0'.$hex;
+        }
+
+        $bytes = hex2bin($hex);
+        if ($bytes === false) {
+            throw new RuntimeException('تبدیل پارامترهای کلید عمومی RSA راهکاران انجام نشد.');
+        }
+
+        return $bytes;
+    }
+
+    private function derSequence(string $value): string
+    {
+        return "\x30".$this->derLength(strlen($value)).$value;
+    }
+
+    private function derInteger(string $value): string
+    {
+        $value = ltrim($value, "\x00");
+        if ($value !== '' && (ord($value[0]) & 0x80)) {
+            $value = "\x00".$value;
+        }
+
+        return "\x02".$this->derLength(strlen($value)).$value;
+    }
+
+    private function derLength(int $length): string
+    {
+        if ($length < 128) {
+            return chr($length);
+        }
+
+        $bytes = ltrim(pack('N', $length), "\x00");
+
+        return chr(0x80 | strlen($bytes)).$bytes;
+    }
+
+    private function decode(mixed $data): mixed
+    {
+        if (is_string($data)) {
+            $decoded = json_decode($data, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                return $decoded;
+            }
+        }
+
+        return is_array($data) ? $data : [];
+    }
+
+    private function url(string $path): string
+    {
+        return rtrim((string) $this->settings->get('base_url'), '/').$path;
+    }
+}

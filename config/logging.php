@@ -150,6 +150,14 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'rahkaran' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/rahkaran.log'),
+            'level' => 'info',
+            'days' => 1,
+            'replace_placeholders' => true,
+        ],
+
     ],
 
 ];

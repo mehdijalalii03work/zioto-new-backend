@@ -14,7 +14,10 @@ use App\Services\InstallmentService;
 use App\Services\OrderSmsNotificationService;
 use App\Services\Pricing\DynamicPriceService;
 use App\Services\Pricing\SalesRestrictionService;
+use App\Services\RahkaranInventoryService;
+use App\Support\InventorySource;
 use App\Support\Platform;
+use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -168,13 +171,36 @@ class PaymentController extends Controller
             }
         }
 
-        $stockCheck = $this->validateOrderStock($order);
-        if (! $stockCheck['valid']) {
-            return response()->json([
-                'message' => 'موجودی برخی محصولات کافی نیست: '.$stockCheck['product'],
-                'error_code' => 'INSUFFICIENT_STOCK',
-                'products' => $stockCheck['items'] ?? [],
-            ], 422);
+        if (InventorySource::usesRahkaranInventory()) {
+            try {
+                $reserved = DB::transaction(function () use ($order): bool {
+                    $lockedOrder = Order::withoutTenantScope()->lockForUpdate()->findOrFail($order->id);
+                    if ($lockedOrder->status !== 'pending' || $lockedOrder->payment_status === 'paid'
+                        || $lockedOrder->created_at->copy()->addMinutes(20)->lte(now())) {
+                        return false;
+                    }
+
+                    return app(RahkaranInventoryService::class)->reserveForOrder($lockedOrder);
+                }, attempts: 3);
+            } catch (DomainException $exception) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'error_code' => 'INSUFFICIENT_STOCK',
+                ], 422);
+            }
+
+            if (! $reserved) {
+                return response()->json(['message' => 'مهلت پرداخت سفارش پایان یافته است', 'error_code' => 'ORDER_NOT_ACTIVE'], 422);
+            }
+        } else {
+            $stockCheck = $this->validateOrderStock($order);
+            if (! $stockCheck['valid']) {
+                return response()->json([
+                    'message' => 'موجودی برخی محصولات کافی نیست: '.$stockCheck['product'],
+                    'error_code' => 'INSUFFICIENT_STOCK',
+                    'products' => $stockCheck['items'] ?? [],
+                ], 422);
+            }
         }
 
         $nationalCode = $order->user?->national_code ?? '';
@@ -422,6 +448,23 @@ class PaymentController extends Controller
                     ]);
 
                     return false;
+                }
+
+                if (InventorySource::usesRahkaranInventory()) {
+                    try {
+                        app(RahkaranInventoryService::class)->reserveForOrder($currentOrder);
+                    } catch (DomainException) {
+                        $currentPayment->update([
+                            'status' => Payment::AWAITING_VERIFICATION,
+                            'gateway_response' => ['reference_id' => $receipt->getReferenceId()],
+                        ]);
+                        $currentOrder->addNote(
+                            "پرداخت تأیید شد اما سفارش قابل تأیید نیست. بررسی مالی و برگشت وجه | کد رهگیری: {$receipt->getReferenceId()}",
+                            'payment'
+                        );
+
+                        return false;
+                    }
                 }
 
                 $currentPayment->fill([
