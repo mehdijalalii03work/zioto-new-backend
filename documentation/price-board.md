@@ -143,9 +143,9 @@ class PriceBoardUpdated implements ShouldBroadcast
 تنظیمات در `.env`:
 ```
 BROADCAST_CONNECTION=reverb
-REVERB_APP_ID=962912
-REVERB_APP_KEY=balggvnu3zobukks6mjy
-REVERB_APP_SECRET=q4itsjf7f8u6ocja9fkr
+REVERB_APP_ID=
+REVERB_APP_KEY=
+REVERB_APP_SECRET=
 REVERB_HOST=localhost
 REVERB_PORT=8080
 REVERB_SCHEME=http

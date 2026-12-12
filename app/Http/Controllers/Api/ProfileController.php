@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Support\OtpChallenge;
 use App\Services\ShahkarService;
 use App\Services\SmsIrService;
 use Illuminate\Http\JsonResponse;
@@ -18,10 +19,6 @@ use Throwable;
 
 class ProfileController extends Controller
 {
-    private const OTP_TTL = 180;
-
-    private const SHAHKAR_TOKEN_TTL = 600;
-
     public function __construct(
         private readonly SmsIrService $sms,
         private readonly ShahkarService $shahkar
@@ -141,10 +138,10 @@ class ProfileController extends Controller
             ], 422);
         }
 
-        $key = "change_phone_otp:{$newPhone}";
-        $code = str_pad((string) random_int(0, 99999), 5, '0', STR_PAD_LEFT);
+        $key = "otp:change-phone:{$user->platform}:{$user->id}:{$newPhone}";
+        $code = OtpChallenge::issue($key);
 
-        if (! Cache::add($key, $code, self::OTP_TTL)) {
+        if ($code === null) {
             return response()->json([
                 'message' => 'کد تایید قبلی هنوز معتبر است، لطفاً پس از ۳ دقیقه دوباره تلاش کنید',
                 'error_code' => 'OTP_STILL_VALID',
@@ -153,7 +150,12 @@ class ProfileController extends Controller
 
         $token = Str::random(64);
         $tokenKey = "change_phone_token:{$token}";
-        Cache::put($tokenKey, $newPhone, self::SHAHKAR_TOKEN_TTL);
+        Cache::put($tokenKey, [
+            'phone' => $newPhone,
+            'user_id' => $user->id,
+            'platform' => $user->platform,
+            'token_hash' => $user->api_token_hash,
+        ], 180);
 
         try {
             $sent = $this->sms->sendVerificationCode($newPhone, $code);
@@ -175,7 +177,7 @@ class ProfileController extends Controller
         }
 
         if (! $sent) {
-            Cache::forget($key);
+            OtpChallenge::discard($key, $code);
             Cache::forget($tokenKey);
 
             return response()->json([
@@ -193,34 +195,36 @@ class ProfileController extends Controller
     public function changePhoneVerify(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'token' => ['required', 'string'],
-            'code' => ['required', 'string', 'size:5'],
+            'token' => ['required', 'string', 'size:64'],
+            'code' => ['required', 'string', 'size:5', 'regex:/^[0-9]{5}$/D'],
         ]);
 
         $token = $validated['token'];
         $code = $validated['code'];
 
-        $newPhone = Cache::pull("change_phone_token:{$token}");
-        if (! $newPhone) {
+        $user = Auth::user();
+        $tokenKey = "change_phone_token:{$token}";
+        $challenge = Cache::get($tokenKey);
+        if (! is_array($challenge)
+            || $challenge['user_id'] !== $user->id
+            || $challenge['platform'] !== $user->platform
+            || $challenge['token_hash'] !== $user->api_token_hash) {
             return response()->json([
                 'message' => 'توکن نامعتبر یا منقضی شده است، لطفاً مجدداً تلاش کنید',
                 'error_code' => 'TOKEN_EXPIRED',
             ], 422);
         }
 
-        $otpKey = "change_phone_otp:{$newPhone}";
-        $storedCode = Cache::get($otpKey);
-
-        if (! $storedCode || $storedCode !== $code) {
+        $newPhone = $challenge['phone'];
+        $otpKey = "otp:change-phone:{$user->platform}:{$user->id}:{$newPhone}";
+        if (! OtpChallenge::consume($otpKey, $code)) {
             return response()->json([
                 'message' => 'کد تایید نامعتبر یا منقضی شده است',
                 'error_code' => 'OTP_INVALID',
             ], 422);
         }
 
-        Cache::forget($otpKey);
-
-        $user = Auth::user();
+        Cache::forget($tokenKey);
 
         $normalizedMobile = $this->normalizeMobile($newPhone);
         $result = $this->shahkar->verify($user->national_code, $normalizedMobile);

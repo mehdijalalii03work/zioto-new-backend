@@ -36,7 +36,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
     Route::post('/send-otp', [OtpController::class, 'send'])->middleware('throttle:otp');
-    Route::post('/verify-otp', [OtpController::class, 'verify'])->middleware('throttle:10,1');
+    Route::post('/verify-otp', [OtpController::class, 'verify'])->middleware('throttle:otp-verify');
     Route::post('/shahkar-verify', [OtpController::class, 'shahkarVerify'])->middleware('throttle:shahkar');
     Route::post('/logout', [OtpController::class, 'logout'])->middleware('auth.token');
 });
@@ -44,7 +44,7 @@ Route::prefix('auth')->group(function () {
 Route::get('/profile', [ProfileController::class, 'show'])->middleware('auth.token');
 Route::put('/profile', [ProfileController::class, 'update'])->middleware('auth.token');
 Route::post('/profile/change-phone/send-otp', [ProfileController::class, 'changePhoneSendOtp'])->middleware('auth.token', 'throttle:otp');
-Route::post('/profile/change-phone/verify', [ProfileController::class, 'changePhoneVerify'])->middleware('auth.token', 'throttle:shahkar');
+Route::post('/profile/change-phone/verify', [ProfileController::class, 'changePhoneVerify'])->middleware('auth.token', 'throttle:phone-change-verify');
 
 Route::middleware('auth.token', 'throttle:30,1')->prefix('addresses')->group(function () {
     Route::get('/', [AddressController::class, 'index']);

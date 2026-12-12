@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\Setting;
 use App\Services\Pricing\DynamicPriceService;
 use App\Services\Pricing\SalesRestrictionService;
+use App\Support\StorefrontHtml;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -78,8 +79,8 @@ class ProductResource extends JsonResource
         if ($includeDetailFields) {
             $responsiveImages = $primaryImage ? ProductImageResource::getResponsiveImages($primaryImage->image_path) : null;
             $data['sku'] = $this->sku;
-            $data['desc'] = strip_tags($this->description ?? '');
-            $data['full_desc'] = $this->description ?? '';
+            $data['full_desc'] = StorefrontHtml::sanitize($this->description ?? '');
+            $data['desc'] = strip_tags($data['full_desc']);
             $data['image_responsive'] = $responsiveImages;
             $data['image_srcset'] = $responsiveImages ? ProductImageResource::getSrcset($responsiveImages) : null;
             $data['images'] = ProductImageResource::collection($this->images->sortBy('sort_order'));

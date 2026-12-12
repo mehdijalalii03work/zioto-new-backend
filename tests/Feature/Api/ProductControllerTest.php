@@ -68,6 +68,25 @@ class ProductControllerTest extends TestCase
         $this->withToken($token)->getJson('/api/wishlist')->assertOk();
     }
 
+    public function test_product_detail_only_returns_allowlisted_html(): void
+    {
+        $product = Product::create([
+            'name' => 'HTML fixture',
+            'slug' => 'html-fixture',
+            'description' => '<h2 style="color:red">Title</h2><p><strong>Keep</strong></p><img src="/fixture.png" onload="void 0">',
+            'price' => 100000,
+            'stock_quantity' => 1,
+            'status' => 'published',
+            'visibility' => 'public',
+        ]);
+
+        $html = $this->getJson('/api/products/'.$product->slug)->assertOk()->json('data.full_desc');
+        $this->assertStringContainsString('<strong>Keep</strong>', $html);
+        $this->assertStringNotContainsString('onload', $html);
+        $this->assertStringNotContainsString('style=', $html);
+        $this->assertStringContainsString('/fixture.png', $html);
+    }
+
     public function test_product_price_mode_switch_does_not_reuse_the_other_modes_api_cache(): void
     {
         Product::create([

@@ -147,15 +147,15 @@ POST /api/payment/init
 
 ```env
 # Production (فعال)
-KAMANLEND_TERMINAL_CODE="sawissshop"
-KAMANLEND_TERMINAL_SECRET="sawissshop"
+KAMANLEND_TERMINAL_CODE=
+KAMANLEND_TERMINAL_SECRET=
 KAMANLEND_API_REGISTER_URL=https://gateway.sandbox.kamanlend.ir/api/Gateway/RegisterPayment
 KAMANLEND_API_STATE_URL=https://gateway.sandbox.kamanlend.ir/api/Gateway/GetPaymentState
 KAMANLEND_GATEWAY_URL=https://gateway.sandbox.kamanlend.ir
 
 # Sandbox (کامنت شده)
-#KAMANLEND_TERMINAL_CODE=sawiss
-#KAMANLEND_TERMINAL_SECRET="T7JGGgM1906B1hacQY1nWMYLkRttcC5V"
+#KAMANLEND_TERMINAL_CODE=
+#KAMANLEND_TERMINAL_SECRET=
 #KAMANLEND_API_REGISTER_URL=https://gateway.kamanlend.ir/api/Gateway/RegisterPayment
 #KAMANLEND_API_STATE_URL=https://gateway.kamanlend.ir/api/Gateway/GetPaymentState
 #KAMANLEND_GATEWAY_URL=https://gateway.kamanlend.ir

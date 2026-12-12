@@ -59,7 +59,7 @@ class TenantAuthFlowTest extends TestCase
             ->assertOk();
 
         // Read the code from cache, then verify
-        $code = Cache::get('otp:09120000010');
+        $code = Cache::get('otp:login:nopay:09120000010')['code'];
 
         // No user exists yet → requires_registration
         $response = $this->withHeaders(['X-Platform' => 'nopay'])
@@ -117,7 +117,7 @@ class TenantAuthFlowTest extends TestCase
             ->postJson('/api/auth/send-otp', ['phone' => '09120000011'])
             ->assertOk();
 
-        $code = Cache::get('otp:09120000011');
+        $code = Cache::get('otp:login:main:09120000011')['code'];
 
         $response = $this->withHeaders(['X-Platform' => 'main'])
             ->postJson('/api/auth/verify-otp', ['phone' => '09120000011', 'code' => $code]);
@@ -147,6 +147,31 @@ class TenantAuthFlowTest extends TestCase
         $this->assertSame('pending', $user->identity_verification_status);
     }
 
+    public function test_otp_attempt_budget_is_shared_across_ips_and_bound_to_the_platform(): void
+    {
+        $this->mockSms();
+        $phone = '09120000040';
+        $this->withHeader('X-Platform', 'main')->postJson('/api/auth/send-otp', ['phone' => $phone])->assertOk();
+        $key = 'otp:login:main:'.$phone;
+        $validCode = Cache::get($key)['code'];
+        $wrongCode = $validCode === '00000' ? '00001' : '00000';
+
+        $this->withHeader('X-Platform', 'nopay')->postJson('/api/auth/verify-otp', [
+            'phone' => $phone, 'code' => $validCode,
+        ])->assertUnprocessable();
+        $this->assertSame(5, Cache::get($key)['remaining']);
+
+        $this->withHeader('X-Platform', 'main');
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.'.$attempt])
+                ->postJson('/api/auth/verify-otp', ['phone' => $phone, 'code' => $wrongCode])
+                ->assertUnprocessable();
+        }
+
+        $this->postJson('/api/auth/verify-otp', ['phone' => $phone, 'code' => $validCode])->assertUnprocessable();
+        $this->assertSame(0, Cache::get($key)['remaining']);
+    }
+
     public function test_existing_user_otp_login_does_not_send_welcome_message(): void
     {
         Queue::fake();
@@ -157,7 +182,7 @@ class TenantAuthFlowTest extends TestCase
         $this->mockSms();
 
         $this->postJson('/api/auth/send-otp', ['phone' => $user->phone])->assertOk();
-        $code = Cache::get('otp:'.$user->phone);
+        $code = Cache::get('otp:login:main:'.$user->phone)['code'];
 
         $response = $this->postJson('/api/auth/verify-otp', ['phone' => $user->phone, 'code' => $code])
             ->assertOk()
@@ -185,7 +210,7 @@ class TenantAuthFlowTest extends TestCase
         $response = $this->postJson('/api/auth/send-otp', ['phone' => '09120000030']);
 
         $response->assertStatus(503)->assertJsonPath('error_code', 'SMS_OUTCOME_UNKNOWN');
-        $this->assertMatchesRegularExpression('/^\d{5}$/', Cache::get('otp:09120000030'));
+        $this->assertMatchesRegularExpression('/^\d{5}$/', Cache::get('otp:login:main:09120000030')['code']);
     }
 
     public function test_otp_provider_failure_returns_a_controlled_response_and_clears_the_code(): void
@@ -200,7 +225,7 @@ class TenantAuthFlowTest extends TestCase
         $response = $this->postJson('/api/auth/send-otp', ['phone' => '09120000031']);
 
         $response->assertStatus(503)->assertJsonPath('error_code', 'SMS_FAILED');
-        $this->assertNull(Cache::get('otp:09120000031'));
+        $this->assertNull(Cache::get('otp:login:main:09120000031'));
     }
 
     public function test_change_phone_transport_exception_returns_a_usable_token_and_keeps_the_code_valid(): void
@@ -209,7 +234,7 @@ class TenantAuthFlowTest extends TestCase
         Log::shouldReceive('error')->zeroOrMoreTimes();
 
         $plainToken = 'profile-token-for-change-phone';
-        User::factory()->create([
+        $user = User::factory()->create([
             'phone' => '09120000032',
             'platform' => 'main',
             'api_token' => $plainToken,
@@ -228,8 +253,8 @@ class TenantAuthFlowTest extends TestCase
             ->postJson('/api/profile/change-phone/send-otp', ['phone' => '09120000033']);
 
         $response->assertStatus(503)->assertJsonPath('error_code', 'SMS_OUTCOME_UNKNOWN');
-        $this->assertMatchesRegularExpression('/^\d{5}$/', Cache::get('change_phone_otp:09120000033'));
-        $this->assertSame('09120000033', Cache::get('change_phone_token:'.$response->json('token')));
+        $this->assertMatchesRegularExpression('/^\d{5}$/', Cache::get('otp:change-phone:main:'.$user->id.':09120000033')['code']);
+        $this->assertSame('09120000033', Cache::get('change_phone_token:'.$response->json('token'))['phone']);
     }
 
     public function test_shahkar_verify_returns_birth_date_mismatch_when_identity_api_returns_404(): void
@@ -241,7 +266,7 @@ class TenantAuthFlowTest extends TestCase
             ->postJson('/api/auth/send-otp', ['phone' => '09120000099'])
             ->assertOk();
 
-        $code = Cache::get('otp:09120000099');
+        $code = Cache::get('otp:login:main:09120000099')['code'];
 
         $response = $this->withHeaders(['X-Platform' => 'main'])
             ->postJson('/api/auth/verify-otp', ['phone' => '09120000099', 'code' => $code]);
@@ -291,7 +316,7 @@ class TenantAuthFlowTest extends TestCase
             ->postJson('/api/auth/send-otp', ['phone' => '09120000020'])
             ->assertOk();
 
-        $code = Cache::get('otp:09120000020');
+        $code = Cache::get('otp:login:nopay:09120000020')['code'];
 
         $response = $this->withHeaders(['X-Platform' => 'nopay'])
             ->postJson('/api/auth/verify-otp', ['phone' => '09120000020', 'code' => $code]);
@@ -352,7 +377,7 @@ class TenantAuthFlowTest extends TestCase
             ->postJson('/api/auth/send-otp', ['phone' => '09120000022'])
             ->assertOk();
 
-        $code = Cache::get('otp:09120000022');
+        $code = Cache::get('otp:login:nopay:09120000022')['code'];
 
         $response = $this->withHeaders(['X-Platform' => 'nopay'])
             ->postJson('/api/auth/verify-otp', ['phone' => '09120000022', 'code' => $code]);

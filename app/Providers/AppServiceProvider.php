@@ -178,13 +178,25 @@ class AppServiceProvider extends ServiceProvider
         Schedule::command('hesabfa:recalculate-reserved')->dailyAt('03:00')->withoutOverlapping();
 
         RateLimiter::for('otp', function (Request $request) {
-            // In production, key by phone so one user's OTP requests don't
-            // exhaust a shared key (all users behind Nginx share one IP).
             $phone = $request->input('phone');
+            $key = is_string($phone) && preg_match('/^09[0-9]{9}$/D', $phone) ? $phone : $request->ip();
 
-            return Limit::perHour(5)->by($phone ?: $request->ip())->response(function () {
+            return Limit::perHour(5)->by($key)->response(function () {
                 return response()->json(['message' => 'تعداد درخواست‌ها بیش از حد مجاز است، لطفاً بعداً تلاش کنید'], 429);
             });
+        });
+
+        RateLimiter::for('otp-verify', function (Request $request) {
+            $phone = $request->input('phone');
+            $key = is_string($phone) && preg_match('/^09[0-9]{9}$/D', $phone) ? $phone : $request->ip();
+
+            return Limit::perMinute(10)->by($key);
+        });
+
+        RateLimiter::for('phone-change-verify', function (Request $request) {
+            $user = $request->user('api');
+
+            return Limit::perHour(5)->by($user ? 'user:'.$user->id : $request->ip());
         });
 
         RateLimiter::for('shahkar', function (Request $request) {
@@ -192,7 +204,9 @@ class AppServiceProvider extends ServiceProvider
             // falling back to IP. Prevents a shared Nginx IP blocking everyone.
             $nationalCode = $request->input('national_code');
 
-            return Limit::perHour(5)->by($nationalCode ?: $request->ip())->response(function () {
+            $key = is_string($nationalCode) && preg_match('/^[0-9]{10}$/D', $nationalCode) ? $nationalCode : $request->ip();
+
+            return Limit::perHour(5)->by($key)->response(function () {
                 return response()->json(['message' => 'تعداد درخواست‌ها بیش از حد مجاز است، لطفاً بعداً تلاش کنید'], 429);
             });
         });

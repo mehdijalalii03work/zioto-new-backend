@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\StorefrontHtml;
 use Illuminate\Http\JsonResponse;
 use Modules\Blog\Models\BlogCategory;
 use Modules\Blog\Models\BlogPost;
@@ -20,7 +21,7 @@ class BlogController extends Controller
 
     private function formatPost(BlogPost $post): array
     {
-        $content = $this->sanitize($post->content);
+        $content = StorefrontHtml::sanitize($post->content ?? '');
 
         $media = $post->getFirstMedia('featured-image');
         $imageUrl = $media ? $media->getUrl() : null;

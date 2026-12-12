@@ -11,6 +11,7 @@ use App\Jobs\SendWelcomeSms;
 use App\Models\User;
 use App\Services\ShahkarService;
 use App\Services\SmsIrService;
+use App\Support\OtpChallenge;
 use App\Support\Platform;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -22,8 +23,6 @@ use Throwable;
 
 class OtpController extends Controller
 {
-    private const OTP_TTL = 180;
-
     private const SHAHKAR_TOKEN_TTL = 1800;
 
     public function __construct(
@@ -34,11 +33,12 @@ class OtpController extends Controller
     public function send(SendOtpRequest $request): JsonResponse
     {
         $phone = $request->input('phone');
-        $key = "otp:{$phone}";
+        $platform = Platform::fromRequest($request);
+        $key = "otp:login:{$platform}:{$phone}";
 
-        $code = str_pad((string) random_int(0, 99999), 5, '0', STR_PAD_LEFT);
+        $code = OtpChallenge::issue($key);
 
-        if (! Cache::add($key, $code, self::OTP_TTL)) {
+        if ($code === null) {
             return response()->json([
                 'message' => 'کد تایید قبلی هنوز معتبر است، لطفاً پس از ۳ دقیقه دوباره تلاش کنید',
                 'error_code' => 'OTP_STILL_VALID',
@@ -64,7 +64,7 @@ class OtpController extends Controller
         }
 
         if (! $sent) {
-            Cache::forget($key);
+            OtpChallenge::discard($key, $code);
 
             return response()->json([
                 'message' => 'ارسال پیامک با مشکل مواجه شد، لطفا دقایقی دیگر تلاش کنید',
@@ -81,20 +81,16 @@ class OtpController extends Controller
     {
         $phone = $request->input('phone');
         $code = $request->input('code');
-        $key = "otp:{$phone}";
+        $platform = Platform::fromRequest($request);
+        $key = "otp:login:{$platform}:{$phone}";
 
-        $stored = Cache::get($key);
-
-        if (! $stored || $stored !== $code) {
+        if (! OtpChallenge::consume($key, $code)) {
             return response()->json([
                 'message' => 'کد تایید نامعتبر یا منقضی شده است',
                 'error_code' => 'OTP_INVALID',
             ], 422);
         }
 
-        Cache::forget($key);
-
-        $platform = Platform::fromRequest($request);
         $user = User::withoutTenantScope()->where('phone', $phone)->where('platform', $platform)->first();
 
         if ($user) {
@@ -115,7 +111,6 @@ class OtpController extends Controller
         }
 
         $token = Str::random(64);
-        $platform = Platform::fromRequest($request);
         Cache::put("shahkar_register_token:{$token}", ['phone' => $phone, 'platform' => $platform], self::SHAHKAR_TOKEN_TTL);
 
         return response()->json([
@@ -133,8 +128,19 @@ class OtpController extends Controller
         $firstName = trim($request->input('first_name'));
         $lastName = trim($request->input('last_name'));
 
-        $registerData = Cache::pull("shahkar_register_token:{$token}");
-        $phone = is_array($registerData) ? ($registerData['phone'] ?? null) : $registerData;
+        $platform = Platform::fromRequest($request);
+        $key = "shahkar_register_token:{$token}";
+        $registerData = Cache::lock($key.':lock', 10)->get(function () use ($key, $platform): ?array {
+            $data = Cache::get($key);
+            if (! is_array($data) || ($data['platform'] ?? null) !== $platform) {
+                return null;
+            }
+
+            Cache::forget($key);
+
+            return $data;
+        });
+        $phone = $registerData['phone'] ?? null;
 
         if (! $phone) {
             return response()->json([
@@ -145,7 +151,6 @@ class OtpController extends Controller
 
         // The platform is bound to the registration token so a user can
         // register on main and nopay independently with the same phone.
-        $platform = is_array($registerData) ? ($registerData['platform'] ?? 'main') : Platform::fromRequest($request);
         $existingUser = User::withoutTenantScope()
             ->where('national_code', $nationalCode)
             ->where('platform', $platform)

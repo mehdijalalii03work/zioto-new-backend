@@ -246,9 +246,9 @@ class PaymentDriversTest extends TestCase
         $settings = array_merge($this->config['drivers']['nopay'], [
             'apiBaseUrl' => 'https://op-cpg-wrapper.bmicc.ir:44377/WEBAPIWrapper/ConsumerExternalWebapiWrapper/',
             'username' => 'sawiss',
-            'password' => 'Ss@123456',
-            'publicKey' => 'WtX3qPVc1lrHX/+ug9iILQ==',
-            'privateKey' => 'd48mRc+Szge4lZoDr86Q5Q==',
+            'password' => 'test-pass',
+            'publicKey' => base64_encode(str_repeat('i', 16)),
+            'privateKey' => base64_encode(str_repeat('k', 16)),
             'merchantNumber' => '2200053',
             'cellNumber' => '09124055697',
             'callbackUrl' => 'https://example.com/callback',
@@ -292,10 +292,10 @@ class PaymentDriversTest extends TestCase
         $this->assertSame('https://example.com/callback', $sentBody['returnURL']);
 
         // password must be AES-encrypted (base64), never the plain value
-        $this->assertNotSame('Ss@123456', $sentBody['servicePassword']);
+        $this->assertNotSame('test-pass', $sentBody['servicePassword']);
         $this->assertMatchesRegularExpression('/^[A-Za-z0-9+\/]+=*$/', $sentBody['servicePassword']);
 
-        // AES-128-CBC: one 16-byte block after PKCS7 padding (plaintext "Ss@123456" is 9 bytes)
+        // AES-128-CBC: one 16-byte block after PKCS7 padding (nine-byte fixture)
         $this->assertSame(16, strlen(base64_decode($sentBody['servicePassword'])));
     }
 
@@ -305,9 +305,9 @@ class PaymentDriversTest extends TestCase
             'apiBaseUrl' => 'https://op-cpg-wrapper.bmicc.ir:44377/WEBAPIWrapper/ConsumerExternalWebapiWrapper',
             'requestFormat' => 'wrapper',
             'username' => 'sawiss',
-            'password' => 'Ss@123456',
-            'publicKey' => 'WtX3qPVc1lrHX/+ug9iILQ==',
-            'privateKey' => 'd48mRc+Szge4lZoDr86Q5Q==',
+            'password' => 'test-pass',
+            'publicKey' => base64_encode(str_repeat('i', 16)),
+            'privateKey' => base64_encode(str_repeat('k', 16)),
             'merchantNumber' => '2200053',
             'cellNumber' => '09124055697',
             'callbackUrl' => 'https://example.com/callback',
@@ -344,9 +344,9 @@ class PaymentDriversTest extends TestCase
         $settings = array_merge($this->config['drivers']['nopay'], [
             'apiBaseUrl' => 'https://op-cpg-wrapper.bmicc.ir:44377/WEBAPIWrapper/ConsumerExternalWebapiWrapper',
             'username' => 'sawiss',
-            'password' => 'Ss@123456',
-            'publicKey' => 'WtX3qPVc1lrHX/+ug9iILQ==',
-            'privateKey' => 'd48mRc+Szge4lZoDr86Q5Q==',
+            'password' => 'test-pass',
+            'publicKey' => base64_encode(str_repeat('i', 16)),
+            'privateKey' => base64_encode(str_repeat('k', 16)),
             'merchantNumber' => '2200053',
             'cellNumber' => '',
             'callbackUrl' => 'https://example.com/callback',
@@ -379,9 +379,9 @@ class PaymentDriversTest extends TestCase
         $settings = array_merge($this->config['drivers']['nopay'], [
             'apiBaseUrl' => 'https://op-cpg-wrapper.bmicc.ir:44377/WEBAPIWrapper/ConsumerExternalWebapiWrapper',
             'username' => 'sawiss',
-            'password' => 'Ss@123456',
-            'publicKey' => 'WtX3qPVc1lrHX/+ug9iILQ==',
-            'privateKey' => 'd48mRc+Szge4lZoDr86Q5Q==',
+            'password' => 'test-pass',
+            'publicKey' => base64_encode(str_repeat('i', 16)),
+            'privateKey' => base64_encode(str_repeat('k', 16)),
             'merchantNumber' => '2200053',
             'cellNumber' => '09124055697',
             'callbackUrl' => 'https://example.com/callback',
@@ -413,9 +413,9 @@ class PaymentDriversTest extends TestCase
         $settings = array_merge($this->config['drivers']['nopay'], [
             'apiBaseUrl' => 'https://op-cpg-wrapper.bmicc.ir:44377/WEBAPIWrapper/ConsumerExternalWebapiWrapper',
             'username' => 'sawiss',
-            'password' => 'Ss@123456',
-            'publicKey' => 'WtX3qPVc1lrHX/+ug9iILQ==',
-            'privateKey' => 'd48mRc+Szge4lZoDr86Q5Q==',
+            'password' => 'test-pass',
+            'publicKey' => base64_encode(str_repeat('i', 16)),
+            'privateKey' => base64_encode(str_repeat('k', 16)),
             'merchantNumber' => '2200053',
             'cellNumber' => '09124055697',
             'callbackUrl' => 'https://example.com/callback',
@@ -459,9 +459,9 @@ class PaymentDriversTest extends TestCase
         $settings = array_merge($this->config['drivers']['nopay'], [
             'apiBaseUrl' => 'https://op-cpg-wrapper.bmicc.ir:44377/WEBAPIWrapper/ConsumerExternalWebapiWrapper',
             'username' => 'sawiss',
-            'password' => 'Ss@123456',
-            'publicKey' => 'WtX3qPVc1lrHX/+ug9iILQ==',
-            'privateKey' => 'd48mRc+Szge4lZoDr86Q5Q==',
+            'password' => 'test-pass',
+            'publicKey' => base64_encode(str_repeat('i', 16)),
+            'privateKey' => base64_encode(str_repeat('k', 16)),
             'merchantNumber' => '2200053',
             'cellNumber' => '09124055697',
             'callbackUrl' => 'https://example.com/callback',

@@ -15,7 +15,7 @@ class VerifyOtpRequest extends FormRequest
     {
         return [
             'phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
-            'code' => ['required', 'string', 'size:5'],
+            'code' => ['required', 'string', 'size:5', 'regex:/^[0-9]{5}$/D'],
         ];
     }
 

@@ -1,10 +1,8 @@
 *.log
 .DS_Store
 .env
-.env.backup
-.env.save
-.env.save.*
-.env.production
+.env.*
+!.env.example
 .phpactor.json
 .phpunit.result.cache
 /.codex
@@ -36,3 +34,5 @@ tui.heapsnapshot
 
 # Superpowers SDD scratch (per-plan ledger, briefs, review packages)
 .superpowers/
+
+/database/backups/

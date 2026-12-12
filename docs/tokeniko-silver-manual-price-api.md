@@ -56,7 +56,7 @@
 curl --request POST 'https://api.example.com/api/tokeniko/pricing/silver9999-manual' \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --header 'Authorization: Bearer your_shared_secret_here' \
+  --header "Authorization: ${TOKENIKO_WEBHOOK_SECRET}" \
   --data '{"price_rial":5130000}'
 ```
 

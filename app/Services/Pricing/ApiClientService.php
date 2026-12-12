@@ -552,7 +552,11 @@ class ApiClientService
 
     private function fetchPersianApi(): array
     {
-        $url = (string) config('zioto-pricing.persian_api.url');
+        $url = trim((string) config('zioto-pricing.persian_api.url', ''));
+        if ($url === '') {
+            return [];
+        }
+
         $token = trim((string) config('zioto-pricing.persian_api.token', ''));
 
         try {

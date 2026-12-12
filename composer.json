@@ -8,10 +8,10 @@
     "require": {
         "php": "^8.3",
         "ariaieboy/filament-jalali": "^3.0",
-        "filament/filament": "^5.0",
+        "filament/filament": "^5.12.1",
         "filament/spatie-laravel-media-library-plugin": "^5.0",
         "intervention/image": "^4.2",
-        "laravel/framework": "^13.8",
+        "laravel/framework": "^13.46",
         "laravel/pulse": "^1.7",
         "laravel/reverb": "^1.10",
         "laravel/tinker": "^3.0",
@@ -111,6 +111,9 @@
             "pestphp/pest-plugin": true,
             "php-http/discovery": true,
             "wikimedia/composer-merge-plugin": true
+        },
+        "platform": {
+            "php": "8.3.0"
         }
     },
     "minimum-stability": "stable",
