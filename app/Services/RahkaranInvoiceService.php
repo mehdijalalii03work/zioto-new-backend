@@ -325,11 +325,99 @@ class RahkaranInvoiceService
         }
 
         $customerId = $this->rahkaran->findCustomerIdByNationalId($nationalId);
-        if (! $customerId) {
-            throw new RuntimeException('مشتری با این کد ملی در راهکاران پیدا نشد.');
+        if ($customerId !== null) {
+            return $customerId;
         }
 
-        return $customerId;
+        return $this->rahkaran->findOrCreateCustomerByNationalId($nationalId, $this->customerPayload($order, $nationalId));
+    }
+
+    private function customerPayload(Order $order, string $nationalId): array
+    {
+        $user = $order->user;
+        $address = $order->address;
+        if (! $address) {
+            throw new RuntimeException('برای ساخت مشتری راهکاران، نشانی سفارش لازم است.');
+        }
+
+        $regionalDivisionRef = ($this->settings->get('regional_division_refs') ?? [])[$address->city_id]
+            ?? $this->settings->get('default_regional_division_ref');
+        $regionalDivisionRef = filter_var($regionalDivisionRef, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($regionalDivisionRef === false) {
+            throw new RuntimeException("ناحیهٔ راهکاران برای شهر {$address->city_id} تنظیم نشده است.");
+        }
+
+        $firstName = $this->normalizePersianText(trim((string) ($user?->first_name ?? '')));
+        $lastName = $this->normalizePersianText(trim((string) ($user?->last_name ?? '')));
+        if ($firstName === '' && $lastName === '') {
+            $receiverName = $this->normalizePersianText(trim((string) ($address->receiver_name ?: $user?->name)));
+            $nameParts = preg_split('/\s+/u', $receiverName, 2) ?: [];
+            $firstName = $nameParts[0] ?? '';
+            $lastName = $nameParts[1] ?? '';
+        }
+        if ($firstName === '' || $lastName === '') {
+            throw new RuntimeException('نام و نام خانوادگی مشتری برای ساخت حساب راهکاران کامل نیست.');
+        }
+
+        $salesOfficeId = filter_var($this->settings->get('sales_office_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $currencyId = filter_var($this->settings->get('currency_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($salesOfficeId === false || $currencyId === false) {
+            throw new RuntimeException('شناسه مرکز فروش و ارز راهکاران باید برای ایجاد مشتری تنظیم شوند.');
+        }
+
+        $now = now();
+        $date = '/Date('.$now->getTimestampMs().'+0330)/';
+        $phone = (string) ($address->receiver_phone ?: $user?->phone);
+
+        return [
+            'Addresses' => [[
+                'Details' => $this->normalizePersianText($address->full_address),
+                'Email' => $user?->email,
+                'Fax' => null,
+                'IsDefault' => true,
+                'Location' => [
+                    'Latitude' => $address->latitude,
+                    'Longitude' => $address->longitude,
+                ],
+                'Name' => $this->normalizePersianText((string) ($address->label ?: 'آدرس اصلی')),
+                'RegionalDivisionRef' => $regionalDivisionRef,
+                'Tel' => $phone,
+                'Type' => 3,
+                'ZipCode' => $address->postal_code,
+            ]],
+            'CurrencyRef' => $currencyId,
+            'DeclarationDate' => $date,
+            'EconomicCode' => null,
+            'ExchangeCode' => null,
+            'IsExportCustomer' => false,
+            'Number' => null,
+            'Party' => [
+                'BirthCertificateNumber' => null,
+                'BirthDate' => null,
+                'CompanyName' => '',
+                'CompanyRegisterationCode' => null,
+                'FatherName' => $user?->father_name ? $this->normalizePersianText($user->father_name) : null,
+                'FidaRegistration' => null,
+                'FirstName' => $firstName,
+                'LastName' => $lastName,
+                'Mobile' => $phone,
+                'NationalID' => $nationalId,
+                'Type' => 0,
+            ],
+            'SalesOfficeIDs' => [$salesOfficeId],
+            'SecondCode' => null,
+            'Type' => 1,
+        ];
+    }
+
+    private function normalizePersianText(string $text): string
+    {
+        return strtr($text, [
+            'ي' => 'ی',
+            'ى' => 'ی',
+            'ك' => 'ک',
+            'ة' => 'ه',
+        ]);
     }
 
     private function ensureCustomerAddress(Order $order, int $customerId): ?int

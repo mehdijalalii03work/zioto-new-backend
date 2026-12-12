@@ -135,10 +135,64 @@ class RahkaranService
 
     public function findCustomerIdByNationalId(string $nationalId): ?int
     {
+        $nationalId = $this->normalizeNationalId($nationalId);
+        if ($nationalId === '') {
+            return null;
+        }
+
         $result = $this->callBusinessRule('وب سرویس فراخوانی شناسه مشتری با کد ملی', ['NationalID' => $nationalId]);
         $customerId = $result['CustomerID'] ?? $result[0]['CustomerID'] ?? null;
 
         return $customerId ? (int) $customerId : null;
+    }
+
+    public function findOrCreateCustomerByNationalId(string $nationalId, array $customer): int
+    {
+        $nationalId = $this->normalizeNationalId($nationalId);
+        if ($nationalId === '') {
+            throw new RuntimeException('کد ملی مشتری برای ساخت حساب راهکاران معتبر نیست.');
+        }
+
+        return Cache::lock('rahkaran:customer:'.hash('sha256', $nationalId), 60)->block(30, function () use ($nationalId, $customer): int {
+            $customerId = $this->findCustomerIdByNationalId($nationalId);
+            if ($customerId !== null) {
+                return $customerId;
+            }
+
+            try {
+                $response = $this->post($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/PlaceCustomer'), $customer);
+                $result = $this->decode($response->throw()->json());
+                $customerId = $result['CustomerID'] ?? $result[0]['CustomerID'] ?? null;
+                if (is_numeric($customerId) && (int) $customerId > 0) {
+                    return (int) $customerId;
+                }
+            } catch (\Throwable $exception) {
+                // A timeout can happen after Rahkaran has created the customer.
+                $customerId = $this->findCustomerIdByNationalId($nationalId);
+                if ($customerId !== null) {
+                    return $customerId;
+                }
+
+                throw $exception;
+            }
+
+            $customerId = $this->findCustomerIdByNationalId($nationalId);
+            if ($customerId !== null) {
+                return $customerId;
+            }
+
+            throw new RuntimeException('راهکاران مشتری را ایجاد کرد اما شناسه مشتری برنگرداند.');
+        });
+    }
+
+    private function normalizeNationalId(string $nationalId): string
+    {
+        return preg_replace('/\D/u', '', strtr(trim($nationalId), [
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        ])) ?? '';
     }
 
     public function findShippingAddressId(int $customerId, string $details, string $postalCode): ?int
