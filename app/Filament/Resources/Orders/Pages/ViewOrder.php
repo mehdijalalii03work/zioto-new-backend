@@ -419,53 +419,6 @@ class ViewOrder extends ViewRecord
                                             ->extraAttributes(['class' => 'order-logistics-actions']),
                                     ]),
 
-                                Section::make('وضعیت راهکاران')
-                                    ->icon('heroicon-o-building-library')
-                                    ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_status)
-                                        || filled($record->rahkaran_invoice_id) || $record->rahkaranInvoices->isNotEmpty())
-                                    ->afterHeader([
-                                        Text::make(fn (Order $record): string => $this->rahkaranSummary($record))
-                                            ->badge()
-                                            ->color(fn (Order $record): string => $this->rahkaranStatusColor($record->rahkaran_sync_status)),
-                                    ])
-                                    ->schema([
-                                        TextEntry::make('rahkaran_invoice_id')->label('شناسه فاکتور قبلی راهکاران')
-                                            ->copyable()
-                                            ->visible(fn (Order $record): bool => filled($record->rahkaran_invoice_id)),
-                                        TextEntry::make('rahkaran_sync_error')
-                                            ->label('خطای ارسال')
-                                            ->color('danger')
-                                            ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_error)
-                                                && ! $record->rahkaranInvoices->contains('last_error', $record->rahkaran_sync_error)),
-                                        RepeatableEntry::make('rahkaranInvoices')
-                                            ->label('فاکتورهای راهکاران')
-                                            ->visible(fn (Order $record): bool => $record->rahkaranInvoices->isNotEmpty())
-                                            ->table([
-                                                TableColumn::make('حوزه فروش'),
-                                                TableColumn::make('شناسه فاکتور راهکاران'),
-                                                TableColumn::make('وضعیت ثبت'),
-                                                TableColumn::make('سریال‌ها'),
-                                            ])
-                                            ->schema([
-                                                TextEntry::make('sales_area_id')->hiddenLabel()
-                                                    ->formatStateUsing(fn (int $state): string => $this->rahkaranAreaLabel($state))
-                                                    ->belowContent(fn (RahkaranInvoice $record): ?Text => filled($record->last_error)
-                                                        ? Text::make($record->last_error)->color('danger')
-                                                        : null),
-                                                TextEntry::make('remote_id')->hiddenLabel()->placeholder('در انتظار ثبت')->copyable(),
-                                                TextEntry::make('status')->hiddenLabel()->badge()
-                                                    ->formatStateUsing(fn (string $state): string => $this->rahkaranStatusLabel($state))
-                                                    ->color(fn (string $state): string => $this->rahkaranStatusColor($state)),
-                                                TextEntry::make('serial_status')->hiddenLabel()->badge()
-                                                    ->formatStateUsing(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
-                                                        ? 'نیاز ندارد'
-                                                        : $this->rahkaranStatusLabel($state))
-                                                    ->color(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
-                                                        ? 'gray'
-                                                        : $this->rahkaranStatusColor($state)),
-                                            ]),
-                                    ]),
-
                                 Section::make('یادداشت‌ها')
                                     ->icon('heroicon-o-document-text')
                                     ->schema([
@@ -565,6 +518,53 @@ class ViewOrder extends ViewRecord
                                                     ->label('تخفیف واوچر')
                                                     ->formatStateUsing(fn ($state): string => $state ? number_format($state).' تومان' : '—'),
                                             ]),
+                                    ]),
+                            ]),
+                        Section::make('وضعیت راهکاران')
+                            ->icon('heroicon-o-building-library')
+                            ->columnSpanFull()
+                            ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_status)
+                                || filled($record->rahkaran_invoice_id) || $record->rahkaranInvoices->isNotEmpty())
+                            ->afterHeader([
+                                Text::make(fn (Order $record): string => $this->rahkaranSummary($record))
+                                    ->badge()
+                                    ->color(fn (Order $record): string => $this->rahkaranStatusColor($record->rahkaran_sync_status)),
+                            ])
+                            ->schema([
+                                TextEntry::make('rahkaran_invoice_id')->label('شناسه فاکتور قبلی راهکاران')
+                                    ->copyable()
+                                    ->visible(fn (Order $record): bool => filled($record->rahkaran_invoice_id)),
+                                TextEntry::make('rahkaran_sync_error')
+                                    ->label('خطای ارسال')
+                                    ->color('danger')
+                                    ->visible(fn (Order $record): bool => filled($record->rahkaran_sync_error)
+                                        && ! $record->rahkaranInvoices->contains('last_error', $record->rahkaran_sync_error)),
+                                RepeatableEntry::make('rahkaranInvoices')
+                                    ->label('فاکتورهای راهکاران')
+                                    ->visible(fn (Order $record): bool => $record->rahkaranInvoices->isNotEmpty())
+                                    ->table([
+                                        TableColumn::make('حوزه فروش'),
+                                        TableColumn::make('شناسه فاکتور راهکاران'),
+                                        TableColumn::make('وضعیت ثبت'),
+                                        TableColumn::make('سریال‌ها'),
+                                    ])
+                                    ->schema([
+                                        TextEntry::make('sales_area_id')->hiddenLabel()
+                                            ->formatStateUsing(fn (int $state): string => $this->rahkaranAreaLabel($state))
+                                            ->belowContent(fn (RahkaranInvoice $record): ?Text => filled($record->last_error)
+                                                ? Text::make($record->last_error)->color('danger')
+                                                : null),
+                                        TextEntry::make('remote_id')->hiddenLabel()->placeholder('در انتظار ثبت')->copyable(),
+                                        TextEntry::make('status')->hiddenLabel()->badge()
+                                            ->formatStateUsing(fn (string $state): string => $this->rahkaranStatusLabel($state))
+                                            ->color(fn (string $state): string => $this->rahkaranStatusColor($state)),
+                                        TextEntry::make('serial_status')->hiddenLabel()->badge()
+                                            ->formatStateUsing(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
+                                                ? 'نیاز ندارد'
+                                                : $this->rahkaranStatusLabel($state))
+                                            ->color(fn (string $state, RahkaranInvoice $record): string => empty($record->tracking_factors)
+                                                ? 'gray'
+                                                : $this->rahkaranStatusColor($state)),
                                     ]),
                             ]),
                     ]),
