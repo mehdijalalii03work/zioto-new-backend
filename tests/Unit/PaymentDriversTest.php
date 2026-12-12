@@ -452,7 +452,9 @@ class PaymentDriversTest extends TestCase
         $this->assertSame('TXN-FROM-INVOICE', $sentBody['token']);
     }
 
-    public function test_nopay_verify_throws_when_not_approved(): void
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['false'])]
+    public function test_nopay_verify_throws_when_not_approved(bool|string $approval): void
     {
         $settings = array_merge($this->config['drivers']['nopay'], [
             'apiBaseUrl' => 'https://op-cpg-wrapper.bmicc.ir:44377/WEBAPIWrapper/ConsumerExternalWebapiWrapper',
@@ -473,7 +475,7 @@ class PaymentDriversTest extends TestCase
                 'entity' => [
                     'RefNumber' => '',
                     'OrderID' => 0,
-                    'IsApproved' => false,
+                    'IsApproved' => $approval,
                 ],
                 'Notification' => ['Errors' => [], 'HasErrors' => false],
             ],

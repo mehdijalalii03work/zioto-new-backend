@@ -14,11 +14,16 @@ class Payment extends Model
 {
     use HasFactory, HasTenantScope, SoftDeletes;
 
+    public const AWAITING_VERIFICATION = 'awaiting_verify';
+
+    protected $hidden = ['merchant_attempt_id'];
+
     protected $fillable = [
         'user_id',
         'order_id',
         'platform',
         'transaction_id',
+        'merchant_attempt_id',
         'amount',
         'payment_method',
         'status',

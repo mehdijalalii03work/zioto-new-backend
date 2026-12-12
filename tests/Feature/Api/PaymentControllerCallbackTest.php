@@ -39,6 +39,7 @@ class PaymentControllerCallbackTest extends TestCase
             'user_id' => $order->user_id,
             'order_id' => $order->id,
             'transaction_id' => 'test-txn-'.uniqid(),
+            'merchant_attempt_id' => (string) \Illuminate\Support\Str::uuid(),
             'amount' => $amount,
             'payment_method' => 'online',
             'gateway' => $gateway,
@@ -49,7 +50,7 @@ class PaymentControllerCallbackTest extends TestCase
         return [$order, $payment];
     }
 
-    public function test_parsian_non_zero_status_marks_failed_without_calling_verify(): void
+    public function test_parsian_non_zero_status_leaves_attempt_unchanged(): void
     {
         [$order, $payment] = $this->makeOrderWithPendingPayment('parsian');
         Queue::fake([SendOrderSms::class]);
@@ -66,13 +67,13 @@ class PaymentControllerCallbackTest extends TestCase
         $payment->refresh();
         $order->refresh();
 
-        $this->assertSame('failed', $payment->status);
-        $this->assertSame('failed', $order->payment_status);
+        $this->assertSame('pending', $payment->status);
+        $this->assertSame('pending', $order->payment_status);
         Queue::assertNotPushed(SendOrderSms::class);
     }
 
     #[RunInSeparateProcess]
-    public function test_generic_verify_exception_marks_failed_not_pending(): void
+    public function test_generic_verify_exception_holds_attempt_for_reconciliation(): void
     {
         [$order, $payment] = $this->makeOrderWithPendingPayment('digipay');
         $order->user->update(['phone' => '09120000000']);
@@ -81,11 +82,15 @@ class PaymentControllerCallbackTest extends TestCase
         $mock->shouldReceive('via')->andReturnSelf();
         $mock->shouldReceive('amount')->andReturnSelf();
         $mock->shouldReceive('transactionId')->andReturnSelf();
+        $mock->shouldReceive('detail')->andReturnSelf();
         $mock->shouldReceive('verify')->andThrow(
             new \RuntimeException('Undefined property: stdClass::$Message')
         );
 
         $response = $this->post("/api/payment/callback/{$order->id}/digipay", [
+            'providerId' => $payment->merchant_attempt_id,
+            'trackingCode' => 'synthetic-tracking',
+            'type' => 11,
             'result' => 'CANCEL',
         ]);
 
@@ -95,9 +100,8 @@ class PaymentControllerCallbackTest extends TestCase
         $payment->refresh();
         $order->refresh();
 
-        $this->assertSame('failed', $payment->status);
-        $this->assertNotSame('pending', $payment->status);
-        $this->assertSame('failed', $order->payment_status);
+        $this->assertSame(Payment::AWAITING_VERIFICATION, $payment->status);
+        $this->assertSame('pending', $order->payment_status);
     }
 
     #[RunInSeparateProcess]
@@ -122,9 +126,13 @@ class PaymentControllerCallbackTest extends TestCase
         $mock->shouldReceive('via')->andReturnSelf();
         $mock->shouldReceive('amount')->andReturnSelf();
         $mock->shouldReceive('transactionId')->andReturnSelf();
+        $mock->shouldReceive('detail')->andReturnSelf();
         $mock->shouldReceive('verify')->andReturn($receipt);
 
         $response = $this->post("/api/payment/callback/{$order->id}/digipay", [
+            'providerId' => $payment->merchant_attempt_id,
+            'trackingCode' => 'synthetic-tracking',
+            'type' => 11,
             'result' => 'SUCCESS',
         ]);
 
@@ -159,9 +167,13 @@ class PaymentControllerCallbackTest extends TestCase
         $mock->shouldReceive('via')->andReturnSelf();
         $mock->shouldReceive('amount')->andReturnSelf();
         $mock->shouldReceive('transactionId')->andReturnSelf();
+        $mock->shouldReceive('detail')->andReturnSelf();
         $mock->shouldReceive('verify')->andReturn($receipt);
 
         $response = $this->post("/api/payment/callback/{$order->id}/digipay", [
+            'providerId' => $payment->merchant_attempt_id,
+            'trackingCode' => 'synthetic-tracking',
+            'type' => 11,
             'result' => 'SUCCESS',
         ]);
 
@@ -206,6 +218,7 @@ class PaymentControllerCallbackTest extends TestCase
         $mock->shouldReceive('via')->andReturnSelf();
         $mock->shouldReceive('amount')->andReturnSelf();
         $mock->shouldReceive('transactionId')->andReturnSelf();
+        $mock->shouldReceive('detail')->andReturnSelf();
         $mock->shouldReceive('verify')->andReturn($receipt);
 
         $response = $this->post("/api/payment/callback/{$order->id}/parsian", [
@@ -224,17 +237,87 @@ class PaymentControllerCallbackTest extends TestCase
         $this->assertSame('confirmed', $order->status);
     }
 
-    public function test_callback_without_pending_payment_but_already_paid_redirects_to_confirm(): void
+    public function test_callback_without_identifier_does_not_claim_attempt(): void
     {
         [$order, $payment] = $this->makeOrderWithPendingPayment('parsian');
-        $payment->update(['status' => 'paid']);
 
-        $response = $this->post("/api/payment/callback/{$order->id}/parsian", [
-            'status' => '0',
-        ]);
+        $this->post("/api/payment/callback/{$order->id}/parsian", ['status' => '0'])
+            ->assertRedirectContains('/checkout');
 
-        $response->assertRedirect();
-        $this->assertStringContainsString('/confirm?order_id='.$order->id, $response->headers->get('Location'));
+        $this->assertSame('pending', $payment->fresh()->status);
+    }
+
+    public function test_callback_cannot_select_an_attempt_for_another_gateway(): void
+    {
+        [$order, $payment] = $this->makeOrderWithPendingPayment('nopay');
+
+        $this->post("/api/payment/callback/{$order->id}/parsian", ['Token' => $payment->transaction_id])
+            ->assertRedirectContains('/checkout');
+
+        $this->assertSame('pending', $payment->fresh()->status);
+    }
+
+    public function test_callback_does_not_verify_a_changed_amount(): void
+    {
+        [$order, $payment] = $this->makeOrderWithPendingPayment('parsian');
+        $order->update(['total_amount' => 200000]);
+
+        $this->post("/api/payment/callback/{$order->id}/parsian", ['Token' => $payment->transaction_id])
+            ->assertRedirectContains('/checkout');
+
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertSame('pending', $order->fresh()->payment_status);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_kamanlend_callback_uses_registered_attempt_and_persisted_amount(): void
+    {
+        [$order, $payment] = $this->makeOrderWithPendingPayment('kamanlend');
+
+        $receipt = new Receipt('kamanlend', 'synthetic-reference');
+        $gateway = Mockery::mock('overload:'.ShetabitPayment::class);
+        $gateway->shouldReceive('via')->with('kamanlend')->andReturnSelf();
+        $gateway->shouldReceive('amount')->with($payment->amount)->andReturnSelf();
+        $gateway->shouldReceive('transactionId')->with($payment->transaction_id)->andReturnSelf();
+        $gateway->shouldReceive('verify')->andReturn($receipt);
+
+        $this->get("/api/payment/callback/{$order->id}/kamanlend?attempt={$payment->merchant_attempt_id}")
+            ->assertRedirectContains('/confirm?order_id='.$order->id);
+
+        $this->assertSame('paid', $payment->fresh()->status);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_callback_holds_verified_receipt_if_order_changes_during_verification(): void
+    {
+        [$order, $payment] = $this->makeOrderWithPendingPayment('parsian');
+        $gateway = Mockery::mock('overload:'.ShetabitPayment::class);
+        $gateway->shouldReceive('via')->with('parsian')->andReturnSelf();
+        $gateway->shouldReceive('amount')->with($payment->amount)->andReturnSelf();
+        $gateway->shouldReceive('transactionId')->with($payment->transaction_id)->andReturnSelf();
+        $gateway->shouldReceive('verify')->andReturnUsing(function () use ($order): Receipt {
+            $order->update(['total_amount' => 200000]);
+
+            return new Receipt('parsian', 'synthetic-reference');
+        });
+
+        $this->post("/api/payment/callback/{$order->id}/parsian", ['Token' => $payment->transaction_id])
+            ->assertRedirectContains('/payment-failed');
+
+        $this->assertSame('pending', $order->fresh()->payment_status);
+        $this->assertSame(Payment::AWAITING_VERIFICATION, $payment->fresh()->status);
+        $this->assertSame('synthetic-reference', $payment->fresh()->gateway_response['reference_id']);
+    }
+
+    public function test_expiration_skips_orders_with_an_unresolved_verification(): void
+    {
+        [$order, $payment] = $this->makeOrderWithPendingPayment('parsian');
+        $order->forceFill(['status' => 'pending', 'created_at' => now()->subMinutes(30)])->save();
+        $payment->update(['status' => Payment::AWAITING_VERIFICATION]);
+
+        $this->artisan('orders:cancel-unpaid')->assertSuccessful();
+
+        $this->assertSame('pending', $order->fresh()->status);
     }
 
     #[RunInSeparateProcess]
@@ -250,9 +333,13 @@ class PaymentControllerCallbackTest extends TestCase
         $mock->shouldReceive('via')->andReturnSelf();
         $mock->shouldReceive('amount')->andReturnSelf();
         $mock->shouldReceive('transactionId')->andReturnSelf();
+        $mock->shouldReceive('detail')->andReturnSelf();
         $mock->shouldReceive('verify')->andReturn($receipt);
 
         $this->post("/api/payment/callback/{$order->id}/digipay", [
+            'providerId' => $payment->merchant_attempt_id,
+            'trackingCode' => 'synthetic-tracking',
+            'type' => 11,
             'result' => 'SUCCESS',
         ]);
 
@@ -261,6 +348,9 @@ class PaymentControllerCallbackTest extends TestCase
         $this->assertSame('paid', $payment->status);
 
         $secondResponse = $this->post("/api/payment/callback/{$order->id}/digipay", [
+            'providerId' => $payment->merchant_attempt_id,
+            'trackingCode' => 'synthetic-tracking',
+            'type' => 11,
             'result' => 'SUCCESS',
         ]);
 
@@ -301,6 +391,7 @@ class PaymentControllerCallbackTest extends TestCase
         $mock->shouldReceive('via')->andReturnSelf();
         $mock->shouldReceive('amount')->andReturnSelf();
         $mock->shouldReceive('transactionId')->andReturnSelf();
+        $mock->shouldReceive('detail')->andReturnSelf();
         $mock->shouldReceive('verify')->andReturn($receipt);
 
         $response = $this->post("/api/payment/callback/{$order->id}/parsian", [
@@ -380,6 +471,7 @@ class PaymentControllerCallbackTest extends TestCase
         $mock->shouldReceive('via')->andReturnSelf();
         $mock->shouldReceive('amount')->andReturnSelf();
         $mock->shouldReceive('transactionId')->andReturnSelf();
+        $mock->shouldReceive('detail')->andReturnSelf();
         $mock->shouldReceive('verify')->andReturn($receipt);
 
         $response = $this->get("/api/payment/callback?tv={$payment->transaction_id}");

@@ -150,7 +150,9 @@ class Nopay extends Driver
             throw new InvalidPaymentException('پاسخ نامعتبر از درگاه nopay');
         }
 
-        $isApproved = (bool) ($entity['IsApproved'] ?? $entity['isApproved'] ?? false);
+        $approval = $entity['IsApproved'] ?? $entity['isApproved'] ?? null;
+        $isApproved = in_array($approval, [true, 1, '1'], true)
+            || (is_string($approval) && strtolower($approval) === 'true');
 
         if (! $isApproved) {
             throw new InvalidPaymentException('پرداخت تایید نشد');

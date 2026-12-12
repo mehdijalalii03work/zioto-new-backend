@@ -12,6 +12,7 @@ use Modules\Order\Models\Order;
 use Modules\Payment\Models\Payment;
 use Modules\Product\Models\Product;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Payment as ShetabitPayment;
 use Tests\TestCase;
 
@@ -55,6 +56,41 @@ class PaymentControllerInitTest extends TestCase
     {
         Mockery::close();
         parent::tearDown();
+    }
+
+    #[RunInSeparateProcess]
+    public function test_init_hides_provider_error_details(): void
+    {
+        $order = Order::factory()->create([
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'total_amount' => 100000,
+        ]);
+
+        $gateway = Mockery::mock('overload:'.ShetabitPayment::class);
+        $gateway->shouldReceive('via')->andReturnSelf();
+        $gateway->shouldReceive('callbackUrl')->andReturnSelf();
+        $gateway->shouldReceive('purchase')
+            ->andThrow(new PurchaseFailedException('synthetic-provider-diagnostic'));
+
+        $this->initAsOrderOwner($order, [
+            'order_id' => $order->id,
+            'gateway' => 'parsian',
+        ])->assertStatus(500)
+            ->assertExactJson([
+                'message' => 'خطا در ایجاد درخواست پرداخت',
+                'error_code' => 'PAYMENT_FAILED',
+            ]);
+    }
+
+    public function test_init_keeps_digipay_disabled_until_explicitly_enabled(): void
+    {
+        config(['payment.drivers.digipay.checkoutEnabled' => false]);
+        $order = Order::factory()->create(['status' => 'pending', 'payment_status' => 'pending']);
+
+        $this->initAsOrderOwner($order, ['order_id' => $order->id, 'gateway' => 'digipay'])
+            ->assertUnprocessable()
+            ->assertJsonPath('error_code', 'GATEWAY_UNAVAILABLE');
     }
 
     public function test_init_rejects_already_paid_order(): void

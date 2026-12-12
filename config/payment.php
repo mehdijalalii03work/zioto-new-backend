@@ -22,6 +22,7 @@ $customConfig = [
             'currency' => 'R',
         ],
         'digipay' => [
+            'checkoutEnabled' => env('DIGIPAY_CHECKOUT_ENABLED', false),
             'apiPaymentUrl' => env('DIGIPAY_API_URL', 'https://api.mydigipay.com'),
             'username' => env('DIGIPAY_USERNAME', ''),
             'password' => env('DIGIPAY_PASSWORD', ''),

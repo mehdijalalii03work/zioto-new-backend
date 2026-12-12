@@ -33,6 +33,7 @@ class CustomDigipayTest extends TestCase
 
     private function makeDriver(Invoice $invoice, array $responses): array
     {
+        $invoice->detail(['trackingCode' => 'TC-123', 'merchantAttemptId' => 'provider-456']);
         $handler = new MockHandler($responses);
         $requests = new \ArrayObject;
 
@@ -66,14 +67,16 @@ class CustomDigipayTest extends TestCase
         $response = new Response(200, [], json_encode([
             'result' => ['status' => 0],
             'trackingCode' => 'TC-123',
+            'providerId' => 'provider-456',
+            'amount' => 100000,
         ]));
 
         [$driver, $requests] = $this->makeDriver($invoice, [$response]);
 
         $this->mockCallbackInput([
-            'type' => '11',
-            'trackingCode' => 'TC-123',
-            'providerId' => 'provider-456',
+            'type' => '22',
+            'trackingCode' => 'callback-tracking',
+            'providerId' => 'callback-provider',
         ]);
 
         $receipt = $driver->verify();
@@ -92,28 +95,38 @@ class CustomDigipayTest extends TestCase
         $this->assertSame('provider-456', $sentBody['providerId']);
     }
 
-    public function test_verify_falls_back_to_invoice_uuid_when_provider_id_missing(): void
+    public function test_verify_rejects_receipt_for_a_different_checkout(): void
     {
-        $invoice = (new Invoice)->amount(100000)->detail(['phone' => '09123456789']);
+        $invoice = (new Invoice)->amount(100000);
 
         $response = new Response(200, [], json_encode([
             'result' => ['status' => 0],
             'trackingCode' => 'TC-123',
+            'providerId' => 'different-provider',
+            'amount' => 100000,
         ]));
 
-        [$driver, $requests] = $this->makeDriver($invoice, [$response]);
+        [$driver] = $this->makeDriver($invoice, [$response]);
 
-        $this->mockCallbackInput([
-            'type' => '11',
-            'trackingCode' => 'TC-123',
-            'providerId' => null,
-        ]);
-
+        $this->expectException(InvalidPaymentException::class);
         $driver->verify();
+    }
 
-        $sentBody = json_decode($requests[0]->getBody()->getContents(), true);
+    public function test_verify_rejects_receipt_with_a_different_amount(): void
+    {
+        $invoice = (new Invoice)->amount(100000);
 
-        $this->assertSame($invoice->getUuid(), $sentBody['providerId']);
+        $response = new Response(200, [], json_encode([
+            'result' => ['status' => 0],
+            'trackingCode' => 'TC-123',
+            'providerId' => 'provider-456',
+            'amount' => 90000,
+        ]));
+
+        [$driver] = $this->makeDriver($invoice, [$response]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $driver->verify();
     }
 
     public function test_verify_throws_when_status_is_not_zero(): void
@@ -127,9 +140,9 @@ class CustomDigipayTest extends TestCase
         [$driver, $handler] = $this->makeDriver($invoice, [$response]);
 
         $this->mockCallbackInput([
-            'type' => '11',
-            'trackingCode' => 'TC-123',
-            'providerId' => 'provider-456',
+            'type' => '22',
+            'trackingCode' => 'callback-tracking',
+            'providerId' => 'callback-provider',
         ]);
 
         $this->expectException(InvalidPaymentException::class);
@@ -149,9 +162,9 @@ class CustomDigipayTest extends TestCase
         [$driver, $handler] = $this->makeDriver($invoice, [$response]);
 
         $this->mockCallbackInput([
-            'type' => '11',
-            'trackingCode' => 'TC-123',
-            'providerId' => 'provider-456',
+            'type' => '22',
+            'trackingCode' => 'callback-tracking',
+            'providerId' => 'callback-provider',
         ]);
 
         $this->expectException(InvalidPaymentException::class);
@@ -165,14 +178,16 @@ class CustomDigipayTest extends TestCase
 
         $response = new Response(200, [], json_encode([
             'trackingCode' => 'TC-123',
+            'providerId' => 'provider-456',
+            'amount' => 100000,
         ]));
 
         [$driver, $handler] = $this->makeDriver($invoice, [$response]);
 
         $this->mockCallbackInput([
-            'type' => '11',
-            'trackingCode' => 'TC-123',
-            'providerId' => 'provider-456',
+            'type' => '22',
+            'trackingCode' => 'callback-tracking',
+            'providerId' => 'callback-provider',
         ]);
 
         $this->expectException(InvalidPaymentException::class);
@@ -189,6 +204,8 @@ class CustomDigipayTest extends TestCase
             new Response(200, [], json_encode([
                 'result' => ['status' => 0],
                 'trackingCode' => 'TC-123',
+                'providerId' => 'provider-456',
+                'amount' => 100000,
             ])),
         ];
 
@@ -197,9 +214,9 @@ class CustomDigipayTest extends TestCase
         (new \ReflectionProperty(CustomDigipay::class, 'verifyRetryDelay'))->setValue($driver, 0);
 
         $this->mockCallbackInput([
-            'type' => '11',
-            'trackingCode' => 'TC-123',
-            'providerId' => 'provider-456',
+            'type' => '22',
+            'trackingCode' => 'callback-tracking',
+            'providerId' => 'callback-provider',
         ]);
 
         $receipt = $driver->verify();
@@ -224,9 +241,9 @@ class CustomDigipayTest extends TestCase
         (new \ReflectionProperty(CustomDigipay::class, 'verifyRetryDelay'))->setValue($driver, 0);
 
         $this->mockCallbackInput([
-            'type' => '11',
-            'trackingCode' => 'TC-123',
-            'providerId' => 'provider-456',
+            'type' => '22',
+            'trackingCode' => 'callback-tracking',
+            'providerId' => 'callback-provider',
         ]);
 
         $this->expectException(InvalidPaymentException::class);

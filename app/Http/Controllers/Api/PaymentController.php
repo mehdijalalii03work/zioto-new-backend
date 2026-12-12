@@ -23,7 +23,6 @@ use Illuminate\Support\Facades\Log;
 use Modules\Order\Models\Order;
 use Modules\Payment\Models\Payment;
 use Modules\Product\Models\Product;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Payment as ShetabitPayment;
@@ -114,6 +113,10 @@ class PaymentController extends Controller
             return response()->json(['message' => 'سفارش لغو شده یا منقضی شده است', 'error_code' => 'ORDER_NOT_ACTIVE'], 422);
         }
 
+        if ($validated['gateway'] === 'digipay' && ! config('payment.drivers.digipay.checkoutEnabled')) {
+            return response()->json(['message' => 'درگاه پرداخت در دسترس نیست', 'error_code' => 'GATEWAY_UNAVAILABLE'], 422);
+        }
+
         $order->load('items.product:id,name,price,is_nopay,weight,price_board_item,price_type,labor_coefficients,category_id,metal_type,pack_size,tokeniko_sku');
 
         foreach ($order->items as $orderItem) {
@@ -136,7 +139,7 @@ class PaymentController extends Controller
         }
 
         $existingPending = Payment::where('order_id', $order->id)
-            ->where('status', 'processing')
+            ->whereIn('status', ['processing', Payment::AWAITING_VERIFICATION])
             ->first();
 
         if ($existingPending) {
@@ -179,14 +182,23 @@ class PaymentController extends Controller
 
         // Nopay gateway requires the return URL to match the merchant panel's
         // registered URL1 (Silent Response) exactly — no orderId/gateway suffix.
+        $invoice = new Invoice;
         $callbackUrl = $validated['gateway'] === 'nopay'
             ? config('payment.drivers.nopay.callbackUrl') ?: route('payment.callback', ['orderId' => $order->id, 'gateway' => 'nopay'])
             : route('payment.callback', ['orderId' => $order->id, 'gateway' => $validated['gateway']]);
 
+        if ($validated['gateway'] === 'kamanlend') {
+            $callbackUrl = route('payment.callback', [
+                'orderId' => $order->id,
+                'gateway' => 'kamanlend',
+                'attempt' => $invoice->getUuid(),
+            ]);
+        }
+
         $frontendUrl = $this->frontendUrlFor($validated['gateway']);
         $redirectToFrontend = $frontendUrl.'/confirm?order_id='.$order->id;
 
-        $invoice = (new Invoice)->amount($order->total_amount)->detail([
+        $invoice->amount($order->total_amount)->detail([
             'orderId' => $order->id,
             'orderNumber' => $order->order_number,
             'phone' => $phone,
@@ -209,7 +221,7 @@ class PaymentController extends Controller
             $capturedTransactionId = null;
 
             $form = $payment->callbackUrl($callbackUrl)
-                ->purchase($invoice, function ($driver, $transactionId) use (&$capturedTransactionId, $order, $validated) {
+                ->purchase($invoice, function ($driver, $transactionId) use (&$capturedTransactionId, $order, $validated, $invoice) {
                     $capturedTransactionId = $transactionId;
 
                     Payment::create([
@@ -217,6 +229,7 @@ class PaymentController extends Controller
                         'order_id' => $order->id,
                         'platform' => $order->platform,
                         'transaction_id' => $transactionId,
+                        'merchant_attempt_id' => $invoice->getUuid(),
                         'amount' => $order->total_amount,
                         'payment_method' => $order->payment_method,
                         'gateway' => $validated['gateway'],
@@ -242,282 +255,176 @@ class PaymentController extends Controller
                 'order_id' => $order->id,
                 'gateway' => $validated['gateway'],
                 'total_amount' => $order->total_amount,
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
+                'exception_type' => $e::class,
             ]);
 
-            return response()->json(['message' => 'خطا در ایجاد درخواست پرداخت: '.$e->getMessage(), 'error_code' => 'PAYMENT_FAILED'], 500);
+            return response()->json(['message' => 'خطا در ایجاد درخواست پرداخت', 'error_code' => 'PAYMENT_FAILED'], 500);
         } catch (\Exception $e) {
             Log::channel('payment')->error('Payment init Exception', [
                 'order_id' => $order->id,
                 'gateway' => $validated['gateway'],
                 'total_amount' => $order->total_amount,
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
+                'exception_type' => $e::class,
             ]);
 
-            return response()->json(['message' => 'خطای غیرمنتظره: '.$e->getMessage(), 'error_code' => 'PAYMENT_ERROR'], 500);
+            return response()->json(['message' => 'خطای غیرمنتظره هنگام ایجاد درخواست پرداخت', 'error_code' => 'PAYMENT_ERROR'], 500);
         }
     }
 
     public function callbackByToken(Request $request): RedirectResponse
     {
-        $token = $request->input('tv') ?? $request->input('Token') ?? $request->input('token') ?? null;
+        $token = $this->callbackIdentifier($request, 'tv', 'Token', 'token');
+        $checkout = config('app.frontend_url', 'http://localhost:3000').'/checkout';
 
         Log::channel('payment')->info('Payment callback (bare) received', [
             'method' => $request->method(),
         ]);
 
-        if (! $token) {
-            return redirect(config('app.frontend_url', 'http://localhost:3000').'/checkout');
+        if ($token === null) {
+            return redirect($checkout);
         }
 
-        $payment = Payment::withoutTenantScope()
+        $payments = Payment::withoutTenantScope()
+            ->where('gateway', 'nopay')
             ->where('transaction_id', $token)
-            ->whereIn('status', ['pending', 'processing'])
-            ->latest('id')
-            ->first();
+            ->limit(2)
+            ->get();
 
-        if (! $payment) {
-            Log::channel('payment')->warning('Payment callback (bare) with unknown token');
+        if ($payments->count() !== 1) {
+            Log::channel('payment')->warning('Payment callback (bare) without a unique matching attempt');
 
-            return redirect(config('app.frontend_url', 'http://localhost:3000').'/checkout');
+            return redirect($checkout);
         }
 
-        return $this->callback($request, (string) $payment->order_id, $payment->gateway);
+        return $this->callback($request, (string) $payments->first()->order_id, 'nopay');
     }
 
     public function callback(Request $request, string $orderId, string $gateway): RedirectResponse
     {
+        $frontendUrl = $this->frontendUrlFor($gateway);
+        $order = Order::withoutTenantScope()->findOrFail($orderId);
+
+        $identifier = match ($gateway) {
+            'parsian' => $this->callbackIdentifier($request, 'Token', 'token'),
+            'nopay' => $this->callbackIdentifier($request, 'tv', 'Token', 'token'),
+            'smartis' => $this->callbackIdentifier($request, 'uuid'),
+            'kamanlend' => $this->callbackIdentifier($request, 'attempt', 'Token', 'token'),
+            'digipay' => $this->callbackIdentifier($request, 'providerId'),
+            default => null,
+        };
+        $identifierColumn = match ($gateway) {
+            'digipay' => 'merchant_attempt_id',
+            'kamanlend' => $request->has('attempt') ? 'merchant_attempt_id' : 'transaction_id',
+            default => 'transaction_id',
+        };
+
         Log::channel('payment')->info('Payment callback received', [
             'order_id' => $orderId,
             'gateway' => $gateway,
             'method' => $request->method(),
         ]);
 
-        // Callback is a public gateway redirect (no X-Platform header):
-        // must resolve the order regardless of platform.
-        $order = Order::withoutTenantScope()->findOrFail($orderId);
-        $frontendUrl = $this->frontendUrlFor($gateway);
-
-        $callbackTransactionId = $request->input('Token') ?? $request->input('token')
-            ?? $request->input('uuid') ?? $request->input('tv') ?? null;
-
-        $resolvedPayment = null;
-
-        if ($callbackTransactionId) {
-            // Callback is a public route (no X-Platform header): scope by the
-            // order's platform instead of the request header.
-            $resolvedPayment = Payment::withoutTenantScope()
-                ->where('transaction_id', $callbackTransactionId)
-                ->where('order_id', $order->id)
-                ->where('platform', $order->platform)
-                ->first();
-
-            if ($resolvedPayment && ! in_array($resolvedPayment->status, ['pending', 'processing'])) {
-                return redirect($frontendUrl.'/confirm?order_id='.$order->id);
-            }
-
-            if (! $resolvedPayment) {
-                Log::channel('payment')->warning('Payment callback with unknown transaction_id', [
-                    'order_id' => $order->id,
-                    'gateway' => $gateway,
-                ]);
-
-                return redirect($frontendUrl.'/checkout');
-            }
+        if ($identifier === null) {
+            return redirect($frontendUrl.'/checkout');
         }
 
-        try {
-            $payment = DB::transaction(function () use ($order, $gateway, $resolvedPayment) {
+        $attempt = Payment::withoutTenantScope()
+            ->where('order_id', $order->id)
+            ->where('platform', $order->platform)
+            ->where('gateway', $gateway)
+            ->where($identifierColumn, $identifier)
+            ->first();
 
-                if ($resolvedPayment) {
-                    $payment = Payment::withoutTenantScope()
-                        ->where('id', $resolvedPayment->id)
-                        ->lockForUpdate()
-                        ->first();
-                } else {
-                    $payment = Payment::withoutTenantScope()
-                        ->where('order_id', $order->id)
-                        ->where('gateway', $gateway)
-                        ->whereIn('status', ['pending', 'processing'])
-                        ->latest('id')
-                        ->lockForUpdate()
-                        ->first();
+        // Require an exact identifier match even on case-insensitive database collations.
+        if (! $attempt || (string) $attempt->{$identifierColumn} !== $identifier) {
+            Log::channel('payment')->warning('Payment callback without a matching attempt', [
+                'order_id' => $order->id,
+                'gateway' => $gateway,
+            ]);
+
+            return redirect($frontendUrl.'/checkout');
+        }
+
+        if ($attempt->status === 'paid') {
+            return redirect($frontendUrl.'/confirm?order_id='.$order->id);
+        }
+
+        // A browser-returned cancellation is useful for navigation, never for settlement.
+        if ($gateway === 'parsian' && ! in_array($request->input('status'), [null, '0', 0], true)) {
+            return redirect($frontendUrl.'/payment-failed');
+        }
+
+        $trackingCode = $this->callbackIdentifier($request, 'trackingCode');
+        if ($gateway === 'digipay' && ($trackingCode === null || ! in_array($request->input('type'), ['11', 11], true))) {
+            return redirect($frontendUrl.'/checkout');
+        }
+
+        $claimed = DB::transaction(function () use ($order, $attempt): bool {
+            $currentOrder = Order::withoutTenantScope()->lockForUpdate()->findOrFail($order->id);
+            if (! $this->canSettleAttempt($currentOrder, $attempt)) {
+                return false;
+            }
+
+            return Payment::withoutTenantScope()->whereKey($attempt->id)
+                ->whereIn('status', ['pending', Payment::AWAITING_VERIFICATION])
+                ->update(['status' => 'processing']) === 1;
+        });
+
+        if (! $claimed) {
+            return redirect($frontendUrl.'/checkout');
+        }
+
+        $payment = $attempt;
+
+        try {
+            $verifier = (new ShetabitPayment(config('payment')))
+                ->via($payment->gateway)
+                ->amount($payment->amount)
+                ->transactionId($payment->transaction_id);
+
+            if ($gateway === 'digipay') {
+                $verifier->detail([
+                    'merchantAttemptId' => $payment->merchant_attempt_id,
+                    'trackingCode' => $trackingCode,
+                ]);
+            }
+
+            $receipt = $verifier->verify();
+        } catch (\Throwable $e) {
+            Payment::withoutTenantScope()->whereKey($payment->id)
+                ->where('status', 'processing')
+                ->update(['status' => Payment::AWAITING_VERIFICATION]);
+
+            Log::channel('payment')->warning('Payment verification needs reconciliation', [
+                'payment_id' => $payment->id,
+                'order_id' => $order->id,
+                'gateway' => $gateway,
+                'exception_type' => $e::class,
+            ]);
+
+            return redirect($frontendUrl.'/payment-failed');
+        }
+
+        $settle = function (bool $quiet = false) use ($payment, $order, $receipt, $gateway): bool {
+            return DB::transaction(function () use ($payment, $order, $receipt, $gateway, $quiet): bool {
+                $currentOrder = Order::withoutTenantScope()->lockForUpdate()->findOrFail($order->id);
+                $currentPayment = Payment::withoutTenantScope()->lockForUpdate()->findOrFail($payment->id);
+
+                if ($currentPayment->status !== 'processing') {
+                    return false;
                 }
 
-                if ($payment && $payment->status === 'pending') {
-                    $payment->update([
-                        'status' => 'processing',
+                if (! $this->canSettleAttempt($currentOrder, $currentPayment)) {
+                    // Preserve the receipt for operations without confirming a changed or cancelled order.
+                    $currentPayment->update([
+                        'status' => Payment::AWAITING_VERIFICATION,
+                        'gateway_response' => ['reference_id' => $receipt->getReferenceId()],
                     ]);
+
+                    return false;
                 }
 
-                return $payment;
-            });
-        } catch (\Throwable $e) {
-            Log::channel('payment')->error('Payment callback lock/lookup exception', [
-                'order_id' => $order->id,
-                'gateway' => $gateway,
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-            ]);
-
-            return redirect($frontendUrl.'/payment-failed');
-        }
-
-        if (! $payment) {
-
-            $existingPaid = Payment::where('order_id', $order->id)
-                ->where('gateway', $gateway)
-                ->where('status', 'paid')
-                ->exists();
-
-            Log::channel('payment')->warning('Payment callback without pending payment', [
-                'order_id' => $order->id,
-                'gateway' => $gateway,
-                'already_paid' => $existingPaid,
-            ]);
-
-            return redirect(
-                $existingPaid
-                    ? $frontendUrl.'/confirm?order_id='.$order->id
-                    : $frontendUrl.'/checkout'
-            );
-        }
-
-        Log::channel('payment')->info('Starting payment verify', [
-            'payment_id' => $payment->id,
-            'order_id' => $order->id,
-            'gateway' => $gateway,
-            'transaction_id' => $payment->transaction_id,
-            'amount' => $order->total_amount,
-        ]);
-
-        $receipt = null;
-
-        try {
-            if ($gateway === 'parsian') {
-                $parsianStatus = $request->input('status');
-                if ($parsianStatus !== null && $parsianStatus !== '0') {
-                    throw new InvalidPaymentException(
-                        'پرداخت تکمیل نشد (کد وضعیت درگاه پارسیان: '.$parsianStatus.')'
-                    );
-                }
-            }
-
-            $receipt = (new ShetabitPayment(config('payment')))
-                ->via($gateway)
-                ->amount($order->total_amount)
-                ->transactionId($payment->transaction_id)
-                ->verify();
-
-            Log::channel('payment')->info('Payment verify success', [
-                'payment_id' => $payment->id,
-                'order_id' => $order->id,
-                'reference_id' => $receipt->getReferenceId(),
-            ]);
-
-        } catch (InvalidPaymentException $e) {
-
-            $payment->refresh();
-
-            if ($payment->status === 'paid') {
-                Log::channel('payment')->warning('Race condition avoided: InvalidPaymentException on already-paid payment', [
-                    'payment_id' => $payment->id,
-                    'order_id' => $order->id,
-                    'gateway' => $gateway,
-                    'message' => $e->getMessage(),
-                ]);
-
-                return redirect($frontendUrl.'/confirm?order_id='.$order->id);
-            }
-
-            Log::channel('payment')->warning('Payment verify failed', [
-                'payment_id' => $payment->id,
-                'order_id' => $order->id,
-                'gateway' => $gateway,
-                'transaction_id' => $payment->transaction_id,
-                'message' => $e->getMessage(),
-            ]);
-
-            $payment->update([
-                'status' => 'failed',
-                'gateway_response' => [
-                    'error' => $e->getMessage(),
-                ],
-            ]);
-
-            $order->update([
-                'payment_status' => 'failed',
-            ]);
-
-            $order->addNote(
-                "پرداخت ناموفق بود. خطا: {$e->getMessage()} | درگاه: {$gateway}",
-                'payment'
-            );
-
-            return redirect($frontendUrl.'/payment-failed');
-
-        } catch (\Throwable $e) {
-
-            $payment->refresh();
-
-            if ($payment->status === 'paid') {
-                Log::channel('payment')->warning('Race condition avoided: generic exception on already-paid payment', [
-                    'payment_id' => $payment->id,
-                    'order_id' => $order->id,
-                    'gateway' => $gateway,
-                    'message' => $e->getMessage(),
-                ]);
-
-                return redirect($frontendUrl.'/confirm?order_id='.$order->id);
-            }
-
-            Log::channel('payment')->error('Payment verify exception', [
-                'payment_id' => $payment->id,
-                'order_id' => $order->id,
-                'gateway' => $gateway,
-                'transaction_id' => $payment->transaction_id,
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            $payment->update([
-                'status' => 'failed',
-                'gateway_response' => [
-                    'error' => $e->getMessage(),
-                ],
-            ]);
-
-            $order->update([
-                'payment_status' => 'failed',
-            ]);
-
-            $order->addNote(
-                "خطای غیرمنتظره هنگام تایید پرداخت. خطا: {$e->getMessage()} | درگاه: {$gateway}",
-                'payment'
-            );
-
-            return redirect($frontendUrl.'/payment-failed');
-        }
-
-        $stockCheck = $this->validateOrderStock($order);
-        if (! $stockCheck['valid']) {
-            Log::channel('payment')->warning('Payment verified successfully but stock insufficient - order confirmed anyway', [
-                'order_id' => $order->id,
-                'product' => $stockCheck['product'],
-            ]);
-
-            $order->addNote("پرداخت موفق بود ولی موجودی کافی نیست و نیاز به بررسی دارد: {$stockCheck['message']}", 'payment');
-        }
-
-        try {
-            DB::transaction(function () use ($payment, $order, $receipt, $gateway) {
-
-                $payment->update([
+                $currentPayment->fill([
                     'status' => 'paid',
                     'gateway_response' => [
                         'reference_id' => $receipt->getReferenceId(),
@@ -526,64 +433,68 @@ class PaymentController extends Controller
                     'paid_at' => now(),
                 ]);
 
-                $order->update([
-                    'payment_status' => 'paid',
-                    'status' => 'confirmed',
-                ]);
+                $currentOrder->fill(['payment_status' => 'paid', 'status' => 'confirmed']);
 
-                $order->addNote(
-                    "پرداخت موفقیت آمیز بود. کد رهگیری: {$receipt->getReferenceId()} | درگاه: {$gateway} | مبلغ: ".
-                    number_format($order->total_amount / 10).
-                    ' تومان',
-                    'payment',
-                    true
-                );
+                if ($quiet) {
+                    $currentPayment->saveQuietly();
+                    $currentOrder->saveQuietly();
+                    $this->discountCodeService->redeemUsage($currentOrder->id);
+                } else {
+                    $stockCheck = $this->validateOrderStock($currentOrder);
+                    if (! $stockCheck['valid']) {
+                        $currentOrder->addNote("پرداخت موفق بود ولی موجودی کافی نیست و نیاز به بررسی دارد: {$stockCheck['message']}", 'payment');
+                    }
 
-                Cart::where('user_id', $order->user_id)->delete();
+                    $currentPayment->save();
+                    $currentOrder->save();
+                    $currentOrder->addNote(
+                        "پرداخت موفقیت آمیز بود. کد رهگیری: {$receipt->getReferenceId()} | درگاه: {$gateway} | مبلغ: ".
+                        number_format($currentPayment->amount / 10).' تومان',
+                        'payment',
+                        true
+                    );
+                }
+
+                Cart::withoutTenantScope()->where('platform', $currentOrder->platform)
+                    ->where('user_id', $currentOrder->user_id)->delete();
+
+                return true;
             });
+        };
 
+        try {
+            $settled = $settle();
         } catch (\Throwable $e) {
-            Log::channel('payment')->critical('Payment verified successfully but post-processing failed - needs manual review', [
+            Log::channel('payment')->critical('Payment post-processing failed after provider verification', [
                 'payment_id' => $payment->id,
                 'order_id' => $order->id,
                 'gateway' => $gateway,
                 'reference_id' => $receipt->getReferenceId(),
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
+                'exception_type' => $e::class,
             ]);
 
             try {
-                $payment->refresh();
-                $order->refresh();
-
-                $payment->forceFill([
-                    'status' => 'paid',
-                    'paid_at' => now(),
-                    'gateway_response' => [
-                        'reference_id' => $receipt->getReferenceId(),
-                        'details' => $receipt->getDetails(),
-                    ],
-                ])->saveQuietly();
-
-                $order->forceFill([
-                    'payment_status' => 'paid',
-                    'status' => 'confirmed',
-                ])->saveQuietly();
-
-                $this->discountCodeService->redeemUsage($order->id);
-
-                Cart::where('user_id', $order->user_id)->delete();
-
-            } catch (\Throwable $inner) {
-                Log::channel('payment')->critical('Failed to persist paid status after verify success - MANUAL FIX REQUIRED', [
+                $settled = $settle(quiet: true);
+            } catch (\Throwable $recoveryError) {
+                Log::channel('payment')->critical('Verified payment requires manual reconciliation', [
                     'payment_id' => $payment->id,
                     'order_id' => $order->id,
-                    'gateway' => $gateway,
                     'reference_id' => $receipt->getReferenceId(),
-                    'message' => $inner->getMessage(),
+                    'exception_type' => $recoveryError::class,
                 ]);
+
+                $settled = false;
             }
+        }
+
+        if (! $settled) {
+            Log::channel('payment')->warning('Verified payment was held for reconciliation', [
+                'payment_id' => $payment->id,
+                'order_id' => $order->id,
+                'reference_id' => $receipt->getReferenceId(),
+            ]);
+
+            return redirect($frontendUrl.'/payment-failed');
         }
 
         try {
@@ -603,6 +514,32 @@ class PaymentController extends Controller
         $this->orderSmsNotifications->queueReceivedHealthMessage($order);
 
         return redirect($frontendUrl.'/confirm?order_id='.$order->id);
+    }
+
+    private function callbackIdentifier(Request $request, string ...$fields): ?string
+    {
+        foreach ($fields as $field) {
+            if ($request->has($field)) {
+                $value = $request->input($field);
+
+                if (! is_string($value) && ! is_int($value)) {
+                    return null;
+                }
+
+                $value = (string) $value;
+
+                return $value !== '' && strlen($value) <= 255 ? $value : null;
+            }
+        }
+
+        return null;
+    }
+
+    private function canSettleAttempt(Order $order, Payment $payment): bool
+    {
+        return ! in_array($order->status, ['cancelled', 'expired'], true)
+            && ! in_array($order->payment_status, ['paid', 'refunded'], true)
+            && (string) $payment->amount === (string) $order->total_amount;
     }
 
     public function status(Request $request, int $orderId): JsonResponse

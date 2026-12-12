@@ -8,7 +8,6 @@ use Shetabit\Multipay\Drivers\Digipay\Digipay;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Receipt;
-use Shetabit\Multipay\Request;
 
 class CustomDigipay extends Digipay
 {
@@ -63,15 +62,18 @@ class CustomDigipay extends Digipay
      */
     public function verify(): ReceiptInterface
     {
-        $digipayTicketType = Request::input('type');
-        $trackingCode = Request::input('trackingCode');
-        $providerId = Request::input('providerId') ?? $this->invoice->getUuid();
+        $trackingCode = $this->invoice->getDetail('trackingCode');
+        $providerId = $this->invoice->getDetail('merchantAttemptId');
+
+        if (! is_string($trackingCode) || $trackingCode === '' || ! is_string($providerId) || $providerId === '') {
+            throw new InvalidPaymentException('Missing Digipay attempt identifiers.');
+        }
 
         $response = $this->client->request(
             'POST',
             $this->settings->apiPaymentUrl.self::VERIFY_URL_V2,
             [
-                RequestOptions::QUERY => ['type' => $digipayTicketType],
+                RequestOptions::QUERY => ['type' => 11],
                 RequestOptions::BODY => json_encode([
                     'trackingCode' => $trackingCode,
                     'providerId' => $providerId,
@@ -106,6 +108,13 @@ class CustomDigipay extends Digipay
             throw new InvalidPaymentException($message, (int) $response->getStatusCode());
         }
 
-        return (new Receipt('digipay', $body['trackingCode'] ?? $trackingCode))->detail($body);
+        $expectedAmount = (int) $this->invoice->getAmount() * (($this->settings->currency ?? 'R') === 'T' ? 10 : 1);
+        if (($body['providerId'] ?? null) !== $providerId
+            || (string) ($body['trackingCode'] ?? '') !== $trackingCode
+            || ! in_array($body['amount'] ?? null, [$expectedAmount, (string) $expectedAmount], true)) {
+            throw new InvalidPaymentException('Digipay receipt does not match the payment attempt.');
+        }
+
+        return (new Receipt('digipay', $trackingCode))->detail($body);
     }
 }

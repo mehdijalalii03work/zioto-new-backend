@@ -113,7 +113,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*') && ! $e instanceof ValidationException && ! $e instanceof ModelNotFoundException && ! $e instanceof NotFoundHttpException && ! $e instanceof MethodNotAllowedHttpException && ! $e instanceof ThrottleRequestsException && ! $e instanceof BadRequestHttpException) {
                 Log::error('Unhandled API exception: '.$e->getMessage(), [
                     'exception' => $e,
-                    'url' => $request->fullUrl(),
+                    'path' => $request->path(),
                 ]);
 
                 return response()->json([

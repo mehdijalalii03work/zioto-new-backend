@@ -2,6 +2,8 @@
 .DS_Store
 .env
 .env.backup
+.env.save
+.env.save.*
 .env.production
 .phpactor.json
 .phpunit.result.cache

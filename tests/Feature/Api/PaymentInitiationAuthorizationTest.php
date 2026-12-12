@@ -42,6 +42,7 @@ class PaymentInitiationAuthorizationTest extends TestCase
         config([
             'app.frontend_url' => 'https://store.example.test',
             'app.nopay_frontend_url' => 'https://nopay.example.test',
+            'payment.drivers.digipay.checkoutEnabled' => true,
             'payment.drivers.nopay.callbackUrl' => 'https://merchant.example.test/api/payment/callback',
         ]);
 
@@ -75,9 +76,16 @@ class PaymentInitiationAuthorizationTest extends TestCase
         $mock = Mockery::mock('overload:'.ShetabitPayment::class);
         $mock->shouldReceive('via')->with($gateway)->andReturnSelf();
         $mock->shouldReceive('callbackUrl')->with(Mockery::on(
-            fn (string $url): bool => $gateway === 'nopay'
-                ? $url === 'https://merchant.example.test/api/payment/callback'
-                : str_ends_with($url, '/api/payment/callback/'.$order->id.'/'.$gateway)
+            static function (string $url) use ($gateway, $order): bool {
+                if ($gateway === 'nopay') {
+                    return $url === 'https://merchant.example.test/api/payment/callback';
+                }
+
+                parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $query);
+
+                return parse_url($url, PHP_URL_PATH) === '/api/payment/callback/'.$order->id.'/'.$gateway
+                    && ($gateway !== 'kamanlend' || \Illuminate\Support\Str::isUuid($query['attempt'] ?? ''));
+            }
         ))->andReturnSelf();
         $mock->shouldReceive('purchase')->andReturnUsing(function (Invoice $invoice, callable $callback) use (&$capturedInvoice, &$purchaseCalls, $gateway) {
             $purchaseCalls++;
