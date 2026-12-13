@@ -95,7 +95,16 @@ class OrdersTable
 
                 TextColumn::make('paid_amount')
                     ->label('مبلغ پرداخت شده')
-                    ->state(fn ($record): int => (int) $record->payments->whereNotNull('paid_at')->sum('amount'))
+                    ->state(function ($record): int {
+                        $paidAmount = (int) $record->payments->whereNotNull('paid_at')->sum('amount');
+                        if ($paidAmount > 0) {
+                            return $paidAmount;
+                        }
+
+                        return $record->platform === 'tapsi' && $record->payment_status === 'paid'
+                            ? (int) $record->total_amount
+                            : $paidAmount;
+                    })
                     ->formatStateUsing(fn ($state): string => number_format((int) $state)),
 
                 TextColumn::make('user.name')
