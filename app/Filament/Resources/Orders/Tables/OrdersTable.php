@@ -82,6 +82,13 @@ class OrdersTable
                     ->sortable()
                     ->formatStateUsing(fn ($state): string => str_pad($state, 5, '0', STR_PAD_LEFT)),
 
+                TextColumn::make('hesabfa_invoice_number')
+                    ->label('فاکتور حسابفا')
+                    ->state(fn ($record): string => filled($record->hesabfa_invoice_number)
+                        ? (string) $record->hesabfa_invoice_number
+                        : '—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+
                 TextColumn::make('tapsi_order_number')
                     ->label('شماره سفارش تپسی‌شاپ')
                     ->toggleable(isToggledHiddenByDefault: true),
