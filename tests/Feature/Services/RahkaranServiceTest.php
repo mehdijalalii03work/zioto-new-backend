@@ -77,6 +77,41 @@ class RahkaranServiceTest extends TestCase
             && $request['MasterEntityID'] === 30567);
     }
 
+    public function test_first_customer_address_is_created_as_default_for_shipping_and_billing(): void
+    {
+        Http::preventStrayRequests();
+        Cache::put('rahkaran:session-cookies', ['sg-auth-sg' => 'test-session']);
+        $serviceUrl = self::BASE_URL.'/Sales/PartyManagement/Services/PartyManagementService.svc';
+        $registeredAddress = [
+            'ID' => 2036090, 'Type' => 1, 'IsDefault' => true,
+            'Details' => 'نشانی سفارش', 'ZipCode' => '1234567890',
+        ];
+
+        Http::fake([
+            $serviceUrl.'/GetCustomerList' => Http::sequence()
+                ->push([['ID' => 157020, 'Addresses' => []]])
+                ->push([['ID' => 157020, 'Addresses' => [$registeredAddress]]]),
+            $serviceUrl.'/UpdateCustomer' => Http::response(),
+        ]);
+
+        $id = app(RahkaranService::class)->createCustomerAddress(157020, [
+            'regional_division_ref' => 41588,
+            'details' => 'نشانی سفارش',
+            'name' => 'آدرس سفارش',
+            'phone' => '02100000000',
+            'zip_code' => '1234567890',
+        ]);
+
+        $this->assertSame(2036090, $id);
+        Http::assertSent(fn (Request $request): bool => $request->url() === $serviceUrl.'/UpdateCustomer'
+            && array_keys($request->data()) === ['ID', 'Addresses']
+            && $request['ID'] === 157020
+            && $request['Addresses'][0]['AddressRef'] === 0
+            && $request['Addresses'][0]['Type'] === ['Action' => 1, 'NewValue' => 3, 'OldValue' => null]
+            && $request['Addresses'][0]['IsDefault'] === ['Action' => 1, 'NewValue' => 1, 'OldValue' => null]);
+        Http::assertSentCount(3);
+    }
+
     public function test_invoice_request_logs_a_copyable_curl_command_when_enabled(): void
     {
         config(['rahkaran.log_invoice_curl' => true]);

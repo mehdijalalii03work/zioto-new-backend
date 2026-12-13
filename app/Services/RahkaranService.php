@@ -200,7 +200,7 @@ class RahkaranService
         $customer = $this->getCustomer($customerId);
         $addressId = null;
         foreach ($customer['Addresses'] ?? [] as $address) {
-            if ((int) ($address['Type'] ?? 0) === 1
+            if (in_array((int) ($address['Type'] ?? 0), [1, 3], true)
                 && trim((string) ($address['Details'] ?? '')) === trim($details)
                 && trim((string) ($address['ZipCode'] ?? '')) === trim($postalCode)) {
                 $id = (int) ($address['ID'] ?? $address['AddressRef'] ?? 0);
@@ -311,6 +311,53 @@ class RahkaranService
     }
 
     public function createCustomerAddress(int $customerId, array $address): ?int
+    {
+        return Cache::lock("rahkaran:customer-address:{$customerId}", 120)->block(30, function () use ($customerId, $address): ?int {
+            $customer = $this->getCustomer($customerId);
+            if ($customer['Addresses'] ?? []) {
+                return $this->findShippingAddressId($customerId, $address['details'], $address['zip_code'])
+                    ?? $this->createAdditionalCustomerAddress($customerId, $address);
+            }
+
+            return $this->createFirstDefaultCustomerAddress($customerId, $address);
+        });
+    }
+
+    private function createFirstDefaultCustomerAddress(int $customerId, array $address): int
+    {
+        $change = static fn (int|string $value): array => ['Action' => 1, 'NewValue' => $value, 'OldValue' => null];
+
+        $this->post($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/UpdateCustomer'), [
+            'ID' => $customerId,
+            'Addresses' => [[
+                'AddressRef' => 0,
+                'IsDeleted' => false,
+                'CityRef' => $change($address['regional_division_ref']),
+                'Details' => $change($address['details']),
+                'Name' => $change($address['name']),
+                'Tel' => $change($address['phone']),
+                'Type' => $change(3),
+                'ZipCode' => $change($address['zip_code']),
+                'IsDefault' => $change(1),
+            ]],
+        ])->throw();
+
+        $customer = $this->getCustomer($customerId);
+        foreach ($customer['Addresses'] ?? [] as $candidate) {
+            $addressId = (int) ($candidate['ID'] ?? $candidate['AddressRef'] ?? 0);
+            if ($addressId > 0
+                && in_array((int) ($candidate['Type'] ?? 0), [1, 3], true)
+                && filter_var($candidate['IsDefault'] ?? false, FILTER_VALIDATE_BOOLEAN)
+                && trim((string) ($candidate['Details'] ?? '')) === trim($address['details'])
+                && trim((string) ($candidate['ZipCode'] ?? '')) === trim($address['zip_code'])) {
+                return $addressId;
+            }
+        }
+
+        throw new RuntimeException('ثبت اولین آدرس پیش‌فرض ارسال در راهکاران تأیید نشد.');
+    }
+
+    private function createAdditionalCustomerAddress(int $customerId, array $address): ?int
     {
         $result = $this->callBusinessRule('ایجاد آدرس جدید برای مشتری', [
             'CustomerID' => $customerId,
