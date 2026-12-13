@@ -12,6 +12,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Modules\Order\Models\Order;
+use Modules\Order\Models\OrderItem;
 use RuntimeException;
 
 class RahkaranInvoiceService
@@ -51,6 +52,17 @@ class RahkaranInvoiceService
             if ($invoices->isEmpty()) {
                 $this->prepareInvoices($order);
                 $invoices = $order->rahkaranInvoices()->orderBy('sales_area_id')->get();
+            } elseif ($force) {
+                $rebuildSalesAreas = $invoices
+                    ->filter(fn (RahkaranInvoice $invoice): bool => $this->hasRejectedDuplicateProductError($invoice))
+                    ->pluck('sales_area_id')
+                    ->unique()
+                    ->all();
+
+                if ($rebuildSalesAreas !== []) {
+                    $this->prepareInvoices($order, $rebuildSalesAreas);
+                    $invoices = $order->rahkaranInvoices()->orderBy('sales_area_id')->get();
+                }
             }
 
             if ($force) {
@@ -85,7 +97,7 @@ class RahkaranInvoiceService
         }
     }
 
-    private function prepareInvoices(Order $order): void
+    private function prepareInvoices(Order $order, ?array $replaceSalesAreas = null): void
     {
         $isTapsi = filled($order->tapsi_order_id);
         if (! $isTapsi && (int) $order->discount_amount !== 0) {
@@ -149,10 +161,26 @@ class RahkaranInvoiceService
             $plans[$area]['tracking_factors'] = $this->buildTrackingFactors($items, $plans[$area]['payload']['items']);
         }
 
+        if ($replaceSalesAreas !== null) {
+            $missingSalesAreas = array_diff($replaceSalesAreas, array_map('intval', array_keys($plans)));
+            if ($missingSalesAreas !== []) {
+                throw new RuntimeException('برای بازسازی فاکتور ناموفق، قلم سفارش در حوزه فروش ذخیره‌شده پیدا نشد.');
+            }
+
+            $plans = array_intersect_key($plans, array_flip($replaceSalesAreas));
+        }
+
         $customerId = $order->rahkaran_customer_id ?: $this->findCustomerId($order);
         $addressId = $this->ensureCustomerAddress($order, $customerId);
 
-        DB::transaction(function () use ($order, $plans, $customerId, $addressId): void {
+        DB::transaction(function () use ($order, $plans, $customerId, $addressId, $replaceSalesAreas): void {
+            if ($replaceSalesAreas !== null) {
+                $order->rahkaranInvoices()
+                    ->whereIn('sales_area_id', $replaceSalesAreas)
+                    ->whereNull('remote_id')
+                    ->delete();
+            }
+
             foreach ($plans as $area => $plan) {
                 $plan['payload']['customerId'] = (string) $customerId;
                 $plan['payload']['addressId'] = (string) ($addressId ?? '');
@@ -214,6 +242,13 @@ class RahkaranInvoiceService
         }
     }
 
+    private function hasRejectedDuplicateProductError(RahkaranInvoice $invoice): bool
+    {
+        return $invoice->remote_id === null
+            && $invoice->status === 'failed'
+            && str_contains((string) $invoice->last_error, 'کد محصولات تکراری');
+    }
+
     private function withoutSilverTax(Order $order, RahkaranInvoice $invoice): array
     {
         $payload = $invoice->payload;
@@ -223,33 +258,41 @@ class RahkaranInvoiceService
         }
 
         $silverItems = $order->items->filter(fn ($item): bool => $item->product?->metal_type?->value === 'silver')->values();
-        foreach ($silverItems as $index => $item) {
+        foreach ($this->invoiceLineGroups($silverItems) as $index => $lineGroup) {
             $line = $payload['items'][$index] ?? null;
-            if (($line['description'] ?? null) !== $item->product_name
-                || (int) $line['quantity'] !== (int) $item->quantity
-                || (int) $line['fee'] !== (int) $item->product_price
-                || (int) $line['price'] !== (int) $item->subtotal
-                || (int) $line['netPrice'] !== (int) $item->subtotal) {
+            if ($line === null) {
                 continue;
             }
 
-            $rate = $item->taxes === null
-                ? (filled($order->tapsi_order_id) ? 0 : (float) setting('tax_silver', 0))
-                : (float) (collect($item->taxes)->firstWhere('scope', 'total')['rate'] ?? 0);
-            if ($rate <= 0) {
+            $feeTotal = 0;
+            $subtotal = 0;
+            $includedTaxTotal = 0;
+            $quantity = 0;
+            foreach ($lineGroup as $item) {
+                $rate = $item->taxes === null
+                    ? (filled($order->tapsi_order_id) ? 0 : (float) setting('tax_silver', 0))
+                    : (float) (collect($item->taxes)->firstWhere('scope', 'total')['rate'] ?? 0);
+                $baseFee = $rate > 0
+                    ? (int) round((int) $item->product_price / (1 + $rate / 100))
+                    : (int) $item->product_price;
+                $itemQuantity = (int) $item->quantity;
+                $basePrice = $baseFee * $itemQuantity;
+
+                $feeTotal += $basePrice;
+                $subtotal += (int) $item->subtotal;
+                $quantity += $itemQuantity;
+                $includedTaxTotal += max(0, (int) $item->subtotal - $basePrice);
+            }
+
+            if ($includedTaxTotal <= 0) {
                 continue;
             }
 
-            $baseFee = (int) round((int) $item->product_price / (1 + $rate / 100));
-            $basePrice = $baseFee * (int) $item->quantity;
-            $includedTax = (int) $item->subtotal - $basePrice;
-            if ($includedTax <= 0) {
-                continue;
-            }
-
-            $payload['items'][$index] = [...$line, 'fee' => (string) $baseFee, 'price' => (string) $basePrice, 'netPrice' => (string) $basePrice];
-            $payload['price'] = (string) ((int) $payload['price'] - $includedTax);
-            $payload['netPrice'] = (string) ((int) $payload['netPrice'] - $includedTax);
+            $fee = (int) round($feeTotal / max(1, $quantity));
+            $netPrice = $subtotal - $includedTaxTotal;
+            $payload['items'][$index] = [...$line, 'fee' => (string) $fee, 'price' => (string) $netPrice, 'netPrice' => (string) $netPrice];
+            $payload['price'] = (string) ((int) $payload['price'] - $includedTaxTotal);
+            $payload['netPrice'] = (string) ((int) $payload['netPrice'] - $includedTaxTotal);
         }
 
         return $payload;
@@ -547,35 +590,27 @@ class RahkaranInvoiceService
 
     private function buildInvoice(Order $order, Collection $group, int $area, string $salesTypeId): array
     {
-        $unitRefs = $this->settings->get('unit_refs') ?? [];
         $items = [];
 
-        foreach ($group->values() as $index => $item) {
-            if (! $item->product) {
-                throw new RuntimeException("محصول سفارش {$item->product_name} حذف شده است.");
-            }
-
-            $product = $item->product->baseProduct ?? $item->product;
-            $partRef = $item->product->rahkaran_part_ref ?? $product->rahkaran_part_ref;
-            $unitRef = $item->product->rahkaran_unit_ref
-                ?? $product->rahkaran_unit_ref
-                ?? $unitRefs[$item->product->sku]
-                ?? $unitRefs[$product->sku]
-                ?? null;
-            if (! $partRef || ! $unitRef) {
-                throw new RuntimeException("شناسهٔ کالا یا واحد راهکاران برای SKU {$item->product->sku} تنظیم نشده است.");
-            }
+        foreach ($this->invoiceLineGroups($group) as $index => $lineGroup) {
+            /** @var OrderItem $item */
+            $item = $lineGroup->first();
+            ['part_ref' => $partRef, 'unit_ref' => $unitRef] = $this->invoiceProductReferences($item);
+            $quantity = (int) $lineGroup->sum(fn (OrderItem $lineItem): int => (int) $lineItem->quantity);
+            $subtotal = (int) $lineGroup->sum(fn (OrderItem $lineItem): int => (int) $lineItem->subtotal);
+            $feeTotal = $lineGroup->sum(fn (OrderItem $lineItem): int => (int) $lineItem->product_price * (int) $lineItem->quantity);
+            $fee = (int) round($feeTotal / max(1, $quantity));
 
             $items[] = [
                 'id' => '-1',
                 'index' => $index + 1,
                 'productId' => (string) $partRef,
-                'quantity' => (string) (int) $item->quantity,
+                'quantity' => (string) $quantity,
                 'salesAreaId' => (string) $area,
                 'type' => 1,
-                'fee' => (string) $item->product_price,
-                'price' => (string) $item->subtotal,
-                'netPrice' => (string) $item->subtotal,
+                'fee' => (string) $fee,
+                'price' => (string) $subtotal,
+                'netPrice' => (string) $subtotal,
                 'additionAmount' => '0',
                 'reductionAmount' => '0',
                 'inventoryID' => (string) $this->settings->get('inventory_id'),
@@ -656,38 +691,83 @@ class RahkaranInvoiceService
 
         $factors = [];
 
-        foreach ($group->values() as $rowIndex => $item) {
-            $serials = $item->rahkaranSerials->pluck('serial')->values();
-            $stockProduct = $item->product?->baseProduct ?? $item->product;
-            $serialAllocationEnabled = setting('rahkaran_serial_tracking_enabled', false)
-                || InventorySource::usesRahkaranInventory();
-            if ($serialAllocationEnabled && $stockProduct?->rahkaran_serial_tracked) {
-                $required = (int) $item->quantity * ($item->product?->pack_size ?? 1);
-                if ($serials->count() < $required) {
-                    throw new RuntimeException("برای قلم سفارش {$item->product_name} سریال کافی تخصیص داده نشده است.");
-                }
-            }
-
-            if ($serials->isEmpty()) {
-                continue;
-            }
+        foreach ($this->invoiceLineGroups($group) as $rowIndex => $lineGroup) {
             $line = $invoiceItems[$rowIndex];
 
-            foreach ($serials as $serial) {
-                $factors[] = [
-                    'ID' => 0,
-                    'Radif' => $rowIndex + 1,
-                    'MahsolRef' => (int) $line['productId'],
-                    'VahedRef' => (int) $line['unitId'],
-                    'AmelKontrolMojodi' => (string) $serial,
-                    'Meghdar' => 1,
-                    'Sys__EntityModificationState' => 'New',
-                    'sys__entityCode' => $factorRef,
-                ];
+            foreach ($lineGroup as $item) {
+                $serials = $item->rahkaranSerials->pluck('serial')->values();
+                $stockProduct = $item->product?->baseProduct ?? $item->product;
+                $serialAllocationEnabled = setting('rahkaran_serial_tracking_enabled', false)
+                    || InventorySource::usesRahkaranInventory();
+                if ($serialAllocationEnabled && $stockProduct?->rahkaran_serial_tracked) {
+                    $required = (int) $item->quantity * ($item->product?->pack_size ?? 1);
+                    if ($serials->count() < $required) {
+                        throw new RuntimeException("برای قلم سفارش {$item->product_name} سریال کافی تخصیص داده نشده است.");
+                    }
+                }
+
+                foreach ($serials as $serial) {
+                    $factors[] = [
+                        'ID' => 0,
+                        'Radif' => (int) $line['index'],
+                        'MahsolRef' => (int) $line['productId'],
+                        'VahedRef' => (int) $line['unitId'],
+                        'AmelKontrolMojodi' => (string) $serial,
+                        'Meghdar' => 1,
+                        'Sys__EntityModificationState' => 'New',
+                        'sys__entityCode' => $factorRef,
+                    ];
+                }
             }
         }
 
         return $factors;
+    }
+
+    /**
+     * @return Collection<int, Collection<int, OrderItem>>
+     */
+    private function invoiceLineGroups(Collection $items): Collection
+    {
+        return $items->groupBy(fn (OrderItem $item): string => $this->invoiceLineKey($item))->values();
+    }
+
+    private function invoiceLineKey(OrderItem $item): string
+    {
+        $references = $this->invoiceProductReferences($item);
+
+        return implode('|', [
+            $references['part_ref'],
+            $references['unit_ref'],
+            1,
+            (int) $this->settings->get('inventory_id'),
+            (int) $this->settings->get('plant_id'),
+            0,
+        ]);
+    }
+
+    /**
+     * @return array{part_ref: int, unit_ref: int}
+     */
+    private function invoiceProductReferences(OrderItem $item): array
+    {
+        if (! $item->product) {
+            throw new RuntimeException("محصول سفارش {$item->product_name} حذف شده است.");
+        }
+
+        $product = $item->product->baseProduct ?? $item->product;
+        $partRef = $item->product->rahkaran_part_ref ?? $product->rahkaran_part_ref;
+        $unitRefs = $this->settings->get('unit_refs') ?? [];
+        $unitRef = $item->product->rahkaran_unit_ref
+            ?? $product->rahkaran_unit_ref
+            ?? $unitRefs[$item->product->sku]
+            ?? $unitRefs[$product->sku]
+            ?? null;
+        if (! $partRef || ! $unitRef) {
+            throw new RuntimeException("شناسهٔ کالا یا واحد راهکاران برای SKU {$item->product->sku} تنظیم نشده است.");
+        }
+
+        return ['part_ref' => (int) $partRef, 'unit_ref' => (int) $unitRef];
     }
 
     private function fail(Order $order, string $message): array
