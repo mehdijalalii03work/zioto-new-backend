@@ -527,7 +527,7 @@ class RahkaranInvoiceService
                 throw new RuntimeException("ناحیهٔ راهکاران برای شهر {$address['city_name']} تنظیم نشده است.");
             }
 
-            $this->rahkaran->createCustomerAddress($customerId, [
+            $createdAddressId = $this->rahkaran->createCustomerAddress($customerId, [
                 'regional_division_ref' => $regionalDivisionRef,
                 'details' => $details,
                 'phone' => (string) $address['phone'],
@@ -535,7 +535,8 @@ class RahkaranInvoiceService
                 'name' => (string) ($address['name'] ?: 'آدرس سفارش سایت'),
             ]);
 
-            $addressId = $this->rahkaran->findShippingAddressId($customerId, $details, $postalCode);
+            $addressId = $this->rahkaran->findShippingAddressId($customerId, $details, $postalCode)
+                ?? $createdAddressId;
         }
 
         if ($addressId === null) {

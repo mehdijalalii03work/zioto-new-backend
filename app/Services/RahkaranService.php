@@ -203,7 +203,7 @@ class RahkaranService
             if ((int) ($address['Type'] ?? 0) === 1
                 && trim((string) ($address['Details'] ?? '')) === trim($details)
                 && trim((string) ($address['ZipCode'] ?? '')) === trim($postalCode)) {
-                $id = (int) ($address['ID'] ?? 0);
+                $id = (int) ($address['ID'] ?? $address['AddressRef'] ?? 0);
                 if ($id > 0) {
                     $addressId = max($addressId ?? 0, $id);
                 }
@@ -217,8 +217,7 @@ class RahkaranService
     {
         $customer = $this->getCustomer($customerId);
         $hasDefaultShippingAddress = collect($customer['Addresses'] ?? [])->contains(
-            fn (array $candidate): bool => (int) ($candidate['ID'] ?? 0) === $addressId
-                && in_array((int) ($candidate['Type'] ?? 0), [1, 3], true)
+            fn (array $candidate): bool => $this->isTargetShippingAddress($candidate, $addressId, $address)
                 && filter_var($candidate['IsDefault'] ?? false, FILTER_VALIDATE_BOOLEAN),
         );
         if ($hasDefaultShippingAddress) {
@@ -243,6 +242,16 @@ class RahkaranService
             'AddressRef' => (string) $addressId,
             'IsDefault' => true,
             'AddressDetail' => $address['details'],
+            'Addresses' => [[
+                'AddressRef' => (string) $addressId,
+                'Type' => 1,
+                'IsDefault' => true,
+                'Details' => $address['details'],
+                'AddressDetail' => $address['details'],
+                'Phone' => $address['phone'],
+                'Tel' => $address['phone'],
+                'ZipCode' => $address['zip_code'],
+            ]],
             'Email' => $customer['Email'] ?? null,
             'Phone' => $address['phone'],
             'Fax' => null,
@@ -252,13 +261,31 @@ class RahkaranService
 
         $updatedCustomer = $this->getCustomer($customerId);
         $addressIsDefault = collect($updatedCustomer['Addresses'] ?? [])->contains(
-            fn (array $candidate): bool => (int) ($candidate['ID'] ?? 0) === $addressId
-                && in_array((int) ($candidate['Type'] ?? 0), [1, 3], true)
+            fn (array $candidate): bool => $this->isTargetShippingAddress($candidate, $addressId, $address)
                 && filter_var($candidate['IsDefault'] ?? false, FILTER_VALIDATE_BOOLEAN),
         );
         if (! $addressIsDefault) {
             throw new RuntimeException('راهکاران آدرس سفارش را به‌عنوان آدرس پیش‌فرض ارسال ثبت نکرد.');
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $candidate
+     * @param  array{details: string, phone: string, zip_code: string}  $address
+     */
+    private function isTargetShippingAddress(array $candidate, int $addressId, array $address): bool
+    {
+        if (! in_array((int) ($candidate['Type'] ?? 0), [1, 3], true)) {
+            return false;
+        }
+
+        $candidateId = (int) ($candidate['ID'] ?? $candidate['AddressRef'] ?? 0);
+        if ($candidateId > 0) {
+            return $candidateId === $addressId;
+        }
+
+        return trim((string) ($candidate['Details'] ?? $candidate['AddressDetail'] ?? '')) === trim($address['details'])
+            && trim((string) ($candidate['ZipCode'] ?? '')) === trim($address['zip_code']);
     }
 
     private function getCustomer(int $customerId): array
