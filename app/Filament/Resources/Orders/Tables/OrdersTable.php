@@ -32,6 +32,7 @@ class OrdersTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('rahkaranInvoices'))
             ->columns([
                 TextColumn::make('row_index')
                     ->label('ردیف')
@@ -87,6 +88,26 @@ class OrdersTable
                     ->state(fn ($record): string => filled($record->hesabfa_invoice_number)
                         ? (string) $record->hesabfa_invoice_number
                         : '—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                TextColumn::make('rahkaran_invoice_numbers')
+                    ->label('فاکتور راهکاران')
+                    ->badge()
+                    ->color(fn (string $state): string => $state === '—' ? 'gray' : 'primary')
+                    ->state(function ($record): array {
+                        $invoiceNumbers = $record->rahkaranInvoices
+                            ->pluck('remote_id')
+                            ->filter(fn ($invoiceNumber): bool => filled($invoiceNumber))
+                            ->map(fn ($invoiceNumber): string => (string) $invoiceNumber)
+                            ->values()
+                            ->all();
+
+                        if ($invoiceNumbers === [] && filled($record->rahkaran_invoice_id)) {
+                            $invoiceNumbers[] = (string) $record->rahkaran_invoice_id;
+                        }
+
+                        return $invoiceNumbers ?: ['—'];
+                    })
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('tapsi_order_number')
