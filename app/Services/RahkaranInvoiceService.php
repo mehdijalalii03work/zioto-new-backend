@@ -542,6 +542,12 @@ class RahkaranInvoiceService
             throw new RuntimeException('شناسه نشانی ارسال کالا از راهکاران دریافت نشد.');
         }
 
+        $this->rahkaran->ensureDefaultShippingAddress($customerId, $addressId, [
+            'details' => $details,
+            'phone' => (string) $address['phone'],
+            'zip_code' => $postalCode,
+        ]);
+
         if ($order->address) {
             $order->address->forceFill(['rahkaran_address_id' => $addressId])->save();
         }

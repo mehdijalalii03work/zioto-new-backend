@@ -197,6 +197,71 @@ class RahkaranService
 
     public function findShippingAddressId(int $customerId, string $details, string $postalCode): ?int
     {
+        $customer = $this->getCustomer($customerId);
+        $addressId = null;
+        foreach ($customer['Addresses'] ?? [] as $address) {
+            if ((int) ($address['Type'] ?? 0) === 1
+                && trim((string) ($address['Details'] ?? '')) === trim($details)
+                && trim((string) ($address['ZipCode'] ?? '')) === trim($postalCode)) {
+                $id = (int) ($address['ID'] ?? 0);
+                if ($id > 0) {
+                    $addressId = max($addressId ?? 0, $id);
+                }
+            }
+        }
+
+        return $addressId;
+    }
+
+    public function ensureDefaultShippingAddress(int $customerId, int $addressId, array $address): void
+    {
+        $customer = $this->getCustomer($customerId);
+        $hasDefaultShippingAddress = collect($customer['Addresses'] ?? [])->contains(
+            fn (array $candidate): bool => in_array((int) ($candidate['Type'] ?? 0), [1, 3], true)
+                && filter_var($candidate['IsDefault'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        );
+        if ($hasDefaultShippingAddress) {
+            return;
+        }
+
+        $customerNumber = $customer['Number'] ?? $customer['number'] ?? null;
+        if (! filled($customerNumber)) {
+            throw new RuntimeException('شماره مشتری برای تعیین آدرس پیش‌فرض راهکاران دریافت نشد.');
+        }
+
+        $this->post($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/UpdateCustomer'), [
+            'Number' => (string) $customerNumber,
+            'Type' => (int) ($customer['Type'] ?? 1),
+            'AddressType' => 1,
+            'EconomicCode' => $customer['EconomicCode'] ?? null,
+            'ExchangeCode' => $customer['ExchangeCode'] ?? null,
+            'SecondCode' => $customer['SecondCode'] ?? null,
+            'CurrencyRef' => (int) ($customer['CurrencyRef'] ?? 1),
+            'DeclarationDate' => $customer['DeclarationDate'] ?? '/Date('.now()->getTimestampMs().now()->format('O').')/',
+            'IsExportCustomer' => (bool) ($customer['IsExportCustomer'] ?? false),
+            'AddressRef' => (string) $addressId,
+            'IsDefault' => true,
+            'AddressDetail' => $address['details'],
+            'Email' => $customer['Email'] ?? null,
+            'Phone' => $address['phone'],
+            'Fax' => null,
+            'ZipCode' => $address['zip_code'],
+            'Tel' => $address['phone'],
+        ])->throw();
+
+        $updatedCustomer = $this->getCustomer($customerId);
+        $addressIsDefault = collect($updatedCustomer['Addresses'] ?? [])->contains(
+            fn (array $candidate): bool => (int) ($candidate['ID'] ?? 0) === $addressId
+                && in_array((int) ($candidate['Type'] ?? 0), [1, 3], true)
+                && filter_var($candidate['IsDefault'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        );
+        if (! $addressIsDefault) {
+            throw new RuntimeException('راهکاران آدرس سفارش را به‌عنوان آدرس پیش‌فرض ارسال ثبت نکرد.');
+        }
+    }
+
+    private function getCustomer(int $customerId): array
+    {
         $now = now();
         $toDate = '/Date('.$now->getTimestampMs().$now->format('O').')/';
         $response = $this->post($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/GetCustomerList'), [
@@ -214,19 +279,7 @@ class RahkaranService
             throw new RuntimeException('فهرست نشانی‌های مشتری از راهکاران دریافت نشد.');
         }
 
-        $addressId = null;
-        foreach ($customer['Addresses'] ?? [] as $address) {
-            if ((int) ($address['Type'] ?? 0) === 1
-                && trim((string) ($address['Details'] ?? '')) === trim($details)
-                && trim((string) ($address['ZipCode'] ?? '')) === trim($postalCode)) {
-                $id = (int) ($address['ID'] ?? 0);
-                if ($id > 0) {
-                    $addressId = max($addressId ?? 0, $id);
-                }
-            }
-        }
-
-        return $addressId;
+        return $customer;
     }
 
     public function createCustomerAddress(int $customerId, array $address): ?int
