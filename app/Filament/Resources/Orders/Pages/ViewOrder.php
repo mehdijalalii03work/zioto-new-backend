@@ -73,13 +73,8 @@ class ViewOrder extends ViewRecord
                                                 TextEntry::make('user.name')
                                                     ->label('مشتری')
                                                     ->placeholder('—')
-                                                    ->state(function ($record): ?string {
-                                                        if ($record->user?->name) {
-                                                            return $record->user->name;
-                                                        }
-
-                                                        return null;
-                                                    }),
+                                                    ->state(fn (Order $record): ?string => $record->user?->name
+                                                        ?: $this->orderNoteValue($record, 'customer_name')),
 
                                                 TextEntry::make('status')
                                                     ->label('وضعیت')
@@ -211,67 +206,105 @@ class ViewOrder extends ViewRecord
                                                 TextEntry::make('deliverTo')
                                                     ->label('تحویل به')
                                                     ->state(function ($record): string {
-                                                        $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
+                                                        $receiverName = $this->orderReceiverName($record);
 
                                                         return filled($receiverName) && $receiverName !== $record->user?->name ? 'شخص دیگر' : 'خریدار';
                                                     })
                                                     ->badge()
                                                     ->color(function ($record): string {
-                                                        $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
+                                                        $receiverName = $this->orderReceiverName($record);
 
                                                         return filled($receiverName) && $receiverName !== $record->user?->name ? 'warning' : 'success';
                                                     }),
 
                                                 TextEntry::make('shipping.shippingMethod.name')
                                                     ->label('روش ارسال')
-                                                    ->placeholder('—'),
+                                                    ->placeholder('—')
+                                                    ->state(fn (Order $record): ?string => $record->shipping?->shippingMethod?->name
+                                                        ?: match ($record->tapsi_delivery_method) {
+                                                            'vendor' => 'ارسال فروشنده',
+                                                            'platform' => 'ارسال تپسی',
+                                                            'pickup' => 'تحویل حضوری',
+                                                            default => null,
+                                                        }),
 
                                                 TextEntry::make('address.receiver_name')
                                                     ->label('نام گیرنده')
                                                     ->placeholder('—')
-                                                    ->state(fn ($record): ?string => $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name'))
-                                                    ->visible(function ($record): bool {
-                                                        $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
+                                                    ->state(fn (Order $record): ?string => $this->orderReceiverName($record))
+                                                    ->visible(function (Order $record): bool {
+                                                        $receiverName = $this->orderReceiverName($record);
 
-                                                        return filled($receiverName) && $receiverName !== $record->user?->name;
+                                                        return filled($receiverName) && ($record->platform === Platform::TAPSI || $receiverName !== $record->user?->name);
                                                     }),
 
                                                 TextEntry::make('address.receiver_phone')
                                                     ->label('تلفن گیرنده')
                                                     ->placeholder('—')
-                                                    ->state(fn ($record): ?string => $record->address?->receiver_phone ?? data_get($record->shipping_address_snapshot, 'phone'))
-                                                    ->visible(function ($record): bool {
-                                                        $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
+                                                    ->state(fn (Order $record): ?string => $this->orderReceiverPhone($record))
+                                                    ->visible(function (Order $record): bool {
+                                                        $receiverName = $this->orderReceiverName($record);
 
-                                                        return filled($receiverName) && $receiverName !== $record->user?->name;
+                                                        return filled($this->orderReceiverPhone($record))
+                                                            && ($record->platform === Platform::TAPSI || $receiverName !== $record->user?->name);
                                                     }),
 
                                                 TextEntry::make('address.province.name')
                                                     ->label('استان')
                                                     ->placeholder('—')
-                                                    ->state(fn ($record): ?string => $record->address?->province?->name ?? data_get($record->shipping_address_snapshot, 'province')),
+                                                    ->state(fn (Order $record): ?string => $record->address?->province?->name
+                                                        ?: $this->orderSnapshotValue($record, 'province')
+                                                        ?: $this->orderNoteValue($record, 'province')),
+
+                                                TextEntry::make('tapsi_city')
+                                                    ->label('شهر')
+                                                    ->placeholder('—')
+                                                    ->state(fn (Order $record): ?string => $record->address?->city?->name
+                                                        ?: $this->orderSnapshotValue($record, 'city')
+                                                        ?: $this->orderNoteValue($record, 'city')),
 
                                                 TextEntry::make('address.postal_code')
                                                     ->label('کد پستی')
                                                     ->placeholder('—')
-                                                    ->state(fn ($record): ?string => $record->address?->postal_code ?? data_get($record->shipping_address_snapshot, 'postal_code')),
+                                                    ->state(fn (Order $record): ?string => $record->address?->postal_code
+                                                        ?: $this->orderSnapshotValue($record, 'postal_code')
+                                                        ?: $this->orderNoteValue($record, 'postal_code')),
 
                                                 TextEntry::make('address.receiver_national_code')
                                                     ->label('کد ملی')
                                                     ->placeholder('—')
-                                                    ->state(fn ($record): ?string => $record->address?->receiver_national_code ?? data_get($record->notes, 'customer_national_code'))
-                                                    ->visible(function ($record): bool {
-                                                        $receiverName = $record->address?->receiver_name ?? data_get($record->shipping_address_snapshot, 'full_name');
+                                                    ->state(fn (Order $record): ?string => $this->orderNationalCode($record))
+                                                    ->visible(function (Order $record): bool {
+                                                        $receiverName = $this->orderReceiverName($record);
 
-                                                        return filled($receiverName) && $receiverName !== $record->user?->name;
+                                                        return filled($this->orderNationalCode($record))
+                                                            || (filled($receiverName) && $receiverName !== $record->user?->name);
                                                     }),
+
+                                                TextEntry::make('tapsi_location')
+                                                    ->label('مختصات')
+                                                    ->placeholder('—')
+                                                    ->state(function (Order $record): ?string {
+                                                        $latitude = $this->orderSnapshotValue($record, 'latitude')
+                                                            ?? $this->orderNoteValue($record, 'latitude');
+                                                        $longitude = $this->orderSnapshotValue($record, 'longitude')
+                                                            ?? $this->orderNoteValue($record, 'longitude');
+                                                        if (blank($latitude) || blank($longitude)) {
+                                                            return null;
+                                                        }
+
+                                                        return $latitude.', '.$longitude;
+                                                    })
+                                                    ->visible(fn (Order $record): bool => $record->platform === Platform::TAPSI),
 
                                             ])->columnSpanFull(),
 
                                         TextEntry::make('address.full_address')
                                             ->label('آدرس کامل')
                                             ->placeholder('—')
-                                            ->state(fn ($record): ?string => $record->address?->full_address ?? data_get($record->shipping_address_snapshot, 'address'))
+                                            ->state(fn (Order $record): ?string => $record->address?->full_address
+                                                ?: $this->orderSnapshotValue($record, 'address')
+                                                ?: $this->orderNoteValue($record, 'delivery_address'))
                                             ->columnSpanFull(),
 
                                     ])->columnSpanFull(),
@@ -569,6 +602,70 @@ class ViewOrder extends ViewRecord
                             ]),
                     ]),
             ]);
+    }
+
+    private function orderSnapshotData(Order $order): array
+    {
+        return $this->decodeOrderData($order->shipping_address_snapshot);
+    }
+
+    private function orderNotesData(Order $order): array
+    {
+        return $this->decodeOrderData($order->notes);
+    }
+
+    private function decodeOrderData(mixed $value): array
+    {
+        if (is_array($value)) {
+            return $value;
+        }
+
+        if (! is_string($value) || trim($value) === '') {
+            return [];
+        }
+
+        $decoded = json_decode($value, true);
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    private function orderSnapshotValue(Order $order, string $key): mixed
+    {
+        return data_get($this->orderSnapshotData($order), $key);
+    }
+
+    private function orderNoteValue(Order $order, string $key): mixed
+    {
+        return data_get($this->orderNotesData($order), $key);
+    }
+
+    private function orderReceiverName(Order $order): ?string
+    {
+        $value = $order->address?->receiver_name
+            ?: $this->orderSnapshotValue($order, 'full_name')
+            ?: $this->orderNoteValue($order, 'receiver_name')
+            ?: $this->orderNoteValue($order, 'customer_name');
+
+        return filled($value) ? (string) $value : null;
+    }
+
+    private function orderReceiverPhone(Order $order): ?string
+    {
+        $value = $order->address?->receiver_phone
+            ?: $this->orderSnapshotValue($order, 'phone')
+            ?: $this->orderNoteValue($order, 'receiver_phone')
+            ?: $this->orderNoteValue($order, 'customer_phone');
+
+        return filled($value) ? (string) $value : null;
+    }
+
+    private function orderNationalCode(Order $order): ?string
+    {
+        $value = $order->address?->receiver_national_code
+            ?: $this->orderNoteValue($order, 'customer_national_code')
+            ?: $order->user?->national_code;
+
+        return filled($value) ? (string) $value : null;
     }
 
     private function rahkaranSummary(Order $order): string
