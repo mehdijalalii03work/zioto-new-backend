@@ -100,10 +100,6 @@ class RahkaranInvoiceService
     private function prepareInvoices(Order $order, ?array $replaceSalesAreas = null): void
     {
         $isTapsi = filled($order->tapsi_order_id);
-        if (! $isTapsi && (int) $order->discount_amount !== 0) {
-            throw new RuntimeException('ثبت سند حوزه آنلاین - خدمات برای تخفیف هنوز آماده نیست.');
-        }
-
         $gateway = $isTapsi ? null : $order->payments()->where('status', 'paid')->latest('id')->first()?->gateway;
         $channel = $isTapsi ? 'tapsi' : match ($gateway) {
             'digipay', 'smartis' => $gateway,
@@ -128,6 +124,14 @@ class RahkaranInvoiceService
         $plans = [];
         foreach ($groups as $area => $items) {
             $plans[$area]['payload'] = $this->buildInvoice($order, $items, $area, $salesTypeId);
+        }
+
+        if (! $isTapsi && (int) $order->discount_amount !== 0) {
+            foreach ($plans as $area => &$plan) {
+                $plan['payload'] = $this->withoutSilverTax($order, $area, $plan['payload']);
+            }
+            unset($plan);
+            $this->applyOrderDiscount($plans, (int) $order->discount_amount);
         }
 
         $shippingCost = max(0, (int) $order->shipping?->shipping_cost - (int) $order->shipping?->tax_amount);
@@ -214,7 +218,7 @@ class RahkaranInvoiceService
         if (! $invoice->remote_id) {
             $this->correctStoredShippingPrice($order, $invoice);
             $this->submit($invoice, 'status', function () use ($order, $invoice): array {
-                $payload = $this->withoutSilverTax($order, $invoice);
+                $payload = $this->withoutSilverTax($order, $invoice->sales_area_id, $invoice->payload);
                 $temporaryId = -1;
                 foreach (array_keys($payload['items'] ?? []) as $index) {
                     $payload['items'][$index]['id'] = (string) $temporaryId--;
@@ -249,11 +253,38 @@ class RahkaranInvoiceService
             && str_contains((string) $invoice->last_error, 'کد محصولات تکراری');
     }
 
-    private function withoutSilverTax(Order $order, RahkaranInvoice $invoice): array
+    private function applyOrderDiscount(array &$plans, int $discount): void
     {
-        $payload = $invoice->payload;
+        $remainingBase = array_sum(array_map(
+            fn (array $plan): int => (int) $plan['payload']['price'],
+            $plans,
+        ));
+        if ($discount < 0 || $discount > $remainingBase) {
+            throw new RuntimeException('مبلغ تخفیف سفارش با مبلغ اقلام فاکتور راهکاران سازگار نیست.');
+        }
+
+        $remainingDiscount = $discount;
+        foreach ($plans as &$plan) {
+            $invoiceDiscount = 0;
+            foreach ($plan['payload']['items'] as &$item) {
+                $price = (int) $item['price'];
+                $share = $remainingBase > 0 ? (int) round($remainingDiscount * ($price / $remainingBase)) : 0;
+                $item['reductionAmount'] = (string) $share;
+                $item['netPrice'] = (string) ($price - $share);
+                $invoiceDiscount += $share;
+                $remainingDiscount -= $share;
+                $remainingBase -= $price;
+            }
+            unset($item);
+            $plan['payload']['reductionAmount'] = (string) $invoiceDiscount;
+            $plan['payload']['netPrice'] = (string) ((int) $plan['payload']['price'] - $invoiceDiscount);
+        }
+    }
+
+    private function withoutSilverTax(Order $order, int $area, array $payload): array
+    {
         $silverAreas = array_column(config('rahkaran.sales_areas', []), 'silver');
-        if (! in_array($invoice->sales_area_id, $silverAreas, true)) {
+        if (! in_array($area, $silverAreas, true)) {
             return $payload;
         }
 
@@ -284,13 +315,13 @@ class RahkaranInvoiceService
                 $includedTaxTotal += max(0, (int) $item->subtotal - $basePrice);
             }
 
-            if ($includedTaxTotal <= 0) {
+            if ($includedTaxTotal <= 0 || (int) $line['price'] !== $subtotal) {
                 continue;
             }
 
             $fee = (int) round($feeTotal / max(1, $quantity));
             $netPrice = $subtotal - $includedTaxTotal;
-            $payload['items'][$index] = [...$line, 'fee' => (string) $fee, 'price' => (string) $netPrice, 'netPrice' => (string) $netPrice];
+            $payload['items'][$index] = [...$line, 'fee' => (string) $fee, 'price' => (string) $netPrice, 'netPrice' => (string) ($netPrice - (int) $line['reductionAmount'])];
             $payload['price'] = (string) ((int) $payload['price'] - $includedTaxTotal);
             $payload['netPrice'] = (string) ((int) $payload['netPrice'] - $includedTaxTotal);
         }

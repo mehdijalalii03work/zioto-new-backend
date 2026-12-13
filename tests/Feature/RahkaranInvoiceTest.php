@@ -318,11 +318,11 @@ class RahkaranInvoiceTest extends TestCase
         $this->assertSame('2004808', $order->rahkaranInvoices()->where('sales_area_id', 6)->firstOrFail()->payload['addressId']);
     }
 
-    public function test_legacy_invoice_and_unapproved_services_never_trigger_submission(): void
+    public function test_legacy_invoice_and_invalid_discount_never_trigger_submission(): void
     {
         $this->enableInvoicing();
         $legacy = $this->order(['rahkaran_invoice_id' => 123], []);
-        $withDiscount = $this->order(['discount_amount' => 10]);
+        $withDiscount = $this->order(['discount_amount' => 201]);
         $gateway = $this->mock(RahkaranService::class);
         $gateway->shouldReceive('isConfigured')->andReturnTrue();
         $gateway->shouldNotReceive('placeInvoice');
@@ -331,6 +331,28 @@ class RahkaranInvoiceTest extends TestCase
         $this->assertTrue($service->syncOrder($legacy)['success']);
         $this->assertFalse($service->syncOrder($withDiscount)['success']);
         $this->assertDatabaseCount('rahkaran_invoices', 0);
+    }
+
+    public function test_order_discount_is_split_between_sales_invoices_without_losing_a_rial(): void
+    {
+        $this->enableInvoicing();
+        $order = $this->order(['discount_amount' => 11]);
+        $gateway = $this->mock(RahkaranService::class);
+        $gateway->shouldReceive('isConfigured')->andReturnTrue();
+        $gateway->shouldReceive('placeInvoice')->twice()
+            ->withArgs(function (array $payload): bool {
+                $discount = $payload['salesAreaId'] === '6' ? 6 : 5;
+
+                return $payload['reductionAmount'] === (string) $discount
+                    && $payload['items'][0]['reductionAmount'] === (string) $discount
+                    && $payload['items'][0]['netPrice'] === (string) (100 - $discount)
+                    && $payload['netPrice'] === (string) (100 - $discount);
+            })->andReturn(105, 106);
+
+        $result = app(RahkaranInvoiceService::class)->syncOrder($order);
+
+        $this->assertTrue($result['success'], $result['message']);
+        $this->assertSame(2, $order->rahkaranInvoices()->count());
     }
 
     public function test_installment_fee_is_excluded_from_rahkaran_invoice(): void
