@@ -185,6 +185,18 @@ class RahkaranService
         });
     }
 
+    public function placeCustomer(array $customer): int
+    {
+        $response = $this->post($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/PlaceCustomer'), $customer);
+        $result = $this->decode($response->throw()->json());
+        $customerId = $result['CustomerID'] ?? $result[0]['CustomerID'] ?? null;
+        if (is_numeric($customerId) && (int) $customerId > 0) {
+            return (int) $customerId;
+        }
+
+        throw new RuntimeException(self::errorMessage($response->body()) ?? 'راهکاران شناسه مشتری جدید را برنگرداند.');
+    }
+
     private function normalizeNationalId(string $nationalId): string
     {
         return preg_replace('/\D/u', '', strtr(trim($nationalId), [

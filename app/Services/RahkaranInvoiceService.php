@@ -192,6 +192,8 @@ class RahkaranInvoiceService
 
     private function sendInvoice(Order $order, RahkaranInvoice $invoice, bool $force = false): void
     {
+        $invoice->refresh();
+
         foreach (['status', 'serial_status'] as $stage) {
             if (in_array($invoice->{$stage}, ['submitting', 'reconciliation'], true)) {
                 if (! $force) {
@@ -212,19 +214,33 @@ class RahkaranInvoiceService
         }
 
         if (! $invoice->remote_id) {
-            $this->correctStoredShippingPrice($order, $invoice);
-            $this->submit($invoice, 'status', function () use ($order, $invoice): array {
-                $payload = $this->withoutSilverTax($order, $invoice);
-                $temporaryId = -1;
-                foreach (array_keys($payload['items'] ?? []) as $index) {
-                    $payload['items'][$index]['id'] = (string) $temporaryId--;
-                }
-                if ($payload !== $invoice->payload) {
-                    $invoice->update(['payload' => $payload]);
+            $submitInvoice = function () use ($order, $invoice): void {
+                $this->correctStoredShippingPrice($order, $invoice);
+                $this->submit($invoice, 'status', function () use ($order, $invoice): array {
+                    $payload = $this->withoutSilverTax($order, $invoice);
+                    $temporaryId = -1;
+                    foreach (array_keys($payload['items'] ?? []) as $index) {
+                        $payload['items'][$index]['id'] = (string) $temporaryId--;
+                    }
+                    if ($payload !== $invoice->payload) {
+                        $invoice->update(['payload' => $payload]);
+                    }
+
+                    return ['remote_id' => $this->rahkaran->placeInvoice($invoice->payload)];
+                });
+            };
+
+            try {
+                $submitInvoice();
+            } catch (RuntimeException $exception) {
+                if (! $this->isCustomerSalesOfficeMismatch($exception->getMessage())) {
+                    throw $exception;
                 }
 
-                return ['remote_id' => $this->rahkaran->placeInvoice($invoice->payload)];
-            });
+                $this->createCustomerForSalesOfficeFallback($order, $invoice);
+                $invoice->refresh();
+                $submitInvoice();
+            }
         }
         if ($invoice->serial_status !== 'success') {
             if ($invoice->tracking_factors === []) {
@@ -362,13 +378,7 @@ class RahkaranInvoiceService
 
     private function findCustomerId(Order $order): int
     {
-        $orderNotes = json_decode((string) $order->notes, true);
-        $nationalId = $order->user?->national_code
-            ?? $order->address?->receiver_national_code
-            ?? data_get($orderNotes, 'customer_national_code');
-        if (! $nationalId) {
-            throw new RuntimeException('کد ملی مشتری برای یافتن حساب راهکاران موجود نیست.');
-        }
+        $nationalId = $this->nationalIdForOrder($order);
 
         $customerId = $this->rahkaran->findCustomerIdByNationalId($nationalId);
         if ($customerId !== null) {
@@ -376,6 +386,79 @@ class RahkaranInvoiceService
         }
 
         return $this->rahkaran->findOrCreateCustomerByNationalId($nationalId, $this->customerPayload($order, $nationalId));
+    }
+
+    private function nationalIdForOrder(Order $order): string
+    {
+        $orderNotes = json_decode((string) $order->notes, true);
+        $nationalId = $order->user?->national_code
+            ?? $order->address?->receiver_national_code
+            ?? data_get($orderNotes, 'customer_national_code');
+        if (! filled($nationalId)) {
+            throw new RuntimeException('کد ملی مشتری برای یافتن حساب راهکاران موجود نیست.');
+        }
+
+        return (string) $nationalId;
+    }
+
+    private function isCustomerSalesOfficeMismatch(string $message): bool
+    {
+        return str_contains($message, 'مشتری با مرکز فروش انتخاب شده مرتبط نیست');
+    }
+
+    private function createCustomerForSalesOfficeFallback(Order $order, RahkaranInvoice $invoice): int
+    {
+        $fallbackLog = HesabfaSyncLog::query()
+            ->where('order_id', $order->id)
+            ->where('sync_type', 'rahkaran_customer_office_fallback')
+            ->first();
+        if ($fallbackLog) {
+            throw new RuntimeException('برای این سفارش قبلاً ساخت مشتری جایگزین راهکاران امتحان شده است؛ از ساخت مشتری تکراری جلوگیری شد.');
+        }
+
+        $currentCustomerId = (int) ($order->rahkaran_customer_id ?: data_get($invoice->payload, 'customerId', 0));
+        $fallbackLog = HesabfaSyncLog::query()->create([
+            'order_id' => $order->id,
+            'sync_type' => 'rahkaran_customer_office_fallback',
+            'status' => 'processing',
+            'request_data' => [
+                'sales_office_id' => (int) $this->settings->get('sales_office_id'),
+                'previous_customer_id' => $currentCustomerId,
+            ],
+        ]);
+
+        try {
+            $newCustomerId = $this->rahkaran->placeCustomer(
+                $this->customerPayload($order, $this->nationalIdForOrder($order)),
+            );
+            if ($newCustomerId === $currentCustomerId) {
+                throw new RuntimeException('راهکاران مشتری جدیدی ایجاد نکرد و همان شناسه قبلی را برگرداند.');
+            }
+
+            DB::transaction(function () use ($order, $newCustomerId): void {
+                foreach ($order->rahkaranInvoices()->whereNull('remote_id')->get() as $pendingInvoice) {
+                    $payload = $pendingInvoice->payload;
+                    $payload['customerId'] = (string) $newCustomerId;
+                    $pendingInvoice->update(['payload' => $payload]);
+                }
+
+                $order->forceFill(['rahkaran_customer_id' => $newCustomerId])->saveQuietly();
+            });
+
+            $fallbackLog->update([
+                'status' => 'success',
+                'response_data' => ['new_customer_id' => $newCustomerId],
+            ]);
+
+            return $newCustomerId;
+        } catch (\Throwable $exception) {
+            $fallbackLog->update([
+                'status' => 'failed',
+                'error_message' => $exception->getMessage(),
+            ]);
+
+            throw $exception;
+        }
     }
 
     private function customerPayload(Order $order, string $nationalId): array
