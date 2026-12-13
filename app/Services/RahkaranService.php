@@ -217,7 +217,8 @@ class RahkaranService
     {
         $customer = $this->getCustomer($customerId);
         $hasDefaultShippingAddress = collect($customer['Addresses'] ?? [])->contains(
-            fn (array $candidate): bool => in_array((int) ($candidate['Type'] ?? 0), [1, 3], true)
+            fn (array $candidate): bool => (int) ($candidate['ID'] ?? 0) === $addressId
+                && in_array((int) ($candidate['Type'] ?? 0), [1, 3], true)
                 && filter_var($candidate['IsDefault'] ?? false, FILTER_VALIDATE_BOOLEAN),
         );
         if ($hasDefaultShippingAddress) {

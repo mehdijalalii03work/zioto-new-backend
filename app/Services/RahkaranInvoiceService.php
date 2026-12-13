@@ -558,10 +558,7 @@ class RahkaranInvoiceService
     private function refreshInvalidCustomerAddress(Order $order, Collection $invoices, bool $forceRefresh = false): void
     {
         $pendingInvoices = $invoices->whereNull('remote_id');
-        $failedInvoices = $forceRefresh
-            ? $pendingInvoices
-            : $pendingInvoices->filter(fn (RahkaranInvoice $invoice): bool => in_array($invoice->status, ['failed', 'reconciliation'], true)
-                && str_contains((string) $invoice->last_error, 'آدرس مشتری نامعتبر است'));
+        $failedInvoices = $pendingInvoices;
         if ($failedInvoices->isEmpty()) {
             if ($forceRefresh) {
                 throw new RuntimeException('فاکتور ارسال‌نشده‌ای برای اصلاح آدرس در راهکاران وجود ندارد.');
@@ -570,9 +567,12 @@ class RahkaranInvoiceService
             return;
         }
 
-        $address = $order->address;
-        if (! $address) {
-            throw new RuntimeException('آدرس سفارش برای ساخت آدرس معتبر جدید در راهکاران موجود نیست.');
+        if (! $this->shippingAddressData($order)) {
+            if ($forceRefresh) {
+                throw new RuntimeException('آدرس سفارش برای ساخت آدرس معتبر جدید در راهکاران موجود نیست.');
+            }
+
+            return;
         }
 
         $customerId = (int) ($order->rahkaran_customer_id ?: data_get($failedInvoices->first()->payload, 'customerId', 0));
@@ -581,6 +581,13 @@ class RahkaranInvoiceService
         }
 
         $addressId = $this->ensureCustomerAddress($order, $customerId);
+        if (! $addressId) {
+            if ($forceRefresh) {
+                throw new RuntimeException('شناسه نشانی ارسال کالا از راهکاران دریافت نشد.');
+            }
+
+            return;
+        }
 
         DB::transaction(function () use ($order, $invoices, $customerId, $addressId): void {
             foreach ($invoices->whereNull('remote_id') as $invoice) {
