@@ -245,7 +245,7 @@ class RahkaranInvoiceService
     private function hasRejectedDuplicateProductError(RahkaranInvoice $invoice): bool
     {
         return $invoice->remote_id === null
-            && $invoice->status === 'failed'
+            && in_array($invoice->status, ['failed', 'reconciliation'], true)
             && str_contains((string) $invoice->last_error, 'کد محصولات تکراری');
     }
 
