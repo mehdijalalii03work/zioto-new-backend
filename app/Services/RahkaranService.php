@@ -217,7 +217,7 @@ class RahkaranService
     {
         $customer = $this->getCustomer($customerId);
         $hasDefaultShippingAddress = collect($customer['Addresses'] ?? [])->contains(
-            fn (array $candidate): bool => $this->isTargetShippingAddress($candidate, $addressId, $address)
+            fn (array $candidate): bool => in_array((int) ($candidate['Type'] ?? 0), [1, 3], true)
                 && filter_var($candidate['IsDefault'] ?? false, FILTER_VALIDATE_BOOLEAN),
         );
         if ($hasDefaultShippingAddress) {
@@ -404,6 +404,11 @@ class RahkaranService
         $body = trim($body);
         $decoded = json_decode($body, true);
         $message = json_last_error() === JSON_ERROR_NONE ? self::extractErrorMessage($decoded) : $body;
+        if ($message !== null && str_contains($message, 'XmlObjectSerializerReadContext')
+            && str_contains($message, 'Expecting state')) {
+            return 'راهکاران هنگام خواندن ساختار درخواست خطا داد. نام فیلد در پاسخ مشخص نشده است.';
+        }
+
         if ($message === null || str_starts_with(ltrim($message), '<')) {
             return null;
         }
@@ -498,6 +503,16 @@ class RahkaranService
             $cookies = $this->sessionCookies();
             $this->logInvoiceRequestAsCurl($url, $payload, $cookies);
             $response = $this->request($cookies)->post($url, $payload);
+        }
+
+        if ($response->failed() && str_contains($response->body(), 'XmlObjectSerializerReadContext')
+            && str_contains($response->body(), 'Expecting state')) {
+            Log::channel('rahkaran')->warning('Rahkaran rejected request structure', [
+                'operation' => basename((string) parse_url($url, PHP_URL_PATH)),
+                'http_status' => $response->status(),
+                'field_types' => array_map('gettype', $payload),
+                'business_rule' => $payload['Name'] ?? null,
+            ]);
         }
 
         return $response;
