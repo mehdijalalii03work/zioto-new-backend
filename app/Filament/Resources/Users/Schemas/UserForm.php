@@ -147,7 +147,6 @@ class UserForm
                         ->multiple()
                         ->searchable()
                         ->preload()
-                        ->required()
                         ->visible(fn (): bool => auth()->user()?->isAdmin() ?? false)
                         ->dehydrated(fn (): bool => auth()->user()?->isAdmin() ?? false),
                 ])
