@@ -30,50 +30,46 @@ class ViewUser extends ViewRecord
     {
         return $schema
             ->components([
-                Section::make('اطلاعات هویتی')
+                Section::make('مشخصات فردی و تماس')
                     ->icon('heroicon-o-user')
                     ->columnSpanFull()
                     ->schema([
-                        Section::make('وضعیت حساب و فعالیت')
-                            ->compact()
-                            ->schema([
-                                Grid::make(4)->schema([
-                                    TextEntry::make('platform')->label('پلتفرم')->badge()
-                                        ->formatStateUsing(fn (?string $state): string => $state === 'nopay' ? 'نوپی' : ($state === 'main' ? 'زیوتو' : ($state ?: '—'))),
-                                    TextEntry::make('phone_verified_at')->label('تأیید تلفن')
-                                        ->state(fn (User $record): string => $record->phone_verified_at ? 'تأیید شده' : 'تأیید نشده')
-                                        ->badge()->color(fn (User $record): string => $record->phone_verified_at ? 'success' : 'warning'),
-                                    TextEntry::make('email_verified_at')->label('تأیید ایمیل')
-                                        ->state(fn (User $record): string => $record->email_verified_at ? 'تأیید شده' : 'تأیید نشده')
-                                        ->badge()->color(fn (User $record): string => $record->email_verified_at ? 'success' : 'warning'),
-                                    TextEntry::make('identity_verification_status')->label('وضعیت احراز هویت')
-                                        ->formatStateUsing(fn (?string $state): string => match ($state) {
-                                            'verified' => 'تأیید شده', 'pending' => 'در انتظار بررسی', 'birth_date_mismatch' => 'مغایرت تاریخ تولد', default => $state ?: 'ثبت نشده',
-                                        })->badge(),
-                                    IconEntry::make('shahkar_verified')->label('احراز هویت شاهکار')->boolean(),
-                                    TextEntry::make('orders_count')->label('تعداد سفارش‌ها')->state(fn (User $record): int => $record->orders()->count())->badge(),
-                                    TextEntry::make('addresses_count')->label('تعداد آدرس‌ها')->state(fn (User $record): int => $record->addresses()->count())->badge(),
-                                    TextEntry::make('created_at')->label('عضویت از')->jalaliDateTime('H:i Y/m/d'),
-                                    TextEntry::make('last_order_at')->label('آخرین سفارش')
-                                        ->state(fn (User $record) => $record->orders()->latest()->value('created_at'))
-                                        ->jalaliDateTime('H:i Y/m/d')->placeholder('سفارشی ثبت نشده'),
-                                    TextEntry::make('updated_at')->label('آخرین بروزرسانی')->jalaliDateTime('H:i Y/m/d'),
-                                ]),
-                            ]),
-                        Section::make('مشخصات فردی و تماس')
-                            ->compact()
-                            ->schema([
-                                Grid::make(3)->schema([
-                                    TextEntry::make('first_name')->label('نام'),
-                                    TextEntry::make('last_name')->label('نام خانوادگی'),
-                                    TextEntry::make('birth_date')->label('تاریخ تولد')->jalaliDate('Y/m/d'),
-                                    TextEntry::make('national_code')->label('کد ملی'),
-                                    TextEntry::make('phone')->label('موبایل'),
-                                    TextEntry::make('email')->label('ایمیل')->default('-'),
-                                ]),
-                            ]),
-                    ])
-                    ->columnSpanFull(),
+                        Grid::make(3)->schema([
+                            TextEntry::make('first_name')->label('نام'),
+                            TextEntry::make('last_name')->label('نام خانوادگی'),
+                            TextEntry::make('birth_date')->label('تاریخ تولد')->jalaliDate('Y/m/d'),
+                            TextEntry::make('national_code')->label('کد ملی'),
+                            TextEntry::make('phone')->label('موبایل'),
+                            TextEntry::make('email')->label('ایمیل')->default('-'),
+                        ]),
+                    ]),
+                Section::make('وضعیت حساب و فعالیت')
+                    ->icon('heroicon-o-chart-bar')
+                    ->columnSpanFull()
+                    ->schema([
+                        Grid::make(4)->schema([
+                            TextEntry::make('platform')->label('پلتفرم')->badge()
+                                ->formatStateUsing(fn (?string $state): string => $state === 'nopay' ? 'نوپی' : ($state === 'main' ? 'زیوتو' : ($state ?: '—'))),
+                            TextEntry::make('phone_verified_at')->label('تأیید تلفن')
+                                ->state(fn (User $record): string => $record->phone_verified_at ? 'تأیید شده' : 'تأیید نشده')
+                                ->badge()->color(fn (User $record): string => $record->phone_verified_at ? 'success' : 'warning'),
+                            TextEntry::make('email_verified_at')->label('تأیید ایمیل')
+                                ->state(fn (User $record): string => $record->email_verified_at ? 'تأیید شده' : 'تأیید نشده')
+                                ->badge()->color(fn (User $record): string => $record->email_verified_at ? 'success' : 'warning'),
+                            TextEntry::make('identity_verification_status')->label('وضعیت احراز هویت')
+                                ->formatStateUsing(fn (?string $state): string => match ($state) {
+                                    'verified' => 'تأیید شده', 'pending' => 'در انتظار بررسی', 'birth_date_mismatch' => 'مغایرت تاریخ تولد', default => $state ?: 'ثبت نشده',
+                                })->badge(),
+                            IconEntry::make('shahkar_verified')->label('احراز هویت شاهکار')->boolean(),
+                            TextEntry::make('orders_count')->label('تعداد سفارش‌ها')->state(fn (User $record): int => $record->orders()->count())->badge(),
+                            TextEntry::make('addresses_count')->label('تعداد آدرس‌ها')->state(fn (User $record): int => $record->addresses()->count())->badge(),
+                            TextEntry::make('created_at')->label('عضویت از')->jalaliDateTime('H:i Y/m/d'),
+                            TextEntry::make('last_order_at')->label('آخرین سفارش')
+                                ->state(fn (User $record) => $record->orders()->latest()->value('created_at'))
+                                ->jalaliDateTime('H:i Y/m/d')->placeholder('سفارشی ثبت نشده'),
+                            TextEntry::make('updated_at')->label('آخرین بروزرسانی')->jalaliDateTime('H:i Y/m/d'),
+                        ]),
+                    ]),
                 Section::make('نیازمند بررسی')
                     ->icon('heroicon-o-exclamation-triangle')
                     ->columnSpanFull()
