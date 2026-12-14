@@ -33,10 +33,12 @@ class ViewUser extends ViewRecord
                 Section::make('خلاصه کاربر')
                     ->icon('heroicon-o-user')
                     ->compact()
+                    ->columnSpanFull()
                     ->schema([
                                 Section::make('اطلاعات هویتی')
                                     ->icon('heroicon-o-user')
                                     ->compact()
+                                    ->columnSpanFull()
                                     ->schema([
                                         Grid::make(4)
                                             ->schema([
@@ -108,6 +110,7 @@ class ViewUser extends ViewRecord
                                     ->columnSpanFull(),
                                 Section::make('نیازمند بررسی')
                                     ->icon('heroicon-o-exclamation-triangle')
+                                    ->columnSpanFull()
                                     ->visible(fn (User $record): bool => $this->hasCancelledOrderWithPendingPayment($record))
                                     ->schema([
                                         TextEntry::make('payment_attention')
