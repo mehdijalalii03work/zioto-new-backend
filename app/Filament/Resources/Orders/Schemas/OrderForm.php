@@ -98,6 +98,14 @@ class OrderForm
                             ->label('متن آدرس')
                             ->rows(3)
                             ->placeholder('متن کامل آدرس در زمان ثبت سفارش')
+                            ->afterStateHydrated(function (Textarea $component, $state, $record): void {
+                                if (filled($state) || ! $record?->user_address_id) {
+                                    return;
+                                }
+
+                                $record->loadMissing(['address.province', 'address.city']);
+                                $component->state($record->address?->full_address);
+                            })
                             ->helperText('ویرایش این متن فقط snapshot آدرس همین سفارش را تغییر می‌دهد.'),
                     ])
                     ->columnSpanFull(),
