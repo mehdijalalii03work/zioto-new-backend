@@ -12,9 +12,10 @@ use Filament\Actions\RestoreAction;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Resources\Pages\Enums\ContentTabPosition;
+use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Modules\Payment\Models\Payment;
@@ -29,14 +30,13 @@ class ViewUser extends ViewRecord
     {
         return $schema
             ->components([
-                Tabs::make('UserTabs')
-                    ->columnSpanFull()
-                    ->tabs([
-                        Tab::make('اطلاعات کاربر')
-                            ->icon('heroicon-o-user')
-                            ->schema([
+                Section::make('خلاصه کاربر')
+                    ->icon('heroicon-o-user')
+                    ->compact()
+                    ->schema([
                                 Section::make('اطلاعات هویتی')
                                     ->icon('heroicon-o-user')
+                                    ->compact()
                                     ->schema([
                                         Grid::make(4)
                                             ->schema([
@@ -117,9 +117,34 @@ class ViewUser extends ViewRecord
                                             ->color('warning')
                                             ->url(fn (User $record): ?string => $this->attentionOrderUrl($record)),
                                     ]),
-                            ]),
                     ]),
             ]);
+    }
+
+    public function hasCombinedRelationManagerTabsWithContent(): bool
+    {
+        return true;
+    }
+
+    public function getContentTabLabel(): ?string
+    {
+        return 'خلاصه';
+    }
+
+    public function getContentTabIcon(): string
+    {
+        return 'heroicon-o-user';
+    }
+
+    public function getContentTabPosition(): ?ContentTabPosition
+    {
+        return ContentTabPosition::Before;
+    }
+
+    public function getContentTabComponent(): Tab
+    {
+        return parent::getContentTabComponent()
+            ->schema([EmbeddedSchema::make('infolist')]);
     }
 
     protected function getHeaderActions(): array
