@@ -69,9 +69,9 @@ class UserResource extends Resource
     public static function getRelations(): array
     {
         return [
-            AddressesRelationManager::class,
             OrdersRelationManager::class,
             PaymentsRelationManager::class,
+            AddressesRelationManager::class,
         ];
     }
 

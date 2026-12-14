@@ -30,16 +30,11 @@ class ViewUser extends ViewRecord
     {
         return $schema
             ->components([
-                Section::make('خلاصه کاربر')
+                Section::make('اطلاعات هویتی')
                     ->icon('heroicon-o-user')
                     ->compact()
                     ->columnSpanFull()
                     ->schema([
-                                Section::make('اطلاعات هویتی')
-                                    ->icon('heroicon-o-user')
-                                    ->compact()
-                                    ->columnSpanFull()
-                                    ->schema([
                                         Grid::make(4)
                                             ->schema([
                                                 TextEntry::make('platform')
@@ -106,20 +101,19 @@ class ViewUser extends ViewRecord
                                                     ->label('آخرین بروزرسانی')
                                                     ->jalaliDateTime('H:i Y/m/d'),
                                             ]),
-                                    ])
-                                    ->columnSpanFull(),
-                                Section::make('نیازمند بررسی')
-                                    ->icon('heroicon-o-exclamation-triangle')
-                                    ->columnSpanFull()
-                                    ->visible(fn (User $record): bool => $this->hasCancelledOrderWithPendingPayment($record))
-                                    ->schema([
-                                        TextEntry::make('payment_attention')
-                                            ->hiddenLabel()
-                                            ->state(fn (): string => 'برای یک سفارش لغوشده، پرداخت در انتظار ثبت شده است. برای بررسی جزئیات سفارش باز کنید.')
-                                            ->icon('heroicon-o-arrow-top-right-on-square')
-                                            ->color('warning')
-                                            ->url(fn (User $record): ?string => $this->attentionOrderUrl($record)),
-                                    ]),
+                    ])
+                    ->columnSpanFull(),
+                Section::make('نیازمند بررسی')
+                    ->icon('heroicon-o-exclamation-triangle')
+                    ->columnSpanFull()
+                    ->visible(fn (User $record): bool => $this->hasCancelledOrderWithPendingPayment($record))
+                    ->schema([
+                        TextEntry::make('payment_attention')
+                            ->hiddenLabel()
+                            ->state(fn (): string => 'برای یک سفارش لغوشده، پرداخت در انتظار ثبت شده است. برای بررسی جزئیات سفارش باز کنید.')
+                            ->icon('heroicon-o-arrow-top-right-on-square')
+                            ->color('warning')
+                            ->url(fn (User $record): ?string => $this->attentionOrderUrl($record)),
                     ]),
             ]);
     }
