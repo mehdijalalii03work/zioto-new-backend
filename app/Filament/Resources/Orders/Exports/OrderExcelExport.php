@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Orders\Exports;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Response;
+use Modules\Order\Models\Order;
 use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Row as OpenSpoutRow;
 use OpenSpout\Common\Entity\Style\Color;
@@ -118,7 +119,7 @@ class OrderExcelExport
         ]);
     }
 
-    private function prepareOrderData($order): array
+    private function prepareOrderData(Order $order): array
     {
         $statusLabels = [
             'pending' => 'در انتظار بررسی',
@@ -170,16 +171,17 @@ class OrderExcelExport
 
         $paymentType = 'پرداخت از درگاه بانکی';
 
-        $city = $order->address?->city?->name ?? '';
+        $snapshot = $this->decodeSnapshot($order->shipping_address_snapshot);
+        $city = $order->address?->city?->name ?: ($snapshot['city'] ?? '');
 
-        $street = $order->address?->address_line ?? '';
+        $street = $order->address?->address_line ?: ($snapshot['address'] ?? '');
         if ($order->address?->plate) {
             $street .= ' پ'.$order->address->plate;
         }
         if ($order->address?->unit) {
             $street .= ' واحد'.$order->address->unit;
         }
-        $postcode = $order->address?->postal_code ?? '';
+        $postcode = $order->address?->postal_code ?: ($snapshot['postal_code'] ?? '');
 
         if ($postcode && $city && $street) {
             $address = 'کدپستی: '.$postcode.'، '.$city.' | '.$street;
@@ -189,8 +191,8 @@ class OrderExcelExport
             $address = collect([$street, $city, $postcode])->filter()->implode('، ');
         }
 
-        $receiverName = $order->address?->receiver_name ?? $buyerName;
-        $receiverMobile = $order->address?->receiver_phone ?? $buyerMobile;
+        $receiverName = $order->address?->receiver_name ?: ($snapshot['full_name'] ?? $buyerName);
+        $receiverMobile = $order->address?->receiver_phone ?: ($snapshot['phone'] ?? $buyerMobile);
 
         return [
             $status, $gatewayLabel, $dateStr, $order->order_number,

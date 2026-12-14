@@ -17,6 +17,14 @@ class OrderExcelExportTest extends TestCase
         $order = Order::factory()->create([
             'payment_method' => 'installment',
             'tapsi_order_number' => 'TAPSI-ORDER-9876',
+            'platform' => 'main',
+            'shipping_address_snapshot' => json_encode([
+                'full_name' => 'گیرنده تپسی',
+                'phone' => '09120000000',
+                'address' => 'تهران، خیابان ولیعصر، پلاک ۱۰',
+                'city' => 'تهران',
+                'postal_code' => '1234567890',
+            ], JSON_UNESCAPED_UNICODE),
         ]);
         Payment::query()->create([
             'order_id' => $order->id,
@@ -55,6 +63,8 @@ class OrderExcelExportTest extends TestCase
             $this->assertStringContainsString('دیجی‌پی', $sheet);
             $this->assertStringContainsString('شماره سفارش تپسی‌شاپ', $sheet);
             $this->assertStringContainsString('TAPSI-ORDER-9876', $sheet);
+            $this->assertStringContainsString('کدپستی: 1234567890، تهران | تهران، خیابان ولیعصر، پلاک ۱۰', $sheet);
+            $this->assertStringContainsString('گیرنده تپسی', $sheet);
             $archive->close();
         } finally {
             unlink($temporaryFile);
