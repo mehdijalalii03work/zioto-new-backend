@@ -24,6 +24,12 @@ class PaymentsTable
                     ->label('شناسه')
                     ->sortable(),
 
+                TextColumn::make('created_at')
+                    ->label('تاریخ و ساعت')
+                    ->dateTime()
+                    ->jalaliDateTime('H:i Y/m/d')
+                    ->sortable(),
+
                 TextColumn::make('user.name')
                     ->label('کاربر')
                     ->searchable()
@@ -112,12 +118,6 @@ class PaymentsTable
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('created_at')
-                    ->label('تاریخ ثبت')
-                    ->dateTime()
-                    ->jalaliDateTime('H:i Y/m/d')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')
