@@ -32,7 +32,6 @@ class ViewUser extends ViewRecord
             ->components([
                 Section::make('اطلاعات هویتی')
                     ->icon('heroicon-o-user')
-                    ->compact()
                     ->columnSpanFull()
                     ->schema([
                                         Grid::make(4)
