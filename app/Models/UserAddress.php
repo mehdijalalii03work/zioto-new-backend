@@ -89,9 +89,11 @@ class UserAddress extends Model
             $this->address_line,
         ];
 
-        if ($this->plate) {
-            $unitPart = $this->unit ? ' واحد '.$this->unit : '';
-            $parts[] = 'پلاک '.$this->plate.$unitPart;
+        if ($this->plate || $this->unit) {
+            $parts[] = collect([
+                $this->plate ? 'پلاک '.$this->plate : null,
+                $this->unit ? 'واحد '.$this->unit : null,
+            ])->filter()->implode('، ');
         }
 
         $address = implode('، ', array_filter($parts));

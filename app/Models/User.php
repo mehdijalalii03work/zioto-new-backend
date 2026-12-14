@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Modules\Product\Models\Product;
+use Modules\Order\Models\Order;
+use Modules\Payment\Models\Payment;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'first_name', 'last_name', 'father_name', 'gender', 'birth_place', 'email', 'password', 'phone', 'phone_verified_at', 'national_code', 'labor_role', 'shahkar_verified', 'identity_verification_status', 'identity_verified_at', 'birth_date', 'api_token', 'api_token_hash', 'token_created_at', 'platform'])]
@@ -78,6 +80,16 @@ class User extends Authenticatable implements FilamentUser
     public function addresses(): HasMany
     {
         return $this->hasMany(UserAddress::class);
+    }
+
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
     }
 
     public function defaultAddress(): HasOne
