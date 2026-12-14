@@ -63,7 +63,19 @@ class EditOrder extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        $data['total_amount'] = collect($data['items'] ?? [])->sum('subtotal') ?? 0;
+        // These values are immutable from the order editor. Keep the existing
+        // amount because the items repeater is not part of this form.
+        unset(
+            $data['order_number'],
+            $data['user_id'],
+            $data['payment_method'],
+            $data['user_address_id'],
+            $data['hesabfa_contact_code'],
+            $data['hesabfa_invoice_number'],
+            $data['hesabfa_synced_at'],
+        );
+
+        $data['total_amount'] = $this->record->total_amount;
 
         return $data;
     }

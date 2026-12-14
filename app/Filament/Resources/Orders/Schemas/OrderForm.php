@@ -28,16 +28,12 @@ class OrderForm
                     ->schema([
                         Grid::make(4)
                             ->schema([
-                                TextInput::make('order_number')
-                                    ->label('شماره سفارش')
-                                    ->required()
-                                    ->unique(ignoreRecord: true),
-
                                 Select::make('user_id')
                                     ->label('مشتری')
                                     ->relationship('user', 'name')
                                     ->searchable()
-                                    ->preload(),
+                                    ->preload()
+                                    ->hiddenOn('edit'),
 
                                 Select::make('status')
                                     ->label('وضعیت')
@@ -56,7 +52,8 @@ class OrderForm
                                         'online' => 'آنلاین',
                                         'installment' => 'قسطی',
                                         'installment_nofee' => 'قسطی بدون کارمزد',
-                                    ]),
+                                    ])
+                                    ->hiddenOn('edit'),
 
                                 Select::make('payment_status')
                                     ->label('وضعیت پرداخت')
@@ -94,12 +91,14 @@ class OrderForm
                                 if ($address) {
                                     $set('shipping_address_snapshot', $address->full_address);
                                 }
-                            }),
+                            })
+                            ->hiddenOn('edit'),
 
                         Textarea::make('shipping_address_snapshot')
                             ->label('متن آدرس')
                             ->rows(3)
-                            ->placeholder('متن کامل آدرس در زمان ثبت سفارش'),
+                            ->placeholder('متن کامل آدرس در زمان ثبت سفارش')
+                            ->helperText('ویرایش این متن فقط snapshot آدرس همین سفارش را تغییر می‌دهد.'),
                     ])
                     ->columnSpanFull(),
 
@@ -242,6 +241,7 @@ class OrderForm
                                     ->dehydrated(),
                             ]),
                     ])
+                    ->hiddenOn('edit')
                     ->columnSpanFull(),
             ]);
     }
