@@ -9,6 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\Rules\Unique;
 use App\Models\User;
@@ -27,6 +28,18 @@ class UserForm
                 ->icon('heroicon-o-user')
                 ->collapsible()
                 ->schema([
+                    Select::make('platform')
+                        ->label('پلتفرم')
+                        ->options([
+                            Platform::MAIN => 'زیوتو',
+                            Platform::NOPAY => 'نوپی',
+                            Platform::TAPSI => 'تپسی',
+                        ])
+                        ->default(Platform::fromRequest())
+                        ->required()
+                        ->native(false)
+                        ->helperText('کد ملی و شماره موبایل باید در پلتفرم انتخاب‌شده یکتا باشند.'),
+
                     Grid::make(2)
                         ->schema([
                             TextInput::make('first_name')
@@ -54,7 +67,7 @@ class UserForm
                                 ->maxLength(10)
                                 ->unique(
                                     ignoreRecord: true,
-                                    modifyRuleUsing: fn (Unique $rule, ?User $record): Unique => $rule->where('platform', $record?->platform ?? Platform::fromRequest()),
+                                    modifyRuleUsing: fn (Unique $rule, Get $get, ?User $record): Unique => $rule->where('platform', $get('platform') ?? $record?->platform ?? Platform::fromRequest()),
                                 )
                                 ->regex('/^[0-9]{10}$/'),
                         ]),
@@ -73,7 +86,7 @@ class UserForm
                                 ->tel()
                                 ->unique(
                                     ignoreRecord: true,
-                                    modifyRuleUsing: fn (Unique $rule, ?User $record): Unique => $rule->where('platform', $record?->platform ?? Platform::fromRequest()),
+                                    modifyRuleUsing: fn (Unique $rule, Get $get, ?User $record): Unique => $rule->where('platform', $get('platform') ?? $record?->platform ?? Platform::fromRequest()),
                                 )
                                 ->regex('/^09[0-9]{9}$/')
                                 ->placeholder('09123456789'),
