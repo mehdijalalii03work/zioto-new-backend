@@ -93,6 +93,22 @@ class PaymentControllerInitTest extends TestCase
             ->assertJsonPath('error_code', 'GATEWAY_UNAVAILABLE');
     }
 
+    public function test_init_rejects_sadad_without_merchant_credentials(): void
+    {
+        config([
+            'payment.drivers.sadad.checkoutEnabled' => true,
+            'payment.drivers.sadad.merchantId' => 'merchant',
+            'payment.drivers.sadad.terminalId' => 'terminal',
+            'payment.drivers.sadad.key' => '',
+        ]);
+        $order = Order::factory()->create(['status' => 'pending', 'payment_status' => 'pending']);
+
+        $this->initAsOrderOwner($order, ['order_id' => $order->id, 'gateway' => 'sadad'])
+            ->assertUnprocessable()
+            ->assertJsonPath('error_code', 'GATEWAY_UNAVAILABLE');
+        $this->assertDatabaseMissing('payments', ['order_id' => $order->id]);
+    }
+
     public function test_init_rejects_already_paid_order(): void
     {
         $order = Order::factory()->create([

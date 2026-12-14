@@ -120,6 +120,13 @@ class PaymentController extends Controller
             return response()->json(['message' => 'درگاه پرداخت در دسترس نیست', 'error_code' => 'GATEWAY_UNAVAILABLE'], 422);
         }
 
+        if ($validated['gateway'] === 'sadad' && (! config('payment.drivers.sadad.checkoutEnabled')
+            || blank(config('payment.drivers.sadad.merchantId'))
+            || blank(config('payment.drivers.sadad.terminalId'))
+            || blank(config('payment.drivers.sadad.key')))) {
+            return response()->json(['message' => 'درگاه پرداخت در دسترس نیست', 'error_code' => 'GATEWAY_UNAVAILABLE'], 422);
+        }
+
         $order->load('items.product:id,name,price,is_nopay,weight,price_board_item,price_type,labor_coefficients,category_id,metal_type,pack_size,tokeniko_sku');
 
         foreach ($order->items as $orderItem) {
@@ -272,7 +279,9 @@ class PaymentController extends Controller
             ]);
 
             return response()->json([
-                'payment_url' => $form->getAction(),
+                'payment_url' => $validated['gateway'] === 'sadad'
+                    ? url()->query($form->getAction(), $form->getInputs())
+                    : $form->getAction(),
                 'transaction_id' => $capturedTransactionId,
             ]);
 
@@ -331,7 +340,7 @@ class PaymentController extends Controller
         $order = Order::withoutTenantScope()->findOrFail($orderId);
 
         $identifier = match ($gateway) {
-            'parsian' => $this->callbackIdentifier($request, 'Token', 'token'),
+            'parsian', 'sadad' => $this->callbackIdentifier($request, 'Token', 'token'),
             'nopay' => $this->callbackIdentifier($request, 'tv', 'Token', 'token'),
             'smartis' => $this->callbackIdentifier($request, 'uuid'),
             'kamanlend' => $this->callbackIdentifier($request, 'attempt', 'Token', 'token'),
@@ -380,6 +389,10 @@ class PaymentController extends Controller
             return redirect($frontendUrl.'/payment-failed');
         }
 
+        if ($gateway === 'sadad' && ! in_array($request->input('ResCode'), ['0', 0], true)) {
+            return redirect($frontendUrl.'/payment-failed');
+        }
+
         $trackingCode = $this->callbackIdentifier($request, 'trackingCode');
         if ($gateway === 'digipay' && $trackingCode === null) {
             return redirect($frontendUrl.'/checkout');
@@ -417,6 +430,12 @@ class PaymentController extends Controller
             }
 
             $receipt = $verifier->verify();
+
+            // Multipay sends the invoice UUID's CRC32 to Sadad as OrderId.
+            if ($gateway === 'sadad'
+                && (string) $receipt->getDetail('orderId') !== (string) crc32($payment->merchant_attempt_id)) {
+                throw new \UnexpectedValueException('Sadad verified a different merchant order ID.');
+            }
         } catch (\Throwable $e) {
             Payment::withoutTenantScope()->whereKey($payment->id)
                 ->where('status', 'processing')

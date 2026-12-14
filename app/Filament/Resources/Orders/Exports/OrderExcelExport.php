@@ -132,6 +132,7 @@ class OrderExcelExport
         $gateway = $order->platform === 'tapsi' ? 'tapsi' : $order->payments->first()?->gateway;
         $gatewayLabels = [
             'parsian' => 'پارسیان',
+            'sadad' => 'سداد (بانک ملی)',
             'digipay' => 'دیجی‌پی',
             'kamanlend' => 'کمان‌لند',
             'smartis' => 'اسمارتیز',

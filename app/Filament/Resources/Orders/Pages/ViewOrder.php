@@ -116,7 +116,7 @@ class ViewOrder extends ViewRecord
                                                     ->placeholder('—')
                                                     ->badge()
                                                     ->color(fn ($state): string => match ($state) {
-                                                        'parsian' => 'info',
+                                                        'parsian', 'sadad' => 'info',
                                                         'digipay' => 'primary',
                                                         'kamanlend' => 'warning',
                                                         'smartis' => 'success',
@@ -125,6 +125,7 @@ class ViewOrder extends ViewRecord
                                                     })
                                                     ->formatStateUsing(fn ($state): string => match ($state) {
                                                         'parsian' => 'پارسیان',
+                                                        'sadad' => 'سداد (بانک ملی)',
                                                         'digipay' => 'دیجی‌پی',
                                                         'kamanlend' => 'کمان‌لند',
                                                         'smartis' => 'اسمارتیز',

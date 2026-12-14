@@ -53,6 +53,7 @@ class OrdersTable
                         $gateway = $record->platform === 'tapsi' ? 'tapsi' : $record->payments->first()?->gateway;
                         $gatewayLabel = match ($gateway) {
                             'parsian' => 'پارسیان',
+                            'sadad' => 'سداد (بانک ملی)',
                             'digipay' => 'دیجی‌پی',
                             'kamanlend' => 'کمان‌لند',
                             'smartis' => 'اسمارتیز',
@@ -274,6 +275,7 @@ class OrdersTable
                     ->placeholder('همه')
                     ->options([
                         'parsian' => 'پارسیان',
+                        'sadad' => 'سداد (بانک ملی)',
                         'digipay' => 'دیجی‌پی',
                         'kamanlend' => 'کمان‌لند',
                         'smartis' => 'اسمارتیز',

@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Mockery;
 use Modules\Order\Models\Order;
 use Modules\Payment\Models\Payment;
@@ -12,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Payment as ShetabitPayment;
+use Shetabit\Multipay\RedirectionForm;
 use Tests\TestCase;
 
 class PaymentInitiationAuthorizationTest extends TestCase
@@ -28,6 +30,7 @@ class PaymentInitiationAuthorizationTest extends TestCase
     {
         return [
             'parsian' => ['parsian', 'main'],
+            'sadad' => ['sadad', 'main'],
             'digipay' => ['digipay', 'main'],
             'kamanlend' => ['kamanlend', 'main'],
             'smartis' => ['smartis', 'main'],
@@ -43,6 +46,10 @@ class PaymentInitiationAuthorizationTest extends TestCase
             'app.frontend_url' => 'https://store.example.test',
             'app.nopay_frontend_url' => 'https://nopay.example.test',
             'payment.drivers.digipay.checkoutEnabled' => true,
+            'payment.drivers.sadad.checkoutEnabled' => true,
+            'payment.drivers.sadad.merchantId' => 'merchant',
+            'payment.drivers.sadad.terminalId' => 'terminal',
+            'payment.drivers.sadad.key' => 'key',
             'payment.drivers.nopay.callbackUrl' => 'https://merchant.example.test/api/payment/callback',
         ]);
 
@@ -73,6 +80,10 @@ class PaymentInitiationAuthorizationTest extends TestCase
 
         $capturedInvoice = null;
         $purchaseCalls = 0;
+        $transactionId = $gateway === 'sadad' ? 'sadad+/=' : 'transaction-'.$gateway;
+        $form = $gateway === 'sadad'
+            ? new RedirectionForm('https://gateway.example.test/pay', ['Token' => $transactionId], 'GET')
+            : new RedirectionForm('https://gateway.example.test/pay');
         $mock = Mockery::mock('overload:'.ShetabitPayment::class);
         $mock->shouldReceive('via')->with($gateway)->andReturnSelf();
         $mock->shouldReceive('callbackUrl')->with(Mockery::on(
@@ -84,28 +95,17 @@ class PaymentInitiationAuthorizationTest extends TestCase
                 parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $query);
 
                 return parse_url($url, PHP_URL_PATH) === '/api/payment/callback/'.$order->id.'/'.$gateway
-                    && ($gateway !== 'kamanlend' || \Illuminate\Support\Str::isUuid($query['attempt'] ?? ''));
+                    && ($gateway !== 'kamanlend' || Str::isUuid($query['attempt'] ?? ''));
             }
         ))->andReturnSelf();
-        $mock->shouldReceive('purchase')->andReturnUsing(function (Invoice $invoice, callable $callback) use (&$capturedInvoice, &$purchaseCalls, $gateway) {
+        $mock->shouldReceive('purchase')->andReturnUsing(function (Invoice $invoice, callable $callback) use (&$capturedInvoice, &$purchaseCalls, $transactionId, $mock) {
             $purchaseCalls++;
             $capturedInvoice = $invoice;
-            $callback(null, 'transaction-'.$gateway);
+            $callback(null, $transactionId);
 
-            return new class
-            {
-                public function pay(): object
-                {
-                    return new class
-                    {
-                        public function getAction(): string
-                        {
-                            return 'https://gateway.example.test/pay';
-                        }
-                    };
-                }
-            };
+            return $mock;
         });
+        $mock->shouldReceive('pay')->andReturn($form);
 
         $response = $this->withHeaders([
             'Authorization' => 'Bearer '.$user->api_token,
@@ -115,8 +115,10 @@ class PaymentInitiationAuthorizationTest extends TestCase
         $response->assertOk();
         $this->assertSame(1, $purchaseCalls);
         $this->assertSame([
-            'payment_url' => 'https://gateway.example.test/pay',
-            'transaction_id' => 'transaction-'.$gateway,
+            'payment_url' => $gateway === 'sadad'
+                ? 'https://gateway.example.test/pay?Token=sadad%2B%2F%3D'
+                : 'https://gateway.example.test/pay',
+            'transaction_id' => $transactionId,
         ], $response->json());
         $this->assertSame('100000', $capturedInvoice->getAmount());
         $this->assertSame($order->id, $capturedInvoice->getDetail('orderId'));
@@ -131,7 +133,7 @@ class PaymentInitiationAuthorizationTest extends TestCase
             'platform' => $platform,
             'gateway' => $gateway,
             'status' => 'pending',
-            'transaction_id' => 'transaction-'.$gateway,
+            'transaction_id' => $transactionId,
         ]);
     }
 

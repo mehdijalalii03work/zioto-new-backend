@@ -73,6 +73,62 @@ class PaymentControllerCallbackTest extends TestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_sadad_verifies_a_matching_token_and_settles_once(): void
+    {
+        Queue::fake([SendOrderSms::class]);
+        [$order, $payment] = $this->makeOrderWithPendingPayment('sadad');
+        $receipt = (new Receipt('sadad', 'sadad-trace-number'))
+            ->detail('orderId', crc32($payment->merchant_attempt_id));
+        $gateway = Mockery::mock('overload:'.ShetabitPayment::class);
+        $gateway->shouldReceive('via')->with('sadad')->andReturnSelf();
+        $gateway->shouldReceive('amount')->with($payment->amount)->andReturnSelf();
+        $gateway->shouldReceive('transactionId')->with($payment->transaction_id)->andReturnSelf();
+        $verificationCalls = 0;
+        $gateway->shouldReceive('verify')->andReturnUsing(function () use ($receipt, &$verificationCalls): Receipt {
+            $verificationCalls++;
+
+            return $receipt;
+        });
+
+        $callbackUrl = "/api/payment/callback/{$order->id}/sadad";
+        $this->post($callbackUrl, ['Token' => 'different-token', 'ResCode' => '0'])
+            ->assertRedirectContains('/checkout');
+        $this->post($callbackUrl, ['Token' => $payment->transaction_id, 'ResCode' => '-1'])
+            ->assertRedirectContains('/payment-failed');
+        $this->assertSame('pending', $payment->fresh()->status);
+
+        $payload = ['Token' => $payment->transaction_id, 'ResCode' => '0'];
+        $this->post($callbackUrl, $payload)->assertRedirectContains('/confirm?order_id='.$order->id);
+        $this->post($callbackUrl, $payload)->assertRedirectContains('/confirm?order_id='.$order->id);
+
+        $this->assertSame(1, $verificationCalls);
+        $this->assertSame('paid', $order->fresh()->payment_status);
+        $this->assertSame('paid', $payment->refresh()->status);
+        $this->assertSame('sadad-trace-number', $payment->gateway_response['reference_id']);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_sadad_leaves_payment_unconfirmed_when_the_receipt_has_a_different_order_id(): void
+    {
+        [$order, $payment] = $this->makeOrderWithPendingPayment('sadad');
+        $receipt = (new Receipt('sadad', 'unexpected-sadad-trace-number'))
+            ->detail('orderId', crc32($payment->merchant_attempt_id) + 1);
+        $gateway = Mockery::mock('overload:'.ShetabitPayment::class);
+        $gateway->shouldReceive('via')->with('sadad')->andReturnSelf();
+        $gateway->shouldReceive('amount')->with($payment->amount)->andReturnSelf();
+        $gateway->shouldReceive('transactionId')->with($payment->transaction_id)->andReturnSelf();
+        $gateway->shouldReceive('verify')->andReturn($receipt);
+
+        $this->post("/api/payment/callback/{$order->id}/sadad", [
+            'Token' => $payment->transaction_id,
+            'ResCode' => '0',
+        ])->assertRedirectContains('/payment-failed');
+
+        $this->assertSame('pending', $order->fresh()->payment_status);
+        $this->assertSame(Payment::AWAITING_VERIFICATION, $payment->fresh()->status);
+    }
+
+    #[RunInSeparateProcess]
     public function test_generic_verify_exception_holds_attempt_for_reconciliation(): void
     {
         [$order, $payment] = $this->makeOrderWithPendingPayment('digipay');

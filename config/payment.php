@@ -5,6 +5,7 @@ use App\Payment\Drivers\Kamanlend\Kamanlend;
 use App\Payment\Drivers\Nopay\Nopay;
 use App\Payment\Drivers\Smartis\Smartis;
 use Shetabit\Multipay\Drivers\Parsian\Parsian;
+use Shetabit\Multipay\Drivers\Sadad\Sadad;
 
 $packageConfig = require dirname(__DIR__).'/vendor/shetabit/multipay/config/payment.php';
 
@@ -21,6 +22,13 @@ $customConfig = [
             'description' => 'پرداخت از طریق درگاه پارسیان',
             'currency' => 'R',
         ],
+        'sadad' => array_replace($packageConfig['drivers']['sadad'], [
+            'checkoutEnabled' => env('SADAD_CHECKOUT_ENABLED', false),
+            'merchantId' => env('SADAD_MERCHANT_ID', ''),
+            'terminalId' => env('SADAD_TERMINAL_ID', ''),
+            'key' => env('SADAD_KEY', ''),
+            'currency' => 'R',
+        ]),
         'digipay' => [
             'checkoutEnabled' => env('DIGIPAY_CHECKOUT_ENABLED', false),
             'apiPaymentUrl' => env('DIGIPAY_API_URL', 'https://api.mydigipay.com'),
@@ -70,6 +78,7 @@ $customConfig = [
 
     'map' => [
         'parsian' => Parsian::class,
+        'sadad' => Sadad::class,
         'digipay' => CustomDigipay::class,
         'kamanlend' => Kamanlend::class,
         'smartis' => Smartis::class,
