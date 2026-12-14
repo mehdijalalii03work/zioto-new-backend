@@ -62,7 +62,6 @@ class ViewUser extends ViewRecord
                                 })->badge(),
                             IconEntry::make('shahkar_verified')->label('احراز هویت شاهکار')->boolean(),
                             TextEntry::make('orders_count')->label('تعداد سفارش‌ها')->state(fn (User $record): int => $record->orders()->count())->badge(),
-                            TextEntry::make('addresses_count')->label('تعداد آدرس‌ها')->state(fn (User $record): int => $record->addresses()->count())->badge(),
                             TextEntry::make('created_at')->label('عضویت از')->jalaliDateTime('H:i Y/m/d'),
                             TextEntry::make('last_order_at')->label('آخرین سفارش')
                                 ->state(fn (User $record) => $record->orders()->latest()->value('created_at'))
