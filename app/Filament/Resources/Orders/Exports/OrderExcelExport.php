@@ -203,6 +203,22 @@ class OrderExcelExport
         ];
     }
 
+    /** @return array<string, mixed> */
+    private function decodeSnapshot(mixed $snapshot): array
+    {
+        if (is_array($snapshot)) {
+            return $snapshot;
+        }
+
+        if (! is_string($snapshot) || trim($snapshot) === '') {
+            return [];
+        }
+
+        $decoded = json_decode($snapshot, true);
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
     private function createDataSheet(Spreadsheet $spreadsheet, array $ordersData): void
     {
         $sheet = $spreadsheet->getSheetByName('Worksheet');
