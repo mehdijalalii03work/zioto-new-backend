@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users\RelationManagers;
 
 use App\Filament\Resources\Orders\OrderResource;
+use Filament\Actions\Action;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -27,6 +28,13 @@ class OrdersRelationManager extends RelationManager
             TextColumn::make('payment_status')->label('وضعیت پرداخت')->badge()->formatStateUsing(fn (?string $state): string => match ($state) {
                 'pending' => 'در انتظار پرداخت', 'paid' => 'پرداخت‌شده', 'failed' => 'ناموفق', 'refunded' => 'مستردشده', default => $state ?: '—',
             })->color(fn (?string $state): string => $state === 'paid' ? 'success' : ($state === 'failed' ? 'danger' : 'warning')),
-        ])->defaultSort('created_at', 'desc');
+        ])
+            ->recordActions([
+                Action::make('viewOrder')
+                    ->label('مشاهده سفارش')
+                    ->icon('heroicon-o-eye')
+                    ->url(fn (Order $record): string => OrderResource::getUrl('view', ['record' => $record])),
+            ])
+            ->defaultSort('created_at', 'desc');
     }
 }
