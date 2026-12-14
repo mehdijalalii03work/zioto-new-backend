@@ -50,6 +50,36 @@ class PaymentControllerCallbackTest extends TestCase
         return [$order, $payment];
     }
 
+    #[RunInSeparateProcess]
+    public function test_late_success_for_expired_attempt_is_held_for_refund_review(): void
+    {
+        [$order, $payment] = $this->makeOrderWithPendingPayment('parsian');
+        $order->update([
+            'status' => 'cancelled',
+            'payment_status' => 'failed',
+            'cancel_reason' => 'عدم پرداخت ظرف ۲۰ دقیقه',
+        ]);
+        $payment->update(['status' => Payment::EXPIRED]);
+
+        $receipt = new Receipt('parsian', 'LATE-PARSIAN-REF');
+        $gateway = Mockery::mock('overload:'.ShetabitPayment::class);
+        $gateway->shouldReceive('via')->with('parsian')->andReturnSelf();
+        $gateway->shouldReceive('amount')->with($payment->amount)->andReturnSelf();
+        $gateway->shouldReceive('transactionId')->with($payment->transaction_id)->andReturnSelf();
+        $gateway->shouldReceive('verify')->andReturn($receipt);
+
+        $this->post("/api/payment/callback/{$order->id}/parsian", [
+            'Token' => $payment->transaction_id,
+        ])->assertRedirectContains('/payment-failed');
+
+        $this->assertSame('cancelled', $order->fresh()->status);
+        $this->assertSame('failed', $order->fresh()->payment_status);
+        $this->assertSame(Payment::AWAITING_VERIFICATION, $payment->fresh()->status);
+        $this->assertSame('LATE-PARSIAN-REF', $payment->fresh()->gateway_response['reference_id']);
+        $this->assertTrue($payment->fresh()->gateway_response['late_success_for_cancelled_order']);
+        $this->assertTrue($order->orderNotes()->where('note', 'like', '%LATE-PARSIAN-REF%')->exists());
+    }
+
     public function test_parsian_non_zero_status_leaves_attempt_unchanged(): void
     {
         [$order, $payment] = $this->makeOrderWithPendingPayment('parsian');

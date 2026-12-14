@@ -75,6 +75,7 @@ class PaymentForm
                                     ->required()
                                     ->options([
                                         'pending' => 'در انتظار',
+                                        'expired' => 'منقضی شده',
                                         'successful' => 'موفق',
                                         'failed' => 'ناموفق',
                                         'refunded' => 'مسترد شده',

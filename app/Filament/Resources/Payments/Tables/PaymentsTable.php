@@ -81,12 +81,18 @@ class PaymentsTable
                     ->color(fn (string $state): string => match ($state) {
                         'successful' => 'success',
                         'pending' => 'warning',
+                        'processing' => 'info',
+                        'awaiting_verify' => 'warning',
+                        'expired' => 'gray',
                         'failed' => 'danger',
                         'refunded' => 'gray',
                         default => 'gray',
                     })
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'pending' => 'در انتظار',
+                        'processing' => 'در حال بررسی',
+                        'awaiting_verify' => 'نیازمند تطبیق',
+                        'expired' => 'منقضی شده',
                         'successful' => 'موفق',
                         'paid' => 'پرداخت شده',
                         'failed' => 'ناموفق',
@@ -118,6 +124,9 @@ class PaymentsTable
                     ->label('وضعیت')
                     ->options([
                         'pending' => 'در انتظار',
+                        'processing' => 'در حال بررسی',
+                        'awaiting_verify' => 'نیازمند تطبیق',
+                        'expired' => 'منقضی شده',
                         'successful' => 'موفق',
                         'failed' => 'ناموفق',
                         'refunded' => 'مسترد شده',

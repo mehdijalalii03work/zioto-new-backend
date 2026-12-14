@@ -16,6 +16,8 @@ class Payment extends Model
 
     public const AWAITING_VERIFICATION = 'awaiting_verify';
 
+    public const EXPIRED = 'expired';
+
     protected $hidden = ['merchant_attempt_id'];
 
     protected $fillable = [

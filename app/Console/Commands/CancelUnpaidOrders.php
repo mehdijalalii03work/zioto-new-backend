@@ -37,7 +37,8 @@ class CancelUnpaidOrders extends Command
                 if (! $lockedOrder || $lockedOrder->status !== 'pending'
                     || ! in_array($lockedOrder->payment_status, ['pending', 'failed'], true)
                     || $lockedOrder->payments()->withoutGlobalScope(TenantScope::class)
-                        ->where('status', Payment::AWAITING_VERIFICATION)->exists()) {
+                        ->where('status', Payment::AWAITING_VERIFICATION)->exists()
+                    || $lockedOrder->payments()->withoutGlobalScope(TenantScope::class)->where('status', 'paid')->exists()) {
                     return 0;
                 }
 
@@ -48,7 +49,21 @@ class CancelUnpaidOrders extends Command
                     return 0;
                 }
 
-                $lockedOrder->update(['status' => 'cancelled', 'cancel_reason' => 'عدم پرداخت ظرف ۲۰ دقیقه']);
+                $orderUpdates = [
+                    'status' => 'cancelled',
+                    'cancel_reason' => 'عدم پرداخت ظرف ۲۰ دقیقه',
+                ];
+                if ($lockedOrder->payment_status === 'pending') {
+                    $orderUpdates['payment_status'] = 'failed';
+                }
+
+                $lockedOrder->update($orderUpdates);
+                $lockedOrder->payments()->withoutGlobalScope(TenantScope::class)
+                    ->where('status', 'pending')
+                    ->update([
+                        'status' => Payment::EXPIRED,
+                        'description' => 'مهلت پرداخت سفارش به پایان رسید.',
+                    ]);
                 if ($processing) {
                     $lockedOrder->addNote('نتیجهٔ پرداخت مشخص نشد و نیازمند تطبیق مالی است.', 'payment');
                     Log::warning('Expired order has an unresolved payment', [

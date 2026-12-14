@@ -442,14 +442,23 @@ class PaymentController extends Controller
             return redirect($frontendUrl.'/checkout');
         }
 
-        $claimed = DB::transaction(function () use ($order, $attempt): bool {
+        $claimed = DB::transaction(function () use ($order, $attempt, $gateway): bool {
             $currentOrder = Order::withoutTenantScope()->lockForUpdate()->findOrFail($order->id);
-            if (! $this->canSettleAttempt($currentOrder, $attempt)) {
+            $isLateExpiredAttempt = $attempt->status === Payment::EXPIRED
+                && in_array($currentOrder->status, ['cancelled', 'expired'], true);
+
+            if (! $isLateExpiredAttempt && ! $this->canSettleAttempt($currentOrder, $attempt)) {
                 return false;
             }
 
             return Payment::withoutTenantScope()->whereKey($attempt->id)
-                ->whereIn('status', ['pending', Payment::AWAITING_VERIFICATION])
+                ->where(function ($query) use ($isLateExpiredAttempt): void {
+                    $query->whereIn('status', ['pending', Payment::AWAITING_VERIFICATION]);
+
+                    if ($isLateExpiredAttempt) {
+                        $query->orWhere('status', Payment::EXPIRED);
+                    }
+                })
                 ->update(['status' => 'processing']) === 1;
         });
 
@@ -505,11 +514,19 @@ class PaymentController extends Controller
                 }
 
                 if (! $this->canSettleAttempt($currentOrder, $currentPayment)) {
-                    // Preserve the receipt for operations without confirming a changed or cancelled order.
+                    // Preserve late receipts for financial reconciliation without confirming a cancelled order.
                     $currentPayment->update([
                         'status' => Payment::AWAITING_VERIFICATION,
-                        'gateway_response' => ['reference_id' => $receipt->getReferenceId()],
+                        'gateway_response' => [
+                            'reference_id' => $receipt->getReferenceId(),
+                            'late_success_for_cancelled_order' => in_array($currentOrder->status, ['cancelled', 'expired'], true),
+                            'details' => $receipt->getDetails(),
+                        ],
                     ]);
+
+                    if (in_array($currentOrder->status, ['cancelled', 'expired'], true)) {
+                        $currentOrder->addNote('پرداخت دیرهنگام توسط درگاه تأیید شد اما سفارش لغوشده است. بررسی مالی و برگشت وجه لازم است | کد رهگیری: '.$receipt->getReferenceId(), 'payment');
+                    }
 
                     return false;
                 }
