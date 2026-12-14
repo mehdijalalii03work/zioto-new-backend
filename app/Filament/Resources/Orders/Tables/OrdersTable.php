@@ -381,12 +381,17 @@ class OrdersTable
      */
     public static function requiringPaymentReconciliation(Builder $query): Builder
     {
-        return $query->whereHas('orderNotes', fn (Builder $notes): Builder => $notes
-            ->where('type', 'payment')
-            ->where(fn (Builder $messages): Builder => $messages
-                ->where('note', 'like', 'نتیجهٔ پرداخت مشخص نشد و نیازمند تطبیق مالی است.%')
-                ->orWhere('note', 'like', 'پرداخت تأیید شد اما سفارش قابل تأیید نیست. بررسی مالی و برگشت وجه%')
-                ->orWhere('note', 'like', 'پرداخت موفق نیازمند تطبیق مالی است%')));
+        return $query->where(function (Builder $orders): void {
+            $orders
+                ->whereHas('orderNotes', fn (Builder $notes): Builder => $notes
+                    ->where('type', 'payment')
+                    ->where(fn (Builder $messages): Builder => $messages
+                        ->where('note', 'like', 'نتیجهٔ پرداخت مشخص نشد و نیازمند تطبیق مالی است.%')
+                        ->orWhere('note', 'like', 'پرداخت تأیید شد اما سفارش قابل تأیید نیست. بررسی مالی و برگشت وجه%')
+                        ->orWhere('note', 'like', 'پرداخت موفق نیازمند تطبیق مالی است%')))
+                ->orWhereHas('payments', fn (Builder $payments): Builder => $payments
+                    ->where('status', 'awaiting_verify'));
+        });
     }
 
     public static function parseFilterDate(mixed $value): ?Carbon
