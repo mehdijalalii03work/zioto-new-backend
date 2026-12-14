@@ -381,7 +381,7 @@ class PaymentController extends Controller
         }
 
         $trackingCode = $this->callbackIdentifier($request, 'trackingCode');
-        if ($gateway === 'digipay' && ($trackingCode === null || ! in_array($request->input('type'), ['11', 11], true))) {
+        if ($gateway === 'digipay' && $trackingCode === null) {
             return redirect($frontendUrl.'/checkout');
         }
 
@@ -412,6 +412,7 @@ class PaymentController extends Controller
                 $verifier->detail([
                     'merchantAttemptId' => $payment->merchant_attempt_id,
                     'trackingCode' => $trackingCode,
+                        'ticketType' => $this->callbackIdentifier($request, 'type'),
                 ]);
             }
 

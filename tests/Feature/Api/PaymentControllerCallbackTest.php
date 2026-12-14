@@ -132,7 +132,7 @@ class PaymentControllerCallbackTest extends TestCase
         $response = $this->post("/api/payment/callback/{$order->id}/digipay", [
             'providerId' => $payment->merchant_attempt_id,
             'trackingCode' => 'synthetic-tracking',
-            'type' => 11,
+            'type' => 22,
             'result' => 'SUCCESS',
         ]);
 

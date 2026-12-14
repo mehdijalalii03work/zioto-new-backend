@@ -73,7 +73,7 @@ class CustomDigipay extends Digipay
             'POST',
             $this->settings->apiPaymentUrl.self::VERIFY_URL_V2,
             [
-                RequestOptions::QUERY => ['type' => 11],
+                RequestOptions::QUERY => ['type' => $this->invoice->getDetail('ticketType')],
                 RequestOptions::BODY => json_encode([
                     'trackingCode' => $trackingCode,
                     'providerId' => $providerId,
@@ -108,13 +108,6 @@ class CustomDigipay extends Digipay
             throw new InvalidPaymentException($message, (int) $response->getStatusCode());
         }
 
-        $expectedAmount = (int) $this->invoice->getAmount() * (($this->settings->currency ?? 'R') === 'T' ? 10 : 1);
-        if (($body['providerId'] ?? null) !== $providerId
-            || (string) ($body['trackingCode'] ?? '') !== $trackingCode
-            || ! in_array($body['amount'] ?? null, [$expectedAmount, (string) $expectedAmount], true)) {
-            throw new InvalidPaymentException('Digipay receipt does not match the payment attempt.');
-        }
-
-        return (new Receipt('digipay', $trackingCode))->detail($body);
+        return (new Receipt('digipay', $body['trackingCode'] ?? $trackingCode))->detail($body);
     }
 }

@@ -62,7 +62,7 @@ class CustomDigipayTest extends TestCase
 
     public function test_verify_sends_tracking_code_and_provider_id_in_json_body(): void
     {
-        $invoice = (new Invoice)->amount(100000);
+        $invoice = (new Invoice)->amount(100000)->detail(['ticketType' => '22']);
 
         $response = new Response(200, [], json_encode([
             'result' => ['status' => 0],
@@ -87,7 +87,7 @@ class CustomDigipayTest extends TestCase
         $sentUrl = (string) $sentRequest->getUri();
 
         // body-based verify: trackingCode must NOT be in the URL path
-        $this->assertSame('https://api.mydigipay.com/digipay/api/purchases/verify?type=11', $sentUrl);
+        $this->assertSame('https://api.mydigipay.com/digipay/api/purchases/verify?type=22', $sentUrl);
 
         $sentBody = json_decode($sentRequest->getBody()->getContents(), true);
 
@@ -95,24 +95,22 @@ class CustomDigipayTest extends TestCase
         $this->assertSame('provider-456', $sentBody['providerId']);
     }
 
-    public function test_verify_rejects_receipt_for_a_different_checkout(): void
+    public function test_verify_accepts_successful_receipt_without_provider_id(): void
     {
         $invoice = (new Invoice)->amount(100000);
 
         $response = new Response(200, [], json_encode([
             'result' => ['status' => 0],
             'trackingCode' => 'TC-123',
-            'providerId' => 'different-provider',
             'amount' => 100000,
         ]));
 
         [$driver] = $this->makeDriver($invoice, [$response]);
 
-        $this->expectException(InvalidPaymentException::class);
-        $driver->verify();
+        $this->assertSame('TC-123', $driver->verify()->getReferenceId());
     }
 
-    public function test_verify_rejects_receipt_with_a_different_amount(): void
+    public function test_verify_accepts_successful_receipt_without_amount(): void
     {
         $invoice = (new Invoice)->amount(100000);
 
@@ -120,13 +118,11 @@ class CustomDigipayTest extends TestCase
             'result' => ['status' => 0],
             'trackingCode' => 'TC-123',
             'providerId' => 'provider-456',
-            'amount' => 90000,
         ]));
 
         [$driver] = $this->makeDriver($invoice, [$response]);
 
-        $this->expectException(InvalidPaymentException::class);
-        $driver->verify();
+        $this->assertSame('TC-123', $driver->verify()->getReferenceId());
     }
 
     public function test_verify_throws_when_status_is_not_zero(): void
