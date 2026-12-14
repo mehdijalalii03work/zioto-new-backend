@@ -290,21 +290,37 @@ class PaymentController extends Controller
             ]);
 
         } catch (PurchaseFailedException $e) {
-            Log::channel('payment')->error('Payment init PurchaseFailedException', [
+            $context = [
                 'order_id' => $order->id,
                 'gateway' => $validated['gateway'],
                 'total_amount' => $order->total_amount,
                 'exception_type' => $e::class,
-            ]);
+            ];
+
+            if ($validated['gateway'] === 'sadad') {
+                $context['callback_url'] = $callbackUrl;
+                $context['exception_message'] = mb_substr(strip_tags($e->getMessage()), 0, 500);
+                $context['exception_code'] = $e->getCode();
+            }
+
+            Log::channel('payment')->error('Payment init PurchaseFailedException', $context);
 
             return response()->json(['message' => 'خطا در ایجاد درخواست پرداخت', 'error_code' => 'PAYMENT_FAILED'], 500);
         } catch (\Exception $e) {
-            Log::channel('payment')->error('Payment init Exception', [
+            $context = [
                 'order_id' => $order->id,
                 'gateway' => $validated['gateway'],
                 'total_amount' => $order->total_amount,
                 'exception_type' => $e::class,
-            ]);
+            ];
+
+            if ($validated['gateway'] === 'sadad') {
+                $context['callback_url'] = $callbackUrl;
+                $context['exception_message'] = mb_substr(strip_tags($e->getMessage()), 0, 500);
+                $context['exception_code'] = $e->getCode();
+            }
+
+            Log::channel('payment')->error('Payment init Exception', $context);
 
             return response()->json(['message' => 'خطای غیرمنتظره هنگام ایجاد درخواست پرداخت', 'error_code' => 'PAYMENT_ERROR'], 500);
         }
