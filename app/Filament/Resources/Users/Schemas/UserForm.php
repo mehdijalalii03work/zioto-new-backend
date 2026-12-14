@@ -10,6 +10,9 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Validation\Rules\Unique;
+use App\Models\User;
+use App\Support\Platform;
 
 class UserForm
 {
@@ -49,7 +52,10 @@ class UserForm
                             TextInput::make('national_code')
                                 ->label('کد ملی')
                                 ->maxLength(10)
-                                ->unique(ignoreRecord: true)
+                                ->unique(
+                                    ignoreRecord: true,
+                                    modifyRuleUsing: fn (Unique $rule, ?User $record): Unique => $rule->where('platform', $record?->platform ?? Platform::fromRequest()),
+                                )
                                 ->regex('/^[0-9]{10}$/'),
                         ]),
                 ])
@@ -65,7 +71,10 @@ class UserForm
                             TextInput::make('phone')
                                 ->label('شماره موبایل')
                                 ->tel()
-                                ->unique(ignoreRecord: true)
+                                ->unique(
+                                    ignoreRecord: true,
+                                    modifyRuleUsing: fn (Unique $rule, ?User $record): Unique => $rule->where('platform', $record?->platform ?? Platform::fromRequest()),
+                                )
                                 ->regex('/^09[0-9]{9}$/')
                                 ->placeholder('09123456789'),
 
