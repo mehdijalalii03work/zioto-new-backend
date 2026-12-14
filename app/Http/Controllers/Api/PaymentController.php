@@ -220,6 +220,10 @@ class PaymentController extends Controller
             ? config('payment.drivers.nopay.callbackUrl') ?: route('payment.callback', ['orderId' => $order->id, 'gateway' => 'nopay'])
             : route('payment.callback', ['orderId' => $order->id, 'gateway' => $validated['gateway']]);
 
+        if ($validated['gateway'] === 'sadad') {
+            $callbackUrl = route('payment.callback.sadad');
+        }
+
         if ($validated['gateway'] === 'kamanlend') {
             $callbackUrl = route('payment.callback', [
                 'orderId' => $order->id,
@@ -332,6 +336,30 @@ class PaymentController extends Controller
         }
 
         return $this->callback($request, (string) $payments->first()->order_id, 'nopay');
+    }
+
+    public function callbackSadad(Request $request): RedirectResponse
+    {
+        $token = $this->callbackIdentifier($request, 'Token', 'token');
+        $checkout = $this->frontendUrlFor('sadad').'/checkout';
+
+        if ($token === null) {
+            return redirect($checkout);
+        }
+
+        $payments = Payment::withoutTenantScope()
+            ->where('gateway', 'sadad')
+            ->where('transaction_id', $token)
+            ->limit(2)
+            ->get();
+
+        if ($payments->count() !== 1 || $payments->first()->transaction_id !== $token) {
+            Log::channel('payment')->warning('Sadad callback without a unique matching attempt');
+
+            return redirect($checkout);
+        }
+
+        return $this->callback($request, (string) $payments->first()->order_id, 'sadad');
     }
 
     public function callback(Request $request, string $orderId, string $gateway): RedirectResponse
