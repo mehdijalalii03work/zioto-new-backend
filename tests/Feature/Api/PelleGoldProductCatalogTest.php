@@ -97,7 +97,7 @@ class PelleGoldProductCatalogTest extends TestCase
             ->assertJsonPath('data.0.ayar', '750')
             ->assertJsonPath('data.0.pack_size', 3)
             ->assertJsonPath('data.0.price', 123456)
-            ->assertJsonPath('data.0.stock', 4)
+            ->assertJsonPath('data.0.stock', true)
             ->assertJsonPath('data.0.weight', 7.5)
             ->assertJsonPath('data.0.image', asset('storage/products/gold-pendant.webp'));
 
@@ -130,6 +130,34 @@ class PelleGoldProductCatalogTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $product->id)
             ->assertJsonPath('data.0.price', 200000);
+    }
+
+    public function test_stock_is_true_only_when_inventory_covers_one_full_pack(): void
+    {
+        $incompletePack = $this->createProduct([
+            'name' => 'پک ناقص',
+            'slug' => 'incomplete-pack',
+            'pack_size' => 5,
+            'stock_quantity' => 4,
+            'sort_order' => 1,
+        ]);
+        $completePack = $this->createProduct([
+            'name' => 'پک کامل',
+            'slug' => 'complete-pack',
+            'pack_size' => 5,
+            'stock_quantity' => 5,
+            'sort_order' => 2,
+        ]);
+        Cache::forget('pelle-gold:product-catalog:v1');
+
+        $response = $this->withToken('pelle-gold-test-token')
+            ->getJson('/api/pellegold/products')
+            ->assertOk();
+
+        $response->assertJsonPath('data.0.id', $incompletePack->id)
+            ->assertJsonPath('data.0.stock', false)
+            ->assertJsonPath('data.1.id', $completePack->id)
+            ->assertJsonPath('data.1.stock', true);
     }
 
     public function test_rejects_price_range_when_minimum_exceeds_maximum(): void

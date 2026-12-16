@@ -1,0 +1,190 @@
+{
+  "info": {
+    "name": "Zioto - Pelle Gold",
+    "description": "این مجموعه برای دریافت فهرست محصولات زیوتو توسط پله گلد آماده شده است.\n\n**نشانی پایه:** `http://backend.sawiss.com/api`\n**مسیر دریافت محصولات:** `GET /api/pellegold/products`\n**احراز هویت:** درخواست‌ها با Bearer token اختصاصی پله گلد ارسال می‌شوند. پیش از اجرا، token را در متغیر `pelle_gold_token` وارد کنید.\n\n### اطلاعات محصولات\nهر محصول شامل شناسه، نام، نشانی یکتا، تصویر اصلی، شناسهٔ برند و دسته‌بندی، نوع فلز، عیار، اندازهٔ پک، قیمت، وضعیت موجودی و وزن است. وزن به‌صورت عدد و بر حسب گرم (`g`) ارائه می‌شود و وزن کل پک را نشان می‌دهد. قیمت‌ها به ریال (`IRR`) هستند.\n\n`stock` مقدار `true` یا `false` دارد. اگر موجودی قابل‌فروش برای حداقل یک پک کامل بر اساس `pack_size` کافی باشد، مقدار آن `true` است؛ در غیر این صورت `false` خواهد بود. برای نمونه، موجودی ۴ عدد برای پک ۵تایی به معنی `stock: false` است.\n\n### فیلتر و صفحه‌بندی\nبرای محدودکردن قیمت از `min_price` و `max_price` استفاده کنید. هر دو مقدار مرزی در بازه محاسبه می‌شوند و قیمت نهایی قابل‌نمایش سایت را به ریال بررسی می‌کنند.\n\nنتایج با cursor صفحه‌بندی می‌شوند. `per_page` تعداد محصولات هر صفحه را تعیین می‌کند؛ مقدار پیش‌فرض ۵۰ و سقف آن ۱۰۰ است. بعد از اجرای درخواست فهرست، متغیر `next_cursor` خودکار از پاسخ تنظیم می‌شود؛ برای دریافت صفحهٔ بعد، درخواست «صفحهٔ بعد» را اجرا کنید.\n\nفقط محصولات منتشرشده و قابل‌نمایش عمومی در پاسخ قرار می‌گیرند. محدودیت درخواست این API برابر ۶۰ درخواست در دقیقه است.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{pelle_gold_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://backend.sawiss.com/api",
+      "type": "string"
+    },
+    {
+      "key": "pelle_gold_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "next_cursor",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "فهرست محصولات",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/pellegold/products?per_page=50",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "pellegold",
+            "products"
+          ],
+          "query": [
+            {
+              "key": "per_page",
+              "value": "50",
+              "description": "تعداد محصولات در هر صفحه؛ حداکثر ۱۰۰"
+            }
+          ]
+        },
+        "description": "دریافت اولین صفحهٔ کاتالوگ Pelle Gold. پاسخ شامل `data` و فرادادهٔ صفحه‌بندی در `meta` است. در صورت وجود صفحهٔ بعد، `meta.next_cursor` برگردانده می‌شود."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('درخواست موفق است', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) {",
+              "  var payload = pm.response.json();",
+              "  var cursor = payload && payload.meta ? payload.meta.next_cursor : null;",
+              "  pm.collectionVariables.set('next_cursor', cursor || '');",
+              "  pm.test('واحد قیمت ریال است', function () { pm.expect(payload.meta.currency).to.eql('IRR'); });",
+              "  pm.test('واحد وزن گرم است', function () { pm.expect(payload.meta.weight_unit).to.eql('g'); });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "فیلتر بازهٔ قیمت",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/pellegold/products?min_price=10000000&max_price=50000000&per_page=50",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "pellegold",
+            "products"
+          ],
+          "query": [
+            {
+              "key": "min_price",
+              "value": "10000000",
+              "description": "حداقل قیمت به ریال، شامل مقدار مرزی"
+            },
+            {
+              "key": "max_price",
+              "value": "50000000",
+              "description": "حداکثر قیمت به ریال، شامل مقدار مرزی"
+            },
+            {
+              "key": "per_page",
+              "value": "50",
+              "description": "تعداد محصولات در هر صفحه؛ حداکثر ۱۰۰"
+            }
+          ]
+        },
+        "description": "برای تغییر بازه، مقادیر `min_price` و `max_price` را ویرایش کنید. پاسخ فقط محصولاتی را شامل می‌شود که قیمت نهایی‌شان در بازهٔ تعیین‌شده باشد."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('درخواست موفق است', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) {",
+              "  var payload = pm.response.json();",
+              "  var cursor = payload && payload.meta ? payload.meta.next_cursor : null;",
+              "  pm.collectionVariables.set('next_cursor', cursor || '');",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "صفحهٔ بعد",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/pellegold/products?per_page=50&cursor={{next_cursor}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "pellegold",
+            "products"
+          ],
+          "query": [
+            {
+              "key": "per_page",
+              "value": "50"
+            },
+            {
+              "key": "cursor",
+              "value": "{{next_cursor}}",
+              "description": "به‌صورت خودکار پس از اجرای درخواست فهرست محصولات تنظیم می‌شود"
+            }
+          ]
+        },
+        "description": "پس از اجرای یکی از درخواست‌های فهرست یا فیلتر قیمت، این درخواست را اجرا کنید. مقدار cursor از `meta.next_cursor` پاسخ قبلی برداشته می‌شود. اگر `next_cursor` خالی باشد، صفحهٔ دیگری وجود ندارد."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('درخواست موفق است', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) {",
+              "  var payload = pm.response.json();",
+              "  var cursor = payload && payload.meta ? payload.meta.next_cursor : null;",
+              "  pm.collectionVariables.set('next_cursor', cursor || '');",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

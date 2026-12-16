@@ -151,7 +151,7 @@ class PelleGoldProductController extends Controller
                         'ayar' => $product->ayar?->value,
                         'pack_size' => $product->pack_size,
                         'price' => $price === null ? null : (int) round((float) $price),
-                        'stock' => $product->sellable_stock,
+                        'stock' => $product->sellable_stock > 0,
                         'weight' => $weight,
                         'sort_order' => (int) $product->sort_order,
                     ];
