@@ -50,6 +50,10 @@ return [
         'secret' => env('BLOG_REVALIDATION_SECRET'),
     ],
 
+    'pelle_gold' => [
+        'api_token' => env('PELLE_GOLD_API_TOKEN'),
+    ],
+
     'digiexpress' => [
         'base_url' => env('DIGIEXPRESS_BASE_URL', 'https://api-demo.digiexpress.ir'),
         'username' => env('DIGIEXPRESS_USERNAME'),

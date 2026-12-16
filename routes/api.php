@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\HesabfaWebhookController;
 use App\Http\Controllers\Api\LocationController;
 use App\Http\Controllers\Api\OrderSubmitController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\PelleGoldProductController;
 use App\Http\Controllers\Api\PriceBoardController;
 use App\Http\Controllers\Api\ProductCategoryController;
 use App\Http\Controllers\Api\ProductController;
@@ -107,6 +108,9 @@ Route::get('/products/{id}', [ProductController::class, 'show']);
 Route::post('/products/{id}/view', [ProductController::class, 'recordView'])->middleware('throttle:60,1');
 Route::get('/categories', [ProductCategoryController::class, 'index']);
 Route::get('/categories/{slug}', [ProductCategoryController::class, 'show']);
+
+Route::middleware(['auth.pelle-gold', 'throttle:60,1'])
+    ->get('/pellegold/products', [PelleGoldProductController::class, 'index']);
 
 Route::get('/settings/tax', function () {
     return response()->json([
