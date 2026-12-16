@@ -82,7 +82,7 @@ class PelleGoldProductCatalogTest extends TestCase
             'image_path' => 'products/gold-pendant.webp',
             'is_primary' => true,
         ]);
-        Cache::forget('pelle-gold:product-catalog:v1');
+        Cache::forget('pelle-gold:product-catalog:v2');
 
         $response = $this->withToken('pelle-gold-test-token')
             ->getJson('/api/pellegold/products')
@@ -107,6 +107,9 @@ class PelleGoldProductCatalogTest extends TestCase
         ], array_keys($response->json('data.0')));
         $response->assertJsonPath('meta.currency', 'IRR')
             ->assertJsonPath('meta.weight_unit', 'g');
+        $this->assertIsArray(Cache::get('pelle-gold:product-catalog:v2'));
+
+        $this->getJson('/api/pellegold/products')->assertOk();
     }
 
     public function test_filters_by_final_display_price_inclusively(): void
@@ -116,7 +119,7 @@ class PelleGoldProductCatalogTest extends TestCase
             'slug' => 'dynamic-priced',
             'price' => 100000,
         ]);
-        Cache::forget('pelle-gold:product-catalog:v1');
+        Cache::forget('pelle-gold:product-catalog:v2');
 
         $dynamicPrice = $this->mock(DynamicPriceService::class);
         $dynamicPrice->shouldReceive('priceFor')
@@ -148,7 +151,7 @@ class PelleGoldProductCatalogTest extends TestCase
             'stock_quantity' => 5,
             'sort_order' => 2,
         ]);
-        Cache::forget('pelle-gold:product-catalog:v1');
+        Cache::forget('pelle-gold:product-catalog:v2');
 
         $response = $this->withToken('pelle-gold-test-token')
             ->getJson('/api/pellegold/products')
@@ -173,7 +176,7 @@ class PelleGoldProductCatalogTest extends TestCase
         $first = $this->createProduct(['name' => 'اول', 'slug' => 'first', 'sort_order' => 1]);
         $second = $this->createProduct(['name' => 'دوم', 'slug' => 'second', 'sort_order' => 2]);
         $third = $this->createProduct(['name' => 'سوم', 'slug' => 'third', 'sort_order' => 3]);
-        Cache::forget('pelle-gold:product-catalog:v1');
+        Cache::forget('pelle-gold:product-catalog:v2');
 
         $firstPage = $this->withToken('pelle-gold-test-token')
             ->getJson('/api/pellegold/products?per_page=2')
@@ -228,7 +231,7 @@ class PelleGoldProductCatalogTest extends TestCase
             'visibility' => 'public',
         ], $attributes));
 
-        Cache::forget('pelle-gold:product-catalog:v1');
+        Cache::forget('pelle-gold:product-catalog:v2');
 
         return $product;
     }

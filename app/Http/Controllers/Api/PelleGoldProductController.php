@@ -15,6 +15,8 @@ use Modules\Product\Models\Product;
 
 class PelleGoldProductController extends Controller
 {
+    private const CATALOG_CACHE_KEY = 'pelle-gold:product-catalog:v2';
+
     public function index(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -112,7 +114,7 @@ class PelleGoldProductController extends Controller
     /** @return Collection<int, array<string, mixed>> */
     private function catalogProducts(): Collection
     {
-        return Cache::remember('pelle-gold:product-catalog:v1', now()->addSeconds(30), function (): Collection {
+        $catalog = Cache::remember(self::CATALOG_CACHE_KEY, now()->addSeconds(30), function (): array {
             $dynamicPrice = app(DynamicPriceService::class);
 
             return Product::publiclyListed()
@@ -155,8 +157,11 @@ class PelleGoldProductController extends Controller
                         'weight' => $weight,
                         'sort_order' => (int) $product->sort_order,
                     ];
-                });
+                })
+                ->all();
         });
+
+        return collect($catalog);
     }
 
     /** @param array<string, mixed> $product
