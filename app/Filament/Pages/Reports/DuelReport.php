@@ -46,6 +46,8 @@ class DuelReport extends WeightSalesReport
         parent::mount();
 
         $this->reports = collect([
+            'parsian' => collect(),
+            'sadad' => collect(),
             'site' => collect(),
             'tapsi' => collect(),
             'digipay' => collect(),
@@ -122,13 +124,22 @@ class DuelReport extends WeightSalesReport
                 ? 'آخرین همگام‌سازی: '.(Setting::getValue('tapsi_duel_last_success_at') ?: 'نامشخص')
                 : 'واردسازی سوابق تپسی‌شاپ هنوز کامل نشده است.');
 
+        $cashOrders = $orders->filter(
+            static fn (Order $order): bool => $order->platform === Platform::MAIN
+                && ($order->payments->contains('gateway', 'parsian')
+                    || $order->payments->contains('gateway', 'sadad'))
+                && ! $order->payments->contains('gateway', 'digipay')
+                && ! $order->payments->contains('gateway', 'smartis'),
+        );
+
         $this->reports = collect([
-            'site' => $this->buildReportRows($orders->filter(
-                static fn (Order $order): bool => $order->platform === Platform::MAIN
-                    && $order->payments->contains('gateway', 'parsian')
-                    && ! $order->payments->contains('gateway', 'digipay')
-                    && ! $order->payments->contains('gateway', 'smartis'),
+            'parsian' => $this->buildReportRows($cashOrders->filter(
+                static fn (Order $order): bool => $order->payments->contains('gateway', 'parsian'),
             )),
+            'sadad' => $this->buildReportRows($cashOrders->filter(
+                static fn (Order $order): bool => $order->payments->contains('gateway', 'sadad'),
+            )),
+            'site' => $this->buildReportRows($cashOrders),
             'digipay' => $this->buildReportRows($orders->filter(
                 static fn (Order $order): bool => $order->platform !== Platform::TAPSI
                     && $order->payments->contains('gateway', 'digipay'),

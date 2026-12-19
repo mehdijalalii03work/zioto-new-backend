@@ -32,9 +32,10 @@ class DuelReportTest extends TestCase
         $this->assertSame('heroicon-o-arrows-right-left', DuelReport::getNavigationIcon());
     }
 
-    public function test_duel_report_separates_parsian_site_tapsi_and_digipay_orders(): void
+    public function test_duel_report_separates_parsian_sadad_site_tapsi_and_installment_orders(): void
     {
         $this->createOrder('main', 'parsian', 100000);
+        $this->createOrder('main', 'sadad', 150000);
         $this->createOrder('main', 'digipay', 200000);
         $this->createOrder('main', 'smartis', 500000);
         $this->createOrder('tapsi', 'parsian', 300000, 'completed', '9');
@@ -43,6 +44,8 @@ class DuelReportTest extends TestCase
         $component = Livewire::actingAs(User::factory()->create()->assignRole(Role::Admin->value), 'web')
             ->test(DuelReport::class)
             ->call('loadReport')
+            ->assertSee('فروش نقدی پارسیان از سایت زیوتو')
+            ->assertSee('فروش نقدی سداد از سایت زیوتو')
             ->assertSee('فروش نقدی از سایت زیوتو')
             ->assertSee('فروش اقساطی دیجی‌پی از سایت زیوتو')
             ->assertSee('فروش اقساطی اسمارتیز از سایت زیوتو')
@@ -50,7 +53,9 @@ class DuelReportTest extends TestCase
 
         $reports = $component->get('reports');
 
-        $this->assertSame(100000, (int) $reports['site']->first()['total_rial']);
+        $this->assertSame(100000, (int) $reports['parsian']->first()['total_rial']);
+        $this->assertSame(150000, (int) $reports['sadad']->first()['total_rial']);
+        $this->assertSame(250000, (int) $reports['site']->first()['total_rial']);
         $this->assertSame(700000, (int) $reports['tapsi']->first()['total_rial']);
         $this->assertSame(200000, (int) $reports['digipay']->first()['total_rial']);
         $this->assertSame(500000, (int) $reports['smartis']->first()['total_rial']);
