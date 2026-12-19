@@ -110,6 +110,21 @@ class CustomDigipayTest extends TestCase
         $this->assertSame('TC-123', $driver->verify()->getReferenceId());
     }
 
+    public function test_verify_accepts_string_success_status_and_defaults_missing_ticket_type(): void
+    {
+        $invoice = (new Invoice)->amount(100000);
+
+        [$driver, $requests] = $this->makeDriver($invoice, [
+            new Response(200, [], json_encode([
+                'result' => ['status' => '0'],
+                'trackingCode' => 'TC-123',
+            ])),
+        ]);
+
+        $this->assertSame('TC-123', $driver->verify()->getReferenceId());
+        $this->assertSame('type=11', $requests[0]->getUri()->getQuery());
+    }
+
     public function test_verify_accepts_successful_receipt_without_amount(): void
     {
         $invoice = (new Invoice)->amount(100000);
@@ -196,7 +211,7 @@ class CustomDigipayTest extends TestCase
         $invoice = (new Invoice)->amount(100000);
 
         $responses = [
-            new Response(200, [], json_encode(['result' => ['status' => 9011]])),
+            new Response(200, [], json_encode(['result' => ['status' => '9011']])),
             new Response(200, [], json_encode([
                 'result' => ['status' => 0],
                 'trackingCode' => 'TC-123',

@@ -3,6 +3,7 @@
 namespace App\Payment\Drivers;
 
 use GuzzleHttp\RequestOptions;
+use Illuminate\Support\Facades\Log;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Drivers\Digipay\Digipay;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
@@ -73,7 +74,7 @@ class CustomDigipay extends Digipay
             'POST',
             $this->settings->apiPaymentUrl.self::VERIFY_URL_V2,
             [
-                RequestOptions::QUERY => ['type' => $this->invoice->getDetail('ticketType')],
+                RequestOptions::QUERY => ['type' => $this->invoice->getDetail('ticketType') ?? 11],
                 RequestOptions::BODY => json_encode([
                     'trackingCode' => $trackingCode,
                     'providerId' => $providerId,
@@ -89,8 +90,15 @@ class CustomDigipay extends Digipay
 
         $body = json_decode($response->getBody()->getContents(), true);
         $status = $body['result']['status'] ?? null;
+        if (is_string($status) && ctype_digit($status)) {
+            $status = (int) $status;
+        }
 
         if ($response->getStatusCode() != 200) {
+            Log::channel('payment')->warning('Digipay verification rejected', [
+                'http_status' => $response->getStatusCode(),
+                'provider_status' => is_int($status) ? $status : null,
+            ]);
             $message = $body['result']['message'] ?? 'تراکنش تایید نشد';
             throw new InvalidPaymentException($message, (int) $response->getStatusCode());
         }
@@ -104,6 +112,10 @@ class CustomDigipay extends Digipay
         }
 
         if ($status !== 0) {
+            Log::channel('payment')->warning('Digipay verification rejected', [
+                'http_status' => $response->getStatusCode(),
+                'provider_status' => is_int($status) ? $status : null,
+            ]);
             $message = $body['result']['message'] ?? 'تراکنش تایید نشد';
             throw new InvalidPaymentException($message, (int) $response->getStatusCode());
         }
