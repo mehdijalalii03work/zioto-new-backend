@@ -177,7 +177,7 @@ class PaymentControllerCallbackTest extends TestCase
             'providerId' => $payment->merchant_attempt_id,
             'trackingCode' => 'synthetic-tracking',
             'type' => 11,
-            'result' => 'CANCEL',
+            'result' => 'SUCCESS',
         ]);
 
         $response->assertRedirect();
@@ -188,6 +188,26 @@ class PaymentControllerCallbackTest extends TestCase
 
         $this->assertSame(Payment::AWAITING_VERIFICATION, $payment->status);
         $this->assertSame('pending', $order->payment_status);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_digipay_unsuccessful_callback_does_not_call_verify_or_hold_attempt(): void
+    {
+        [$order, $payment] = $this->makeOrderWithPendingPayment('digipay');
+        $gateway = Mockery::mock('overload:'.ShetabitPayment::class);
+        $gateway->shouldNotReceive('verify');
+
+        foreach (['FAILURE', 'CANCEL'] as $result) {
+            $this->post("/api/payment/callback/{$order->id}/digipay", [
+                'providerId' => $payment->merchant_attempt_id,
+                'trackingCode' => 'synthetic-tracking',
+                'type' => 13,
+                'result' => $result,
+            ])->assertRedirectContains('/payment-failed');
+
+            $this->assertSame('pending', $payment->fresh()->status);
+            $this->assertSame('pending', $order->fresh()->payment_status);
+        }
     }
 
     #[RunInSeparateProcess]

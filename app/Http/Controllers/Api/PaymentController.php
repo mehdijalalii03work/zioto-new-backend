@@ -437,6 +437,22 @@ class PaymentController extends Controller
             return redirect($frontendUrl.'/payment-failed');
         }
 
+        if ($gateway === 'digipay') {
+            $callbackResult = $this->callbackIdentifier($request, 'result');
+            $ticketType = $this->callbackIdentifier($request, 'type');
+
+            Log::channel('payment')->info('Digipay callback result', [
+                'order_id' => $order->id,
+                'payment_id' => $attempt->id,
+                'result' => in_array($callbackResult, ['SUCCESS', 'FAILURE', 'CANCEL'], true) ? $callbackResult : null,
+                'ticket_type' => in_array($ticketType, ['5', '11', '13', '24'], true) ? $ticketType : null,
+            ]);
+
+            if (in_array($callbackResult, ['FAILURE', 'CANCEL'], true)) {
+                return redirect($frontendUrl.'/payment-failed');
+            }
+        }
+
         $trackingCode = $this->callbackIdentifier($request, 'trackingCode');
         if ($gateway === 'digipay' && $trackingCode === null) {
             return redirect($frontendUrl.'/checkout');
