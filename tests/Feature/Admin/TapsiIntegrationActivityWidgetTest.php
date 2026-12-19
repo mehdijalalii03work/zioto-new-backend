@@ -59,4 +59,20 @@ class TapsiIntegrationActivityWidgetTest extends TestCase
 
         Carbon::setTestNow();
     }
+
+    public function test_tapsi_timestamps_from_a_different_day_are_highlighted_red(): void
+    {
+        Carbon::setTestNow('2026-12-19 12:00:00');
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        Cache::store('redis')->put('dashboard:last_successful_tapsi_price_push_at', '2026-12-18T16:20:06+03:30');
+        Cache::store('redis')->put('dashboard:last_tapsi_webhook_at', '2026-12-19T10:20:06+03:30');
+        Http::fake(['api.sms.ir/v1/credit' => Http::response(['status' => 1, 'data' => 1417])]);
+
+        Livewire::actingAs($admin, 'web')
+            ->test(TapsiIntegrationActivity::class)
+            ->assertSee('fi-color-danger')
+            ->assertSee('fi-color-primary');
+
+        Carbon::setTestNow();
+    }
 }
