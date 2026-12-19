@@ -1,0 +1,38 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Enums\Role;
+use App\Filament\Widgets\TapsiIntegrationActivity;
+use App\Models\User;
+use Database\Seeders\RolePermissionSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class TapsiIntegrationActivityWidgetTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(RolePermissionSeeder::class);
+        Filament::setCurrentPanel('admin');
+        config(['cache.stores.redis' => ['driver' => 'array', 'serialize' => false]]);
+    }
+
+    public function test_admin_sees_tapsi_activity_dates_with_time_before_jalali_date(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        Cache::store('redis')->put('dashboard:last_successful_tapsi_price_push_at', '2026-12-19T16:20:06+03:30');
+        Cache::store('redis')->put('dashboard:last_tapsi_webhook_at', '2026-12-19T16:20:06+03:30');
+
+        Livewire::actingAs($admin, 'web')
+            ->test(TapsiIntegrationActivity::class)
+            ->assertSee('16:20 1405/09/28')
+            ->assertDontSee('16:20:06');
+    }
+}

@@ -10,7 +10,7 @@ use Morilog\Jalali\Jalalian;
 
 class TapsiIntegrationActivity extends StatsOverviewWidget
 {
-    protected int|string|array $columnSpan = 2;
+    protected int|string|array $columnSpan = 1;
 
     public static function canView(): bool
     {
@@ -24,7 +24,7 @@ class TapsiIntegrationActivity extends StatsOverviewWidget
                 'آخرین ارسال موفق قیمت به تپسی‌شاپ',
                 $this->formatJalaliDate(Cache::store('redis')->get('dashboard:last_successful_tapsi_price_push_at')),
             )
-                ->description('آخرین درخواست ارسال قیمت با پاسخ HTTP 200')
+                ->description('آخرین درخواست ارسال موفق قیمت')
                 ->icon('heroicon-m-arrow-up-tray')
                 ->color('success'),
             Stat::make(
@@ -39,6 +39,6 @@ class TapsiIntegrationActivity extends StatsOverviewWidget
 
     private function formatJalaliDate(?string $date): string
     {
-        return $date ? Jalalian::forge($date)->format('Y/m/d H:i:s') : 'ثبت نشده';
+        return $date ? Jalalian::forge($date)->format('H:i Y/m/d') : 'ثبت نشده';
     }
 }
