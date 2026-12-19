@@ -6,6 +6,7 @@ use App\Filament\Resources\Orders\OrderResource;
 use Filament\Actions\Action;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Modules\Order\Models\Order;
 
@@ -29,6 +30,17 @@ class OrdersRelationManager extends RelationManager
                 'pending' => 'در انتظار پرداخت', 'paid' => 'پرداخت‌شده', 'failed' => 'ناموفق', 'refunded' => 'مستردشده', default => $state ?: '—',
             })->color(fn (?string $state): string => $state === 'paid' ? 'success' : ($state === 'failed' ? 'danger' : 'warning')),
         ])
+            ->filters([
+                SelectFilter::make('payment_status')
+                    ->label('وضعیت پرداخت')
+                    ->placeholder('همه')
+                    ->options([
+                        'pending' => 'در انتظار پرداخت',
+                        'paid' => 'پرداخت‌شده',
+                        'failed' => 'ناموفق',
+                        'refunded' => 'مستردشده',
+                    ]),
+            ])
             ->recordActions([
                 Action::make('viewOrder')
                     ->label('مشاهده سفارش')
