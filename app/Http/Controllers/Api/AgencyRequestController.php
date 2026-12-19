@@ -34,8 +34,6 @@ class AgencyRequestController extends Controller
             'email.email' => 'پست الکترونیک معتبر نیست',
             'phone.required' => 'تلفن الزامی است',
             'mobile.required' => 'تلفن همراه الزامی است',
-            'father_name.required' => 'نام پدر الزامی است',
-            'father_job.required' => 'شغل پدر الزامی است',
             'gender.required' => 'جنسیت الزامی است',
             'gender.in' => 'جنسیت نامعتبر است',
             'marital_status.required' => 'وضعیت تاهل الزامی است',

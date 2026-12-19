@@ -39,10 +39,6 @@ class ViewAgencyRequest extends ViewRecord
                             TextEntry::make('email')
                                 ->label('پست الکترونیک')
                                 ->columnSpan(['default' => 1, 'md' => 2]),
-                            TextEntry::make('father_name')
-                                ->label('نام پدر'),
-                            TextEntry::make('father_job')
-                                ->label('شغل پدر'),
                             TextEntry::make('gender')
                                 ->label('جنسیت')
                                 ->formatStateUsing(fn (string $state): string => $state === 'male' ? 'مرد' : 'زن'),

@@ -24,8 +24,6 @@ class AgencyRequestTest extends TestCase
             'email' => 'ali@example.com',
             'phone' => '02186038432',
             'mobile' => '09121234567',
-            'father_name' => 'رضا',
-            'father_job' => 'آزاد',
             'gender' => 'male',
             'marital_status' => 'single',
             'agency_province_id' => $province->id,

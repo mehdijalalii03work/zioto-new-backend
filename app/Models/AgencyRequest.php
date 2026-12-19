@@ -14,8 +14,6 @@ class AgencyRequest extends Model
         'email',
         'phone',
         'mobile',
-        'father_name',
-        'father_job',
         'gender',
         'marital_status',
         'agency_province_id',
