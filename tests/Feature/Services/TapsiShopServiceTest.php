@@ -7,6 +7,7 @@ use App\Services\TapsiShopService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -19,6 +20,8 @@ class TapsiShopServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        config(['cache.stores.redis' => ['driver' => 'array', 'serialize' => false]]);
 
         config([
             'tapsi.base_url' => 'https://vendorgw.tapsi.shop/web/hub/vendors/v1',
@@ -103,6 +106,22 @@ class TapsiShopServiceTest extends TestCase
         $this->assertCount(2, $requests);
         $this->assertCount(30, $requests[0]->data()['products']);
         $this->assertCount(10, $requests[1]->data()['products']);
+        $this->assertNotNull(Cache::store('redis')->get('dashboard:last_successful_tapsi_price_push_at'));
+    }
+
+    public function test_send_batch_does_not_record_price_push_when_response_is_not_200(): void
+    {
+        Http::fake(['*' => Http::response(['success' => true], 201)]);
+
+        $this->service->sendBatch([[
+            'id' => 'SKU-1',
+            'price' => 1000,
+            'specialprice' => 1000,
+            'stock' => 1,
+            'referenceCode' => 'ref-1',
+        ]]);
+
+        $this->assertNull(Cache::store('redis')->get('dashboard:last_successful_tapsi_price_push_at'));
     }
 
     public function test_send_batch_refreshes_token_once_and_retries_on_401(): void

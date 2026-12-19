@@ -8,6 +8,7 @@ use App\Support\Platform;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Order\Models\Order;
@@ -34,6 +35,8 @@ class TapsiWebhookController extends Controller
 
             return response()->json(['error' => 'Unauthorized'], 401);
         }
+
+        Cache::store('redis')->forever('dashboard:last_tapsi_webhook_at', now()->toIso8601String());
 
         $data = $request->all();
         $orderDetail = $data['orderDetail'] ?? null;

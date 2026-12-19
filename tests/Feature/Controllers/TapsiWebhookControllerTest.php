@@ -4,6 +4,7 @@ namespace Tests\Feature\Controllers;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Modules\Order\Models\Order;
 use Tests\TestCase;
 
@@ -14,6 +15,7 @@ class TapsiWebhookControllerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['cache.stores.redis' => ['driver' => 'array', 'serialize' => false]]);
         config(['tapsi.enabled' => true]);
         config(['tapsi.auth_token' => 'test-token-123']);
     }
@@ -132,6 +134,8 @@ class TapsiWebhookControllerTest extends TestCase
         $this->postJson('/api/tapsi/webhook', $this->validPayload(), [
             'Tapsi-Shop-Hub-Authorization' => 'wrong-token',
         ])->assertStatus(401);
+
+        $this->assertNull(Cache::store('redis')->get('dashboard:last_tapsi_webhook_at'));
     }
 
     public function test_webhook_accepts_valid_token(): void
@@ -139,6 +143,8 @@ class TapsiWebhookControllerTest extends TestCase
         $this->postJson('/api/tapsi/webhook', $this->validPayload(), [
             'Tapsi-Shop-Hub-Authorization' => 'test-token-123',
         ])->assertOk();
+
+        $this->assertNotNull(Cache::store('redis')->get('dashboard:last_tapsi_webhook_at'));
     }
 
     public function test_documented_header_and_response_are_supported(): void

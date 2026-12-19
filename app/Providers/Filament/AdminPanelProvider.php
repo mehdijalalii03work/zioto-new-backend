@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Auth\Pages\Login as CustomLogin;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\SmsIrCredit;
+use App\Filament\Widgets\TapsiIntegrationActivity;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -74,6 +75,7 @@ class AdminPanelProvider extends PanelProvider
                 Dashboard::class,
             ])
             ->widgets([
+                TapsiIntegrationActivity::class,
                 SmsIrCredit::class,
             ])
             ->middleware([

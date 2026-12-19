@@ -5,6 +5,7 @@ namespace App\Services;
 use Generator;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -78,6 +79,10 @@ class TapsiShopService
             'TapsiShop.Hub.Authorization' => $this->token,
             'Tapsi-Shop-Hub-Authorization' => $this->token,
         ])->timeout(25)->put($url, ['products' => $chunk]);
+
+        if ($response->status() === 200) {
+            Cache::store('redis')->forever('dashboard:last_successful_tapsi_price_push_at', now()->toIso8601String());
+        }
 
         if ($response->failed()) {
             if ($response->status() === 401 && $attempt < 2) {
