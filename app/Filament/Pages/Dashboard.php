@@ -3,6 +3,8 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
+use Ariaieboy\Jalali\CalendarUtils;
+use Ariaieboy\Jalali\Jalali;
 use Filament\Pages\Dashboard as BaseDashboard;
 
 class Dashboard extends BaseDashboard
@@ -20,5 +22,12 @@ class Dashboard extends BaseDashboard
     public function getColumns(): int|array
     {
         return ['@lg' => 2, '@2xl' => 3];
+    }
+
+    public function getSubheading(): ?string
+    {
+        $date = Jalali::now()->toFormattedDayDateString();
+
+        return CalendarUtils::convertNumbers($date);
     }
 }

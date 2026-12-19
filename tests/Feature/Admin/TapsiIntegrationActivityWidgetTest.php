@@ -3,11 +3,13 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\Role;
+use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\TapsiIntegrationActivity;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
@@ -42,7 +44,19 @@ class TapsiIntegrationActivityWidgetTest extends TestCase
             ->assertSee('16:20 1405/09/28')
             ->assertDontSee('16:20:06')
             ->assertSee('1,417 پیامک')
-            ->assertSee('آخرین ارسال موفق قیمت به تپسی‌شاپ')
-            ->assertSee('آخرین فراخوانی وب‌هوک تپسی‌شاپ');
+            ->assertSeeInOrder([
+                'اعتبار باقی‌مانده',
+                'آخرین ارسال موفق قیمت به تپسی‌شاپ',
+                'آخرین فراخوانی وب‌هوک تپسی‌شاپ',
+            ]);
+    }
+
+    public function test_dashboard_subheading_shows_persian_jalali_weekday_and_date(): void
+    {
+        Carbon::setTestNow('2026-12-19 12:00:00');
+
+        $this->assertSame('شنبه ۲۸ آذر ۱۴۰۵', app(Dashboard::class)->getSubheading());
+
+        Carbon::setTestNow();
     }
 }

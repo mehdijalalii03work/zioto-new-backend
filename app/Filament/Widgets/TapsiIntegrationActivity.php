@@ -26,6 +26,13 @@ class TapsiIntegrationActivity extends StatsOverviewWidget
 
         return [
             Stat::make(
+                'اعتبار باقی‌مانده',
+                $credit === null ? 'در دسترس نیست' : number_format($credit).' پیامک',
+            )
+                ->description('تعداد پیامک قابل ارسال در پنل SMS.ir')
+                ->icon('heroicon-m-chat-bubble-left-right')
+                ->color($credit === null ? 'gray' : 'primary'),
+            Stat::make(
                 'آخرین ارسال موفق قیمت به تپسی‌شاپ',
                 $this->formatJalaliDate(Cache::store('redis')->get('dashboard:last_successful_tapsi_price_push_at')),
             )
@@ -39,13 +46,6 @@ class TapsiIntegrationActivity extends StatsOverviewWidget
                 ->description('زمان آخرین درخواست وب‌هوک با token معتبر')
                 ->icon('heroicon-m-bolt')
                 ->color('primary'),
-            Stat::make(
-                'اعتبار باقی‌مانده',
-                $credit === null ? 'در دسترس نیست' : number_format($credit).' پیامک',
-            )
-                ->description('تعداد پیامک قابل ارسال در پنل SMS.ir')
-                ->icon('heroicon-m-chat-bubble-left-right')
-                ->color($credit === null ? 'gray' : 'primary'),
         ];
     }
 
