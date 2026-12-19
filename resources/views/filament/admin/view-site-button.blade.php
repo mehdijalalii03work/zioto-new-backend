@@ -1,6 +1,6 @@
 <x-filament::button
     tag="a"
-    :href="route('filament.admin.pages.dashboard')"
+    :href="https://sawiss.com"
     icon="heroicon-o-globe-alt"
     color="gray"
     size="sm"
