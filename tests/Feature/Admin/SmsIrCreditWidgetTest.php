@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Enums\Role;
 use App\Filament\Widgets\SmsIrCredit;
+use App\Filament\Widgets\TapsiIntegrationActivity;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
@@ -77,6 +78,7 @@ class SmsIrCreditWidgetTest extends TestCase
         $this->actingAs($admin, 'web')
             ->get(route('filament.admin.pages.dashboard'))
             ->assertOk()
-            ->assertSee(SmsIrCredit::class, false);
+            ->assertSee(TapsiIntegrationActivity::class, false)
+            ->assertDontSee(SmsIrCredit::class, false);
     }
 }

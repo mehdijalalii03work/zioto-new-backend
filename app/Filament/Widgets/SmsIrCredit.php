@@ -5,12 +5,18 @@ namespace App\Filament\Widgets;
 use App\Services\SmsIrService;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Support\Facades\Auth;
 
 class SmsIrCredit extends StatsOverviewWidget
 {
     protected int|string|array $columnSpan = 1;
 
     protected ?string $heading = 'موجودی پیامکی';
+
+    public static function canView(): bool
+    {
+        return ! (Auth::user()?->hasRole('admin') ?? false);
+    }
 
     protected function getStats(): array
     {
