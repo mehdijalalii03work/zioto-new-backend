@@ -1,6 +1,6 @@
 <x-filament::button
     tag="a"
-    :href="https://sawiss.com"
+    href="https://sawiss.com"
     icon="heroicon-o-globe-alt"
     color="gray"
     size="sm"
