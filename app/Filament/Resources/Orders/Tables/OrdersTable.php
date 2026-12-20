@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\Orders\Tables;
 
+use App\Enums\Permission;
 use App\Filament\Resources\Orders\Exports\OrderExcelExport;
 use App\Models\City;
+use App\Services\RahkaranInvoiceService;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -362,6 +364,44 @@ class OrdersTable
                         })
                         ->deselectRecordsAfterCompletion()
                         ->requiresConfirmation(),
+
+                    BulkAction::make('sync_to_rahkaran')
+                        ->label('ارسال به راهکاران')
+                        ->icon('heroicon-o-arrow-up-tray')
+                        ->color('info')
+                        ->authorize(Permission::HesabfaSync->value)
+                        ->visible(fn (): bool => (bool) setting('send_invoices_to_rahkaran', false))
+                        ->modalHeading('ارسال سفارش‌ها به راهکاران')
+                        ->modalDescription('ارسال مجدد سفارش‌هایی که قبلاً در راهکاران ثبت شده‌اند ممکن است فاکتور تکراری بسازد. پیش از تأیید، وضعیت فاکتورها را در راهکاران بررسی کنید.')
+                        ->requiresConfirmation()
+                        ->action(function ($records): void {
+                            $succeeded = 0;
+                            $failed = [];
+                            $invoices = app(RahkaranInvoiceService::class);
+
+                            foreach ($records as $record) {
+                                $result = $invoices->syncOrder($record, force: true);
+
+                                if ($result['success']) {
+                                    $succeeded++;
+                                } else {
+                                    $failed[] = '#'.str_pad((string) $record->order_number, 5, '0', STR_PAD_LEFT).': '.$result['message'];
+                                }
+                            }
+
+                            $notification = Notification::make()
+                                ->title("{$succeeded} سفارش با موفقیت به راهکاران ارسال شد")
+                                ->body($failed === [] ? null : implode("\n", $failed));
+
+                            if ($failed === []) {
+                                $notification->success();
+                            } else {
+                                $notification->warning();
+                            }
+
+                            $notification->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
 
                     DeleteBulkAction::make()
                         ->label('حذف انتخاب شده‌ها'),

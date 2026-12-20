@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Filament\Resources\Orders\Pages\ListOrders;
 use App\Filament\Resources\Orders\Tables\OrdersTable;
 use App\Models\City;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\UserAddress;
 use Database\Seeders\RolePermissionSeeder;
@@ -41,6 +42,21 @@ class OrderDateFilterTest extends TestCase
         Livewire::actingAs(User::first(), 'web')
             ->test(ListOrders::class)
             ->assertTableFilterExists('created_at');
+    }
+
+    public function test_orders_table_has_bulk_action_to_send_orders_to_rahkaran(): void
+    {
+        Setting::query()->create([
+            'key' => 'send_invoices_to_rahkaran',
+            'value' => 'true',
+            'type' => 'boolean',
+            'category' => 'accounting',
+            'label' => 'ارسال فاکتور به راهکاران',
+        ]);
+
+        Livewire::actingAs($this->admin(), 'web')
+            ->test(ListOrders::class)
+            ->assertTableBulkActionExists('sync_to_rahkaran');
     }
 
     public function test_orders_can_be_filtered_by_city(): void
