@@ -5,19 +5,7 @@
     </p>
 
     <div class="mb-4 flex flex-wrap items-center gap-3">
-        <x-filament::button
-            wire:click="toggleEdit"
-            :icon="$isEditing ? 'heroicon-o-x-mark' : 'heroicon-o-pencil'"
-            :color="$isEditing ? 'danger' : 'primary'"
-            size="sm">
-            {{ $isEditing ? 'لغو ویرایش' : 'ویرایش' }}
-        </x-filament::button>
-
         @if($isEditing)
-            <x-filament::button wire:click="save" color="success" size="sm" icon="heroicon-o-check">
-                ذخیره تغییرات
-            </x-filament::button>
-
             <div class="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 p-2">
                 <span class="px-1 text-xs text-gray-600">افزایش اجرت شبانه از روزانه</span>
                 <input
@@ -35,6 +23,20 @@
                     اعمال به شبانه
                 </x-filament::button>
             </div>
+        @endif
+
+        <x-filament::button
+            wire:click="toggleEdit"
+            :icon="$isEditing ? 'heroicon-o-x-mark' : 'heroicon-o-pencil'"
+            :color="$isEditing ? 'danger' : 'primary'"
+            size="sm">
+            {{ $isEditing ? 'لغو ویرایش' : 'ویرایش' }}
+        </x-filament::button>
+
+        @if($isEditing)
+            <x-filament::button wire:click="save" color="success" size="sm" icon="heroicon-o-check">
+                ذخیره تغییرات
+            </x-filament::button>
         @endif
     </div>
 

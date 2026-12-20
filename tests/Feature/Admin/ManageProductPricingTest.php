@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Enums\Role;
 use App\Filament\Pages\Products\ManageProductPricing;
+use App\Models\Setting;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
@@ -226,7 +227,18 @@ class ManageProductPricingTest extends TestCase
         $this->assertSame(0.27, $firstProduct->fresh()->labor_coefficients['nightly']['premium']);
         $this->assertSame(0.17, $secondProduct->fresh()->labor_coefficients['daily']['luxury']);
         $this->assertSame(0.38, $secondProduct->fresh()->labor_coefficients['nightly']['pro']);
+        $this->assertSame([
+            'pro' => '95',
+            'premium' => '90',
+            'luxury' => '85',
+        ], Setting::getValue('zioto_pricing_labor_role_percentages'));
         $this->assertFalse($component->get('isEditing'));
+
+        Livewire::actingAs($user, 'web')
+            ->test(ManageProductPricing::class)
+            ->assertSet('bulkRolePercentages.pro', '95')
+            ->assertSet('bulkRolePercentages.premium', '90')
+            ->assertSet('bulkRolePercentages.luxury', '85');
     }
 
     public function test_bulk_role_percentages_reject_invalid_input_without_changing_values(): void

@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Products;
 use App\Enums\Permission;
 use App\Filament\Pages\Pricing\PricePreviewPage;
 use App\Filament\Resources\Products\ProductResource;
+use App\Models\Setting;
 use App\Services\Pricing\DynamicPriceService;
 use App\Services\Pricing\LaborCalculator;
 use Filament\Notifications\Notification;
@@ -19,6 +20,8 @@ use Modules\Product\Models\Product;
  */
 class ManageProductPricing extends Page
 {
+    private const BULK_ROLE_PERCENTAGES_SETTING = 'zioto_pricing_labor_role_percentages';
+
     protected static ?string $slug = 'products/manage-pricing';
 
     protected static ?string $title = 'تنظیمات ضریب';
@@ -101,8 +104,15 @@ class ManageProductPricing extends Page
         $this->periods = array_values($labor->getTimePeriods());
         $this->roles = array_values($labor->getRoles());
         $this->bulkRoles = $this->getNonDefaultRoles();
+        $savedPercentages = Setting::getValue(self::BULK_ROLE_PERCENTAGES_SETTING, []);
+
         foreach ($this->bulkRoles as $role) {
-            $this->bulkRolePercentages[$role['slug']] = '100';
+            $savedPercent = is_array($savedPercentages) ? ($savedPercentages[$role['slug']] ?? null) : null;
+            $this->bulkRolePercentages[$role['slug']] = is_numeric($savedPercent)
+                && (float) $savedPercent >= 0
+                && (float) $savedPercent <= 1000
+                ? (string) $savedPercent
+                : '100';
         }
         $this->activePeriod = $this->resolveDefaultPeriod($labor);
 
@@ -225,18 +235,8 @@ class ManageProductPricing extends Page
             return;
         }
 
-        foreach ($roles as $role) {
-            $percent = $this->bulkRolePercentages[$role['slug']] ?? null;
-
-            if (! is_numeric($percent) || (float) $percent < 0 || (float) $percent > 1000) {
-                Notification::make()
-                    ->title('خطا')
-                    ->body("درصد نقش {$role['name']} معتبر نیست (۰ تا ۱۰۰۰).")
-                    ->danger()
-                    ->send();
-
-                return;
-            }
+        if (! $this->hasValidBulkRolePercentages($roles)) {
+            return;
         }
 
         $applied = 0;
@@ -285,6 +285,12 @@ class ManageProductPricing extends Page
             return;
         }
 
+        $bulkRoles = $this->getNonDefaultRoles();
+
+        if (! $this->hasValidBulkRolePercentages($bulkRoles)) {
+            return;
+        }
+
         $previous = Product::query()
             ->whereIn('id', array_keys($this->values))
             ->pluck('labor_coefficients', 'id');
@@ -310,6 +316,22 @@ class ManageProductPricing extends Page
                 $updated++;
             }
         }
+
+        $savedPercentages = [];
+
+        foreach ($bulkRoles as $role) {
+            $savedPercentages[$role['slug']] = (string) $this->bulkRolePercentages[$role['slug']];
+        }
+
+        Setting::updateOrCreate(
+            ['key' => self::BULK_ROLE_PERCENTAGES_SETTING],
+            [
+                'value' => json_encode($savedPercentages),
+                'type' => 'json',
+                'category' => 'pricing',
+                'label' => 'درصد نقش‌های اجرت نسبت به پایه',
+            ],
+        );
 
         $this->isEditing = false;
 
@@ -355,5 +377,25 @@ class ManageProductPricing extends Page
             $this->roles,
             fn (array $role): bool => $defaultRole === null || $role['slug'] !== $defaultRole['slug'],
         ));
+    }
+
+    /** @param list<array{slug: string, name: string}> $roles */
+    private function hasValidBulkRolePercentages(array $roles): bool
+    {
+        foreach ($roles as $role) {
+            $percent = $this->bulkRolePercentages[$role['slug']] ?? null;
+
+            if (! is_numeric($percent) || (float) $percent < 0 || (float) $percent > 1000) {
+                Notification::make()
+                    ->title('خطا')
+                    ->body("درصد نقش {$role['name']} معتبر نیست (۰ تا ۱۰۰۰).")
+                    ->danger()
+                    ->send();
+
+                return false;
+            }
+        }
+
+        return true;
     }
 }
