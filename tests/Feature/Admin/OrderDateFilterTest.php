@@ -87,11 +87,8 @@ class OrderDateFilterTest extends TestCase
             ->assertCanSeeTableRecords([$failed])
             ->assertCanNotSeeTableRecords([$registered, $unregistered, $noRequest])
             ->filterTable('rahkaran_invoice_status', 'unregistered')
-            ->assertCanSeeTableRecords([$unregistered])
-            ->assertCanNotSeeTableRecords([$registered, $failed, $noRequest])
-            ->filterTable('rahkaran_invoice_status', 'no_request')
-            ->assertCanSeeTableRecords([$noRequest])
-            ->assertCanNotSeeTableRecords([$registered, $failed, $unregistered]);
+            ->assertCanSeeTableRecords([$unregistered, $noRequest])
+            ->assertCanNotSeeTableRecords([$registered, $failed]);
     }
 
     public function test_orders_can_be_filtered_by_city(): void

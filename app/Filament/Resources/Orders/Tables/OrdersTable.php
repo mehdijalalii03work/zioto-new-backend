@@ -279,7 +279,6 @@ class OrdersTable
                         'registered' => 'ثبت‌شده',
                         'error' => 'دارای خطا',
                         'unregistered' => 'ثبت‌نشده',
-                        'no_request' => 'بدون سابقهٔ ارسال',
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         return match ($data['value'] ?? null) {
@@ -311,17 +310,7 @@ class OrdersTable
                                     ->whereNotNull('remote_id')
                                     ->orWhereNotNull('last_error')
                                     ->orWhereIn('status', ['failed', 'reconciliation'])
-                                    ->orWhereIn('serial_status', ['failed', 'reconciliation']))
-                                ->where(function (Builder $orders): void {
-                                    $orders
-                                        ->whereNotNull('rahkaran_sync_status')
-                                        ->orWhereHas('rahkaranInvoices');
-                                }),
-                            'no_request' => $query
-                                ->whereNull('rahkaran_sync_status')
-                                ->whereNull('rahkaran_sync_error')
-                                ->whereNull('rahkaran_invoice_id')
-                                ->whereDoesntHave('rahkaranInvoices'),
+                                    ->orWhereIn('serial_status', ['failed', 'reconciliation'])),
                             default => $query,
                         };
                     }),
