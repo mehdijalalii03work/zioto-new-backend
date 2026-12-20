@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\Pages\Login as CustomLogin;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Widgets\JibitBalance;
 use App\Filament\Widgets\SmsIrCredit;
 use App\Filament\Widgets\TapsiIntegrationActivity;
 use Filament\Http\Middleware\Authenticate;
@@ -75,8 +76,9 @@ class AdminPanelProvider extends PanelProvider
                 Dashboard::class,
             ])
             ->widgets([
-                TapsiIntegrationActivity::class,
+                JibitBalance::class,
                 SmsIrCredit::class,
+                TapsiIntegrationActivity::class,
             ])
             ->middleware([
                 EncryptCookies::class,

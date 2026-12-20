@@ -5,7 +5,6 @@ namespace Tests\Feature\Admin;
 use App\Enums\Role;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\JibitBalance;
-use App\Filament\Widgets\SmsIrCredit;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
@@ -26,8 +25,8 @@ class JibitBalanceWidgetTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         Filament::setCurrentPanel('admin');
         config([
-            'services.shahkar.api_key' => 'jibit-test-api-key',
-            'services.shahkar.secret_key' => 'jibit-test-secret-key',
+            'services.jibit_ppg.api_key' => 'jibit-test-api-key',
+            'services.jibit_ppg.secret_key' => 'jibit-test-secret-key',
         ]);
     }
 
@@ -83,8 +82,8 @@ class JibitBalanceWidgetTest extends TestCase
     public function test_widget_does_not_call_jibit_without_credentials(): void
     {
         config([
-            'services.shahkar.api_key' => null,
-            'services.shahkar.secret_key' => null,
+            'services.jibit_ppg.api_key' => null,
+            'services.jibit_ppg.secret_key' => null,
         ]);
         Http::preventStrayRequests();
         Http::fake();
@@ -92,12 +91,12 @@ class JibitBalanceWidgetTest extends TestCase
         Livewire::test(JibitBalance::class)
             ->assertSuccessful()
             ->assertSee('در دسترس نیست')
-            ->assertSee('کلیدهای Shahkar در تنظیمات محیطی پروژه پیدا نشدند.');
+            ->assertSee('کلیدهای PPG جی‌بیت در تنظیمات محیطی پروژه پیدا نشدند.');
 
         Http::assertNothingSent();
     }
 
-    public function test_widget_is_not_registered_on_the_admin_dashboard(): void
+    public function test_widget_is_registered_on_the_admin_dashboard(): void
     {
         $this->assertSame(['@lg' => 2, '@2xl' => 2], app(Dashboard::class)->getColumns());
 
@@ -106,7 +105,6 @@ class JibitBalanceWidgetTest extends TestCase
         $this->actingAs($admin, 'web')
             ->get(route('filament.admin.pages.dashboard'))
             ->assertOk()
-            ->assertDontSee(JibitBalance::class, false)
-            ->assertSee(SmsIrCredit::class, false);
+            ->assertSee(JibitBalance::class, false);
     }
 }

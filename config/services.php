@@ -41,6 +41,11 @@ return [
         'base_url' => env('SHAHKAR_BASE_URL', 'https://napi.jibit.ir/ide'),
     ],
 
+    'jibit_ppg' => [
+        'api_key' => env('JIBIT_PPG_API_KEY'),
+        'secret_key' => env('JIBIT_PPG_SECRET_KEY'),
+    ],
+
     'tokeniko' => [
         'silver_price_secret' => env('TOKENIKO_SILVER_PRICE_SECRET', ''),
     ],

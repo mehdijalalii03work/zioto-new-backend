@@ -19,8 +19,8 @@ class JibitPpgService
 
     public function __construct()
     {
-        $this->apiKey = config('services.shahkar.api_key');
-        $this->secretKey = config('services.shahkar.secret_key');
+        $this->apiKey = config('services.jibit_ppg.api_key');
+        $this->secretKey = config('services.jibit_ppg.secret_key');
     }
 
     /**
@@ -29,7 +29,7 @@ class JibitPpgService
     public function getWalletBalance(): ?array
     {
         if (blank($this->apiKey) || blank($this->secretKey)) {
-            $this->failureReason = 'کلیدهای Shahkar در تنظیمات محیطی پروژه پیدا نشدند.';
+            $this->failureReason = 'کلیدهای PPG جی‌بیت در تنظیمات محیطی پروژه پیدا نشدند.';
 
             return null;
         }
