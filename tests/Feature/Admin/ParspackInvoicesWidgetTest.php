@@ -27,6 +27,11 @@ class ParspackInvoicesWidgetTest extends TestCase
 
     public function test_admin_sees_unpaid_parspack_invoice_count_and_total(): void
     {
+        config([
+            'services.parspack_gmail.client_id' => 'gmail-client',
+            'services.parspack_gmail.client_secret' => 'gmail-secret',
+            'services.parspack_gmail.sender' => 'billing@parspack.com',
+        ]);
         $admin = User::factory()->create()->assignRole(Role::Admin->value);
         GmailConnection::query()->create(['email' => 'admin@example.com', 'refresh_token' => 'refresh-token']);
         ParspackInvoice::query()->create([
@@ -49,6 +54,27 @@ class ParspackInvoicesWidgetTest extends TestCase
             ->assertSee('108,900 تومان');
     }
 
+    public function test_widget_explains_when_gmail_oauth_settings_are_missing(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ParspackInvoices::class)
+            ->assertSuccessful()
+            ->assertSee('تنظیمات اتصال کامل نیست')
+            ->assertSee('تنظیمات Gmail OAuth و آدرس فرستنده');
+    }
+
+    public function test_connect_route_shows_filament_notice_when_oauth_settings_are_missing(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+
+        $this->actingAs($admin, 'web')
+            ->get(route('admin.parspack.gmail.connect'))
+            ->assertRedirect('/admin')
+            ->assertSessionHas('filament.notifications.mailbox');
+    }
+
     public function test_non_admin_cannot_start_gmail_connection(): void
     {
         $user = User::factory()->create();
@@ -56,6 +82,12 @@ class ParspackInvoicesWidgetTest extends TestCase
         $this->actingAs($user, 'web')
             ->get(route('admin.parspack.gmail.connect'))
             ->assertForbidden();
+    }
+
+    public function test_guest_is_redirected_to_filament_login_when_opening_gmail_connection(): void
+    {
+        $this->get(route('admin.parspack.gmail.connect'))
+            ->assertRedirect(route('filament.admin.auth.login'));
     }
 
     public function test_admin_connection_callback_rejects_mismatched_oauth_state(): void

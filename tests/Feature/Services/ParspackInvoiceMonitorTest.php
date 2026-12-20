@@ -19,7 +19,7 @@ class ParspackInvoiceMonitorTest extends TestCase
         config([
             'services.parspack_gmail.client_id' => 'gmail-client',
             'services.parspack_gmail.client_secret' => 'gmail-secret',
-            'services.parspack_gmail.sender' => 'billing@parspack.com',
+            'services.parspack_gmail.sender' => 'support@parspack.com',
         ]);
         GmailConnection::query()->create([
             'email' => 'admin@example.com',
@@ -36,7 +36,7 @@ class ParspackInvoiceMonitorTest extends TestCase
                 'internalDate' => '1796675400000',
                 'payload' => [
                     'headers' => [
-                        ['name' => 'From', 'value' => 'Parspack <billing@parspack.com>'],
+                        ['name' => 'From', 'value' => 'ParsPack <support@parspack.com>'],
                         ['name' => 'Subject', 'value' => 'پیش فاکتور'],
                     ],
                     'mimeType' => 'text/plain',
@@ -65,7 +65,7 @@ class ParspackInvoiceMonitorTest extends TestCase
         config([
             'services.parspack_gmail.client_id' => 'gmail-client',
             'services.parspack_gmail.client_secret' => 'gmail-secret',
-            'services.parspack_gmail.sender' => 'billing@parspack.com',
+            'services.parspack_gmail.sender' => 'support@parspack.com',
         ]);
         GmailConnection::query()->create([
             'email' => 'admin@example.com',
@@ -79,7 +79,7 @@ class ParspackInvoiceMonitorTest extends TestCase
             'amount_toman' => 108900,
             'status' => 'unpaid',
         ]);
-        $body = base64_encode('پرداخت موفق فاکتور شماره 34086992 مبلغ کل: T 108,900');
+        $body = base64_encode('ایمیل حاضر رسید پرداخت فاکتور شماره 34086992 می باشد. کل: 108,900 T | وضعیت فاکتور : پرداخت شده');
         Http::preventStrayRequests();
         Http::fake([
             'oauth2.googleapis.com/token' => Http::response(['access_token' => 'gmail-access-token']),
@@ -92,7 +92,7 @@ class ParspackInvoiceMonitorTest extends TestCase
                 'internalDate' => '1796675400000',
                 'payload' => [
                     'headers' => [
-                        ['name' => 'From', 'value' => 'billing@parspack.com'],
+                        ['name' => 'From', 'value' => 'ParsPack <support@parspack.com>'],
                         ['name' => 'Subject', 'value' => 'رسید پرداخت فاکتور'],
                     ],
                     'body' => ['data' => rtrim(strtr($body, '+/', '-_'), '=')],

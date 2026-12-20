@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Models\GmailConnection;
 use App\Models\ParspackInvoice;
+use App\Services\ParspackInvoiceMonitor;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Auth;
@@ -22,6 +23,13 @@ class ParspackInvoices extends StatsOverviewWidget
 
     protected function getStats(): array
     {
+        if (! app(ParspackInvoiceMonitor::class)->isConfigured()) {
+            return [Stat::make('پایش فاکتورهای پارس‌پک', 'تنظیمات اتصال کامل نیست')
+                ->description('تنظیمات Gmail OAuth و آدرس فرستنده باید روی سرور وارد شوند')
+                ->icon('heroicon-m-envelope')
+                ->color('warning')];
+        }
+
         $connection = GmailConnection::query()->first();
         if (! $connection) {
             return [Stat::make('فاکتورهای پارس‌پک', 'اتصال Gmail برقرار نیست')
