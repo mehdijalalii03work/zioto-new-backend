@@ -35,6 +35,9 @@ class ManageProductPricing extends Page
      */
     public array $roles = [];
 
+    /** @var list<array{slug: string, name: string}> */
+    public array $bulkRoles = [];
+
     /**
      * Slug of the time period shown as the active tab.
      */
@@ -62,6 +65,9 @@ class ManageProductPricing extends Page
      * Applied to the form values only; persisted via save().
      */
     public ?string $bulkNightlyPercent = null;
+
+    /** @var array<string, string> */
+    public array $bulkRolePercentages = [];
 
     public static function canAccess(): bool
     {
@@ -94,6 +100,10 @@ class ManageProductPricing extends Page
 
         $this->periods = array_values($labor->getTimePeriods());
         $this->roles = array_values($labor->getRoles());
+        $this->bulkRoles = $this->getNonDefaultRoles();
+        foreach ($this->bulkRoles as $role) {
+            $this->bulkRolePercentages[$role['slug']] = '100';
+        }
         $this->activePeriod = $this->resolveDefaultPeriod($labor);
 
         $service = app(DynamicPriceService::class);
@@ -197,6 +207,63 @@ class ManageProductPricing extends Page
             ->send();
     }
 
+    /**
+     * Fill every non-default role from the default role using its percentage.
+     */
+    public function applyBulkRolePercentages(): void
+    {
+        $defaultRole = $this->getDefaultRole();
+        $roles = $this->getNonDefaultRoles();
+
+        if ($defaultRole === null || $roles === []) {
+            Notification::make()
+                ->title('خطا')
+                ->body('نقش پیش‌فرض یا نقش دیگری برای اعمال گروهی پیدا نشد.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        foreach ($roles as $role) {
+            $percent = $this->bulkRolePercentages[$role['slug']] ?? null;
+
+            if (! is_numeric($percent) || (float) $percent < 0 || (float) $percent > 1000) {
+                Notification::make()
+                    ->title('خطا')
+                    ->body("درصد نقش {$role['name']} معتبر نیست (۰ تا ۱۰۰۰).")
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+        }
+
+        $applied = 0;
+
+        foreach ($this->values as $productId => $periodValues) {
+            foreach ($periodValues as $periodSlug => $roleValues) {
+                $defaultValue = $roleValues[$defaultRole['slug']] ?? null;
+
+                if (! is_numeric($defaultValue)) {
+                    continue;
+                }
+
+                foreach ($roles as $role) {
+                    $percent = (float) $this->bulkRolePercentages[$role['slug']];
+                    $this->values[$productId][$periodSlug][$role['slug']] = round((float) $defaultValue * $percent / 100, 7);
+                    $applied++;
+                }
+            }
+        }
+
+        Notification::make()
+            ->title('اعمال شد')
+            ->body("درصد نقش‌ها در {$applied} خانه از نقش پایه محاسبه شد. برای ثبت نهایی، ذخیره را بزنید.")
+            ->success()
+            ->send();
+    }
+
     public function save(): void
     {
         if (! auth()->user()?->can(Permission::ProductPricing->value)) {
@@ -259,5 +326,34 @@ class ManageProductPricing extends Page
         $current = $labor->getCurrentTimePeriod();
 
         return in_array($current, $slugs, true) ? $current : (string) ($slugs[0] ?? '');
+    }
+
+    /** @return array{slug: string, name: string}|null */
+    private function getDefaultRole(): ?array
+    {
+        foreach ($this->roles as $role) {
+            if (($role['is_default'] ?? false) === true) {
+                return $role;
+            }
+        }
+
+        foreach ($this->roles as $role) {
+            if ($role['slug'] === 'basic') {
+                return $role;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<array{slug: string, name: string}> */
+    private function getNonDefaultRoles(): array
+    {
+        $defaultRole = $this->getDefaultRole();
+
+        return array_values(array_filter(
+            $this->roles,
+            fn (array $role): bool => $defaultRole === null || $role['slug'] !== $defaultRole['slug'],
+        ));
     }
 }

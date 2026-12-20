@@ -183,4 +183,78 @@ class ManageProductPricingTest extends TestCase
             ->call('applyBulkNightlyPercent')
             ->assertSet("values.{$product->id}.nightly.basic", 100);
     }
+
+    public function test_bulk_role_percentages_fill_every_role_from_basic_for_all_products_and_periods(): void
+    {
+        $firstProduct = $this->product();
+        $secondProduct = Product::create([
+            'name' => 'شمش طلا ۱ گرم',
+            'slug' => 'gold-bar-1',
+            'price_type' => 'dynamic',
+            'price_board_item' => 'Gold9999_Sell',
+            'weight' => '1.00',
+            'price' => 1,
+            'labor_coefficients' => [
+                'daily' => ['basic' => 0.2],
+                'nightly' => ['basic' => 0.4],
+            ],
+        ]);
+        $firstProduct->update(['labor_coefficients' => [
+            'daily' => ['basic' => 0.1],
+            'nightly' => ['basic' => 0.3],
+        ]]);
+        $user = User::factory()->create()->assignRole(Role::Admin->value);
+
+        $component = Livewire::actingAs($user, 'web')
+            ->test(ManageProductPricing::class)
+            ->call('toggleEdit')
+            ->assertSet('bulkRolePercentages.pro', '100')
+            ->assertSet('bulkRolePercentages.premium', '100')
+            ->assertSet('bulkRolePercentages.luxury', '100')
+            ->set('bulkRolePercentages.pro', '95')
+            ->set('bulkRolePercentages.premium', '90')
+            ->set('bulkRolePercentages.luxury', '85')
+            ->call('applyBulkRolePercentages')
+            ->assertSet("values.{$firstProduct->id}.daily.pro", 9.5)
+            ->assertSet("values.{$firstProduct->id}.nightly.premium", 27.0)
+            ->assertSet("values.{$secondProduct->id}.daily.luxury", 17.0)
+            ->assertSet("values.{$secondProduct->id}.nightly.pro", 38.0)
+            ->set("values.{$firstProduct->id}.daily.pro", 8.25)
+            ->call('save');
+
+        $this->assertSame(0.0825, $firstProduct->fresh()->labor_coefficients['daily']['pro']);
+        $this->assertSame(0.27, $firstProduct->fresh()->labor_coefficients['nightly']['premium']);
+        $this->assertSame(0.17, $secondProduct->fresh()->labor_coefficients['daily']['luxury']);
+        $this->assertSame(0.38, $secondProduct->fresh()->labor_coefficients['nightly']['pro']);
+        $this->assertFalse($component->get('isEditing'));
+    }
+
+    public function test_bulk_role_percentages_reject_invalid_input_without_changing_values(): void
+    {
+        $product = $this->product();
+        $user = User::factory()->create()->assignRole(Role::Admin->value);
+
+        Livewire::actingAs($user, 'web')
+            ->test(ManageProductPricing::class)
+            ->call('toggleEdit')
+            ->set("values.{$product->id}.daily.pro", 42)
+            ->set('bulkRolePercentages.pro', '1001')
+            ->call('applyBulkRolePercentages')
+            ->assertNotified('خطا')
+            ->assertSet("values.{$product->id}.daily.pro", 42);
+    }
+
+    public function test_page_renders_bulk_percent_inputs_for_non_default_roles_only(): void
+    {
+        $this->product();
+        $user = User::factory()->create()->assignRole(Role::Admin->value);
+
+        Livewire::actingAs($user, 'web')
+            ->test(ManageProductPricing::class)
+            ->call('toggleEdit')
+            ->assertSee('bulkRolePercentages.pro')
+            ->assertSee('bulkRolePercentages.premium')
+            ->assertSee('bulkRolePercentages.luxury')
+            ->assertDontSee('bulkRolePercentages.basic');
+    }
 }

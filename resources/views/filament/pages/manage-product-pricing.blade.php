@@ -32,6 +32,29 @@
                     اعمال به شبانه
                 </x-filament::button>
             </div>
+
+            <div class="flex flex-wrap items-end gap-2 rounded-lg border border-gray-200 p-2">
+                @foreach($bulkRoles as $role)
+                    <label class="flex flex-col gap-1 text-xs text-gray-600">
+                        {{ $role['name'] }} نسبت به پایه
+                        <span class="flex items-center gap-1">
+                            <input
+                                type="number"
+                                min="0"
+                                max="1000"
+                                step="0.01"
+                                wire:model="bulkRolePercentages.{{ $role['slug'] }}"
+                                class="w-24 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-center text-sm shadow-sm outline-none transition focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
+                            />
+                            <span class="text-xs text-gray-400">٪</span>
+                        </span>
+                    </label>
+                @endforeach
+
+                <x-filament::button wire:click="applyBulkRolePercentages" color="gray" size="sm" icon="heroicon-o-users">
+                    اعمال درصد نقش‌ها
+                </x-filament::button>
+            </div>
         @endif
     </div>
 
