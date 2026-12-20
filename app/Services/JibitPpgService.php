@@ -65,10 +65,10 @@ class JibitPpgService
 
             $balances = $balanceResponse->json('balances');
             $wallet = collect(is_array($balances) ? $balances : [])
-                ->first(fn (array $balance): bool => ($balance['balanceType'] ?? null) === 'WLT');
+                ->first(fn (array $balance): bool => ($balance['balanceType'] ?? null) === 'WAW');
 
             if (! is_array($wallet) || ! is_numeric($wallet['amount'] ?? null) || blank($wallet['currency'] ?? null)) {
-                $this->failureReason = 'موجودی کیف پول اصلی در پاسخ جی‌بیت پیدا نشد.';
+                $this->failureReason = 'موجودی WAW در پاسخ جی‌بیت پیدا نشد.';
 
                 return null;
             }

@@ -33,8 +33,8 @@ class JibitBalance extends StatsOverviewWidget
         };
 
         return [
-            Stat::make('موجودی کیف پول', number_format($balance['amount']).' '.$currency)
-                ->description('موجودی کیف پول اصلی در درگاه پرداخت جی‌بیت')
+            Stat::make('موجودی جی‌بیت', number_format($balance['amount']).' '.$currency)
+                ->description('موجودی حساب در درگاه پرداخت جی‌بیت')
                 ->icon('heroicon-m-wallet')
                 ->color('primary'),
         ];

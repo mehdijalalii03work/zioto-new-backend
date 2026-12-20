@@ -30,21 +30,22 @@ class JibitBalanceWidgetTest extends TestCase
         ]);
     }
 
-    public function test_widget_fetches_and_displays_the_jibit_default_wallet_balance(): void
+    public function test_widget_fetches_and_displays_the_jibit_waw_balance(): void
     {
         Http::preventStrayRequests();
         Http::fake([
             'napi.jibit.ir/ppg/v3/tokens' => Http::response(['accessToken' => 'jibit-access-token']),
             'napi.jibit.ir/ppg/v3/balances' => Http::response(['balances' => [
                 ['balanceType' => 'STL', 'amount' => 999999, 'currency' => 'IRR'],
-                ['balanceType' => 'WLT', 'amount' => 66636000, 'currency' => 'IRR'],
+                ['balanceType' => 'WAW', 'amount' => 14309900, 'currency' => 'IRR'],
+                ['balanceType' => 'WLT', 'amount' => 0, 'currency' => 'IRR'],
             ]]),
         ]);
 
         Livewire::test(JibitBalance::class)
             ->assertSuccessful()
-            ->assertSee('موجودی کیف پول')
-            ->assertSee('66,636,000 ریال');
+            ->assertSee('موجودی جی‌بیت')
+            ->assertSee('14,309,900 ریال');
 
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://napi.jibit.ir/ppg/v3/tokens'
             && $request->method() === 'POST'
