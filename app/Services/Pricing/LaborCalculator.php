@@ -2,8 +2,6 @@
 
 namespace App\Services\Pricing;
 
-use App\Models\User;
-
 /**
  * Role × time-period labor coefficient matrix.
  *
@@ -11,6 +9,9 @@ use App\Models\User;
  */
 class LaborCalculator
 {
+    /** @var array<int, string> */
+    private array $resolvedUserRoles = [];
+
     public function getRoles(): array
     {
         return PricingSettings::laborRoles();
@@ -47,24 +48,20 @@ class LaborCalculator
         return 'daily';
     }
 
-    /**
-     * Get user's labor role slug. Guests and null users → basic.
-     */
+    /** Get the automatically assigned labor role for a user's paid-order total. */
     public function getUserLaborRole(?int $userId = null): string
     {
         $userId ??= auth()->id();
 
         if (! $userId) {
-            return 'basic';
+            return (string) (collect($this->getRoles())->firstWhere('is_default', true)['slug'] ?? 'basic');
         }
 
-        $user = User::find($userId);
-
-        if (! $user) {
-            return 'basic';
+        if (! array_key_exists($userId, $this->resolvedUserRoles)) {
+            $this->resolvedUserRoles[$userId] = app(LaborSpendingService::class)->roleForUser($userId);
         }
 
-        return $user->labor_role ?: 'basic';
+        return $this->resolvedUserRoles[$userId];
     }
 
     /**

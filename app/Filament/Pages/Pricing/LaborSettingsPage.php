@@ -5,12 +5,16 @@ namespace App\Filament\Pages\Pricing;
 use App\Enums\Permission;
 use App\Models\Setting;
 use App\Services\Pricing\LaborCalculator;
+use App\Services\Pricing\PricingSettings;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 
 class LaborSettingsPage extends Page
@@ -55,19 +59,52 @@ class LaborSettingsPage extends Page
                     ->schema([
                         Repeater::make('labor_roles')
                             ->schema([
-                                TextInput::make('slug')
-                                    ->label('شناسه')
-                                    ->required()
-                                    ->maxLength(50),
-                                TextInput::make('name')
-                                    ->label('نام')
-                                    ->required()
-                                    ->maxLength(100),
-                                Toggle::make('is_default')
-                                    ->label('پیش‌فرض')
-                                    ->inline(false),
+                                Grid::make(3)->schema([
+                                    TextInput::make('slug')
+                                        ->label('شناسه')
+                                        ->required()
+                                        ->maxLength(50),
+                                    TextInput::make('name')
+                                        ->label('نام')
+                                        ->required()
+                                        ->maxLength(100),
+                                    Toggle::make('is_default')
+                                        ->label('نقش پیش‌فرض')
+                                        ->inline(false),
+                                ]),
+                                Section::make('بازهٔ مجموع سفارش‌های پرداخت‌شده (ریال)')
+                                    ->description('هر مبلغ باید دقیقاً در یک بازه قرار بگیرد. فقط بالاترین سطح می‌تواند بدون سقف باشد.')
+                                    ->schema([
+                                        Grid::make(5)->schema([
+                                            Select::make('spending_from_operator')
+                                                ->label('عملگر شروع')
+                                                ->options(['>' => '> بیشتر از', '>=' => '>= حداقل'])
+                                                ->required(),
+                                            TextInput::make('spending_from')
+                                                ->label('از (ریال)')
+                                                ->numeric()
+                                                ->integer()
+                                                ->minValue(0)
+                                                ->required(),
+                                            Select::make('spending_to_operator')
+                                                ->label('عملگر پایان')
+                                                ->options(['<' => '< کمتر از', '<=' => '<= حداکثر'])
+                                                ->required(fn (Get $get): bool => ! (bool) $get('spending_to_unbounded'))
+                                                ->disabled(fn (Get $get): bool => (bool) $get('spending_to_unbounded')),
+                                            TextInput::make('spending_to')
+                                                ->label('تا (ریال)')
+                                                ->numeric()
+                                                ->integer()
+                                                ->minValue(0)
+                                                ->required(fn (Get $get): bool => ! (bool) $get('spending_to_unbounded'))
+                                                ->disabled(fn (Get $get): bool => (bool) $get('spending_to_unbounded')),
+                                            Toggle::make('spending_to_unbounded')
+                                                ->label('بدون سقف')
+                                                ->live(),
+                                        ]),
+                                    ])
+                                    ->columnSpanFull(),
                             ])
-                            ->columns(3)
                             ->defaultItems(1)
                             ->collapsible(),
                     ])->columnSpanFull(),
@@ -116,6 +153,11 @@ class LaborSettingsPage extends Page
             'slug' => (string) $role['slug'],
             'name' => (string) $role['name'],
             'is_default' => (bool) ($role['is_default'] ?? false),
+            'spending_from_operator' => (string) ($role['spending_from_operator'] ?? ''),
+            'spending_from' => $role['spending_from'] ?? null,
+            'spending_to_operator' => (string) ($role['spending_to_operator'] ?? ''),
+            'spending_to' => $role['spending_to'] ?? null,
+            'spending_to_unbounded' => (bool) ($role['spending_to_unbounded'] ?? false),
         ], $data['labor_roles'] ?? []));
 
         $periods = array_values(array_map(static fn (array $period): array => [
@@ -129,6 +171,27 @@ class LaborSettingsPage extends Page
             Notification::make()
                 ->title('شناسه بازه nightly الزامی است')
                 ->body('برای محاسبه قیمت روزهای تعطیل، شناسه بازه شبانه باید nightly باقی بماند.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        if (count(array_unique(array_column($roles, 'slug'))) !== count($roles)) {
+            Notification::make()
+                ->title('شناسهٔ نقش‌ها باید یکتا باشد')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $rangeError = PricingSettings::laborRoleRangesValidationError($roles);
+
+        if ($rangeError !== null) {
+            Notification::make()
+                ->title('بازه‌های سطح اجرت معتبر نیستند')
+                ->body($rangeError)
                 ->danger()
                 ->send();
 

@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Observers\DigiExpressOrderObserver;
 use App\Observers\DiscountCodeUsageObserver;
 use App\Observers\HesabfaObserver;
+use App\Observers\OrderLaborSpendingObserver;
 use App\Observers\OrderSmsNotificationObserver;
 use App\Observers\PricingSettingAuditObserver;
 use App\Observers\ProductImageObserver;
@@ -94,6 +95,7 @@ class AppServiceProvider extends ServiceProvider
         Order::observe(StockReservationObserver::class);
         Order::observe(RahkaranInvoiceObserver::class);
         Order::observe(OrderSmsNotificationObserver::class);
+        Order::observe(OrderLaborSpendingObserver::class);
         Order::observe(DigiExpressOrderObserver::class);
         ProductImage::observe(ProductImageObserver::class);
         Product::observe(ProductPricingAuditObserver::class);

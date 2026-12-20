@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Users\Schemas;
 
+use App\Models\User;
+use App\Support\Platform;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -12,8 +14,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\Rules\Unique;
-use App\Models\User;
-use App\Support\Platform;
 
 class UserForm
 {
@@ -138,25 +138,13 @@ class UserForm
                 ->columnSpanFull(),
 
             Section::make('نقش و دسترسی')
-                ->description('انتخاب نقش کاربر')
+                ->description('سطح اجرت بر اساس مجموع سفارش‌های پرداخت‌شده تعیین می‌شود.')
                 ->icon('heroicon-o-shield-check')
                 ->collapsible()
                 ->schema([
-                    Select::make('labor_role')
-                        ->label('سطح اجرت (قیمت‌گذاری)')
-                        ->options([
-                            'basic' => 'پایه',
-                            'pro' => 'پرو',
-                            'premium' => 'پریمیوم',
-                            'luxury' => 'لاکچری',
-                        ])
-                        ->default('basic')
-                        ->required()
-                        ->helperText('سطح قیمت‌گذاری اجرت برای این کاربر در فروشگاه'),
-
                     Select::make('roles')
                         ->relationship('roles', 'name')
-                        ->label('نقش')
+                        ->label('نقش‌های دسترسی مدیریتی')
                         ->multiple()
                         ->searchable()
                         ->preload()

@@ -13,10 +13,10 @@ class PricingSettings
     public const DEFAULT_WEEKLY_HOLIDAY_DAYS = [4, 5];
 
     public const DEFAULT_LABOR_ROLES = [
-        ['slug' => 'basic', 'name' => 'مشتری سطح پایه', 'is_default' => true],
-        ['slug' => 'pro', 'name' => 'مشتری سطح پرو'],
-        ['slug' => 'premium', 'name' => 'مشتری سطح پریمیوم'],
-        ['slug' => 'luxury', 'name' => 'مشتری سطح لاکچری'],
+        ['slug' => 'basic', 'name' => 'مشتری سطح پایه', 'is_default' => true, 'spending_from_operator' => '>=', 'spending_from' => 0, 'spending_to_operator' => '<', 'spending_to' => 10000000000, 'spending_to_unbounded' => false],
+        ['slug' => 'pro', 'name' => 'مشتری سطح پرو', 'spending_from_operator' => '>=', 'spending_from' => 10000000000, 'spending_to_operator' => '<', 'spending_to' => 100000000000, 'spending_to_unbounded' => false],
+        ['slug' => 'premium', 'name' => 'مشتری سطح پریمیوم', 'spending_from_operator' => '>=', 'spending_from' => 100000000000, 'spending_to_operator' => '<=', 'spending_to' => 200000000000, 'spending_to_unbounded' => false],
+        ['slug' => 'luxury', 'name' => 'مشتری سطح لاکچری', 'spending_from_operator' => '>', 'spending_from' => 200000000000, 'spending_to_operator' => '<', 'spending_to' => null, 'spending_to_unbounded' => true],
     ];
 
     public const DEFAULT_TIME_PERIODS = [
@@ -241,7 +241,137 @@ class PricingSettings
             return self::DEFAULT_LABOR_ROLES;
         }
 
-        return $roles;
+        $defaultRoles = collect(self::DEFAULT_LABOR_ROLES)->keyBy('slug');
+
+        return array_values(array_map(
+            static fn (array $role): array => array_replace($defaultRoles->get($role['slug'], []), $role),
+            $roles,
+        ));
+    }
+
+    public static function laborRoleForSpend(int $amount): string
+    {
+        $roles = self::laborRoles();
+        $defaultRole = collect($roles)->firstWhere('is_default', true) ?? collect($roles)->firstWhere('slug', 'basic');
+        $defaultSlug = (string) ($defaultRole['slug'] ?? 'basic');
+
+        foreach ($roles as $role) {
+            if (! isset($role['spending_from'], $role['spending_from_operator'])) {
+                continue;
+            }
+
+            $aboveMinimum = $role['spending_from_operator'] === '>'
+                ? $amount > (int) $role['spending_from']
+                : $amount >= (int) $role['spending_from'];
+
+            if (! $aboveMinimum) {
+                continue;
+            }
+
+            if (($role['spending_to_unbounded'] ?? false) === true) {
+                return (string) $role['slug'];
+            }
+
+            if (! isset($role['spending_to'], $role['spending_to_operator'])) {
+                continue;
+            }
+
+            $belowMaximum = $role['spending_to_operator'] === '<'
+                ? $amount < (int) $role['spending_to']
+                : $amount <= (int) $role['spending_to'];
+
+            if ($belowMaximum) {
+                return (string) $role['slug'];
+            }
+        }
+
+        return $defaultSlug;
+    }
+
+    /** @param list<array<string, mixed>> $roles */
+    public static function laborRoleRangesValidationError(array $roles): ?string
+    {
+        if ($roles === [] || collect($roles)->where('is_default', true)->count() !== 1) {
+            return 'برای نقش‌های اجرت، دقیقاً یک نقش پیش‌فرض تعیین کنید.';
+        }
+
+        $ranges = [];
+
+        foreach ($roles as $role) {
+            $from = self::nonNegativeInteger($role['spending_from'] ?? null);
+            $fromOperator = $role['spending_from_operator'] ?? null;
+            $unbounded = (bool) ($role['spending_to_unbounded'] ?? false);
+
+            if ($from === null || ! in_array($fromOperator, ['>', '>='], true)) {
+                return "شرط شروع سطح {$role['name']} معتبر نیست.";
+            }
+
+            $firstAmount = $from + ($fromOperator === '>' ? 1 : 0);
+
+            if ($unbounded) {
+                $lastAmount = PHP_INT_MAX;
+            } else {
+                $to = self::nonNegativeInteger($role['spending_to'] ?? null);
+                $toOperator = $role['spending_to_operator'] ?? null;
+
+                if ($to === null || ! in_array($toOperator, ['<', '<='], true)) {
+                    return "شرط پایان سطح {$role['name']} معتبر نیست.";
+                }
+
+                $lastAmount = $to - ($toOperator === '<' ? 1 : 0);
+            }
+
+            if ($firstAmount > $lastAmount) {
+                return "بازهٔ سطح {$role['name']} خالی یا نامعتبر است.";
+            }
+
+            $ranges[] = [
+                'name' => (string) $role['name'],
+                'first' => $firstAmount,
+                'last' => $lastAmount,
+                'unbounded' => $unbounded,
+            ];
+        }
+
+        usort($ranges, static fn (array $left, array $right): int => $left['first'] <=> $right['first']);
+
+        if (! ($ranges[array_key_last($ranges)]['unbounded'] ?? false)
+            || collect(array_slice($ranges, 0, -1))->contains('unbounded', true)) {
+            return 'فقط آخرین سطح می‌تواند بدون سقف باشد.';
+        }
+
+        $expectedAmount = 0;
+
+        foreach ($ranges as $range) {
+            if ($range['first'] !== $expectedAmount) {
+                return 'بین بازه‌های سطوح اجرت فاصله یا هم‌پوشانی وجود دارد.';
+            }
+
+            if ($range['last'] === PHP_INT_MAX) {
+                $expectedAmount = PHP_INT_MAX;
+
+                continue;
+            }
+
+            $expectedAmount = $range['last'] + 1;
+        }
+
+        if ($expectedAmount !== PHP_INT_MAX) {
+            return 'بازه‌ها باید از صفر شروع شوند و آخرین سطح سقف نداشته باشد.';
+        }
+
+        return null;
+    }
+
+    private static function nonNegativeInteger(mixed $value): ?int
+    {
+        if ((! is_int($value) && ! is_string($value)) || filter_var($value, FILTER_VALIDATE_INT) === false) {
+            return null;
+        }
+
+        $amount = (int) $value;
+
+        return $amount >= 0 ? $amount : null;
     }
 
     /** @return list<array{slug:string,name:string,start:string,end:string}> */
