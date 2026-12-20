@@ -15,6 +15,7 @@ class EditProduct extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            ProductResource::tapsiSalesAction(),
             DeleteAction::make()
                 ->label('حذف محصول'),
         ];

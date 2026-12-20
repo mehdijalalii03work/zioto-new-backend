@@ -23,6 +23,7 @@ class TokenikoDirectSyncTest extends TestCase
         parent::setUp();
 
         config([
+            'cache.stores.redis' => ['driver' => 'array', 'serialize' => false],
             'tapsi.enabled' => true,
             'tapsi.base_url' => 'https://vendorgw.tapsi.shop/web/hub/vendors/v1',
             'tapsi.auth_token' => 'test-token',
@@ -376,6 +377,109 @@ class TokenikoDirectSyncTest extends TestCase
         $this->assertSame(0, $result['tapsi_sent']);
         $this->assertNull($result['tapsi_success']);
         $this->assertSame(0, $this->recordedTapsiRequests());
+    }
+
+    public function test_pause_and_resume_send_only_the_selected_product_and_preserve_inventory(): void
+    {
+        $product = $this->product('gold', 'GOLD', 10_000, physical: 8, reserved: 1);
+        $other = $this->product('silver', 'SILVER', 20_000);
+        $tapsiRequests = [];
+        $this->fakeTapsiOnly($tapsiRequests);
+        $this->service->syncTapsi();
+
+        $this->assertTrue($this->service->setTapsiSalesPaused($product, true));
+        $this->assertTrue($product->tapsi_sales_paused);
+        $this->assertFalse($product->tapsi_sales_sync_pending);
+        $this->assertSame(8, $product->stock_quantity);
+        $this->assertFalse($other->fresh()->tapsi_sales_paused);
+        $this->assertCount(1, $tapsiRequests[1]->data()['products']);
+        $this->assertSame('GOLD', $tapsiRequests[1]->data()['products'][0]['id']);
+        $this->assertSame(0, $tapsiRequests[1]->data()['products'][0]['stock']);
+        $this->assertSame(10_200, $tapsiRequests[1]->data()['products'][0]['price']);
+
+        $this->assertSame(0, $this->service->syncTapsi()['tapsi_sent']);
+        $product->update(['price' => 12_000, 'hesabfa_physical_stock' => 10]);
+        $this->service->syncTapsi();
+        $this->assertSame(0, $tapsiRequests[2]->data()['products'][0]['stock']);
+        $this->assertSame(12_240, $tapsiRequests[2]->data()['products'][0]['price']);
+
+        $this->assertTrue($this->service->setTapsiSalesPaused($product, false));
+        $this->assertFalse($product->tapsi_sales_paused);
+        $this->assertSame(7, $tapsiRequests[3]->data()['products'][0]['stock']);
+    }
+
+    public function test_direct_sync_keeps_paused_stock_zero_when_price_changes(): void
+    {
+        $product = $this->product('gold', 'GOLD', 10_000);
+        $product->update(['tapsi_sales_paused' => true]);
+        $this->product('gold', 'OTHER', 10_000);
+        $tapsiRequests = [];
+        $this->fakeTokeniko(['gold' => 15_000], $tapsiRequests);
+
+        $this->service->sync();
+
+        $payload = collect($tapsiRequests[0]->data()['products'])->keyBy('id');
+        $this->assertSame(0, $payload['GOLD']['stock']);
+        $this->assertSame(15_300, $payload['GOLD']['price']);
+        $this->assertSame(2, $payload['OTHER']['stock']);
+    }
+
+    public function test_failed_immediate_send_is_retried_even_if_the_last_payload_matches(): void
+    {
+        $product = $this->product(null, 'GOLD', 10_000, physical: 2, reserved: 0);
+        Http::fake(['*vendorgw.tapsi.shop/*' => Http::sequence()
+            ->push(['success' => true])
+            ->push(['success' => false], 500)
+            ->push(['success' => true])]);
+
+        $this->service->syncTapsi();
+        $this->assertFalse($this->service->setTapsiSalesPaused($product, true));
+        $this->assertTrue($product->tapsi_sales_paused);
+        $this->assertTrue($product->tapsi_sales_sync_pending);
+
+        $this->assertSame(1, $this->service->syncTapsi()['tapsi_sent']);
+        $this->assertFalse($product->fresh()->tapsi_sales_sync_pending);
+        Http::assertSentCount(3);
+    }
+
+    public function test_sale_status_is_saved_when_another_sync_holds_the_lock(): void
+    {
+        $product = $this->product(null, 'GOLD', 10_000);
+        $lock = Cache::lock('tokeniko:direct-sync', 300);
+        $lock->get();
+        $tapsiRequests = [];
+        $this->fakeTokeniko(['other' => 15_000], $tapsiRequests);
+
+        try {
+            $this->assertFalse($this->service->setTapsiSalesPaused($product, true));
+            $this->assertTrue($product->tapsi_sales_sync_pending);
+            $this->assertCount(0, $tapsiRequests);
+        } finally {
+            $lock->release();
+        }
+
+        $this->assertSame(1, $this->service->sync()['tapsi_sent']);
+        $this->assertSame(0, $tapsiRequests[0]->data()['products'][0]['stock']);
+        $this->assertFalse($product->fresh()->tapsi_sales_sync_pending);
+    }
+
+    public function test_resuming_during_global_emergency_still_sends_zero_stock(): void
+    {
+        Setting::create([
+            'key' => 'tapsi_emergency_status',
+            'value' => 'closed',
+            'type' => 'string',
+            'category' => 'tapsi',
+            'label' => 'Emergency',
+        ]);
+        $product = $this->product(null, 'GOLD', 10_000);
+        $product->update(['tapsi_sales_paused' => true]);
+        $tapsiRequests = [];
+        $this->fakeTapsiOnly($tapsiRequests);
+
+        $this->assertTrue($this->service->setTapsiSalesPaused($product, false));
+        $this->assertFalse($product->tapsi_sales_paused);
+        $this->assertSame(0, $tapsiRequests[0]->data()['products'][0]['stock']);
     }
 
     private function fakeTapsiOnly(array &$tapsiRequests): void

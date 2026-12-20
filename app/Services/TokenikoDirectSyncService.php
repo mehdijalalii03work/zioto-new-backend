@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Events\ProductsUpdated;
 use App\Models\Setting;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -41,6 +42,49 @@ class TokenikoDirectSyncService
         return $this->guarded(fn (): array => $this->run(updatePrices: false));
     }
 
+    public function setTapsiSalesPaused(Product $product, bool $paused): bool
+    {
+        if (blank($product->tapsi_product_id)) {
+            return false;
+        }
+
+        Product::whereKey($product->getKey())->update([
+            'tapsi_sales_paused' => $paused,
+            'tapsi_sales_sync_pending' => true,
+        ]);
+        $product->refresh();
+
+        $result = $this->guarded(function () use ($product): array {
+            $product->refresh();
+            $skipReason = $this->tapsiSkipReason();
+
+            if ($skipReason !== null || blank($product->tapsi_product_id)) {
+                return $this->result(status: 'skipped', tapsiSkipped: $skipReason);
+            }
+
+            $payload = $this->tapsiPayload($product, (float) $product->price, $this->emergencyActive());
+
+            try {
+                $success = $this->tapsiShop->sendBatch([$payload]);
+            } catch (ConnectionException $exception) {
+                report($exception);
+
+                $success = false;
+            }
+
+            if ($success) {
+                $this->rememberPushedPayload([$product->id => $payload], merge: true);
+                $this->markSalesStatusSynced($product);
+            }
+
+            return $this->result(status: 'success', tapsiSent: 1, tapsiSuccess: $success);
+        });
+
+        $product->refresh();
+
+        return $result['tapsi_success'] === true && ! $product->tapsi_sales_sync_pending;
+    }
+
     private function guarded(callable $callback): array
     {
         $lock = Cache::lock('tokeniko:direct-sync', 300);
@@ -68,25 +112,32 @@ class TokenikoDirectSyncService
             return $this->result(status: 'failure');
         }
 
-        $emergencyActive = Setting::getValue('tapsi_emergency_status', 'open') === 'closed';
+        $emergencyActive = $this->emergencyActive();
 
         $identifierColumn = $updatePrices ? 'tokeniko_sku' : 'tapsi_product_id';
 
-        $products = Product::whereNotNull($identifierColumn)
-            ->where($identifierColumn, '!=', '')
+        $products = Product::query()
+            ->where(function ($query) use ($identifierColumn, $updatePrices): void {
+                $query->whereNotNull($identifierColumn)->where($identifierColumn, '!=', '');
+
+                if ($updatePrices) {
+                    $query->orWhere('tapsi_sales_sync_pending', true);
+                }
+            })
             ->get();
 
         $updates = [];
         $candidates = [];
+        $pendingSales = [];
 
         foreach ($products as $product) {
             $sku = mb_strtolower(trim((string) $product->tokeniko_sku));
 
-            if ($updatePrices && ! isset($prices[$sku])) {
+            if ($updatePrices && ! isset($prices[$sku]) && ! $product->tapsi_sales_sync_pending) {
                 continue;
             }
 
-            $newPrice = $updatePrices
+            $newPrice = $updatePrices && isset($prices[$sku])
                 ? (float) $prices[$sku] * max(1, $product->pack_size)
                 : (float) $product->price;
 
@@ -95,18 +146,11 @@ class TokenikoDirectSyncService
             }
 
             if (! empty($product->tapsi_product_id)) {
-                $tapsiPrice = $this->tapsiShop->calculateTapsiPrice($newPrice);
-                $availableStock = $emergencyActive
-                    ? 0
-                    : max(0, (int) ($product->sellable_stock ?? $product->stock_quantity ?? 0) - 2);
+                $candidates[$product->id] = $this->tapsiPayload($product, $newPrice, $emergencyActive);
 
-                $candidates[$product->id] = [
-                    'id' => $product->tapsi_product_id,
-                    'price' => $tapsiPrice,
-                    'specialprice' => $tapsiPrice,
-                    'stock' => (int) $availableStock,
-                    'referenceCode' => 'laravel_sync_'.$product->id.'_'.time(),
-                ];
+                if ($product->tapsi_sales_sync_pending) {
+                    $pendingSales[$product->id] = $product;
+                }
             }
         }
 
@@ -125,13 +169,17 @@ class TokenikoDirectSyncService
         if ($tapsiSkipped === null && $candidates !== []) {
             $tapsiProducts = $updatePrices
                 ? array_values($candidates)
-                : $this->changedSinceLastPush($candidates);
+                : $this->changedSinceLastPush($candidates, $pendingSales);
 
             if ($tapsiProducts !== []) {
                 $tapsiSuccess = $this->tapsiShop->sendBatch($tapsiProducts);
 
                 if ($tapsiSuccess === true) {
                     $this->rememberPushedPayload($candidates);
+
+                    foreach ($pendingSales as $product) {
+                        $this->markSalesStatusSynced($product);
+                    }
                 }
             }
         }
@@ -162,6 +210,35 @@ class TokenikoDirectSyncService
         );
     }
 
+    private function emergencyActive(): bool
+    {
+        return Setting::getValue('tapsi_emergency_status', 'open') === 'closed';
+    }
+
+    private function tapsiPayload(Product $product, float $price, bool $emergencyActive): array
+    {
+        $tapsiPrice = $this->tapsiShop->calculateTapsiPrice($price);
+        $availableStock = $emergencyActive || $product->tapsi_sales_paused
+            ? 0
+            : max(0, (int) ($product->sellable_stock ?? $product->stock_quantity ?? 0) - 2);
+
+        return [
+            'id' => $product->tapsi_product_id,
+            'price' => $tapsiPrice,
+            'specialprice' => $tapsiPrice,
+            'stock' => $availableStock,
+            'referenceCode' => 'laravel_sync_'.$product->id.'_'.time(),
+        ];
+    }
+
+    private function markSalesStatusSynced(Product $product): void
+    {
+        Product::whereKey($product->id)
+            ->where('tapsi_product_id', $product->tapsi_product_id)
+            ->where('tapsi_sales_paused', $product->tapsi_sales_paused)
+            ->update(['tapsi_sales_sync_pending' => false]);
+    }
+
     /**
      * Why nothing may be delivered to Tapsi right now, or null when we may send.
      */
@@ -184,7 +261,7 @@ class TokenikoDirectSyncService
      * @param  array<int, array<string, mixed>>  $candidates
      * @return array<int, array<string, mixed>>
      */
-    private function changedSinceLastPush(array $candidates): array
+    private function changedSinceLastPush(array $candidates, array $pendingSales): array
     {
         $lastPushed = Cache::get(self::LAST_PUSHED_CACHE_KEY)['products'] ?? [];
 
@@ -193,7 +270,8 @@ class TokenikoDirectSyncService
         foreach ($candidates as $productId => $payload) {
             $previous = $lastPushed[$productId] ?? null;
 
-            if ($previous === null
+            if (isset($pendingSales[$productId])
+                || $previous === null
                 || (int) $previous['price'] !== (int) $payload['price']
                 || (int) $previous['stock'] !== (int) $payload['stock']) {
                 $changed[] = $payload;
@@ -208,9 +286,9 @@ class TokenikoDirectSyncService
      *
      * @param  array<int, array<string, mixed>>  $candidates
      */
-    private function rememberPushedPayload(array $candidates): void
+    private function rememberPushedPayload(array $candidates, bool $merge = false): void
     {
-        $products = [];
+        $products = $merge ? (Cache::get(self::LAST_PUSHED_CACHE_KEY)['products'] ?? []) : [];
 
         foreach ($candidates as $productId => $payload) {
             $products[$productId] = [

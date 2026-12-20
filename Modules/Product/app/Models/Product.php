@@ -24,6 +24,8 @@ class Product extends Model implements HasMedia
 
     protected $attributes = [
         'is_nopay' => false,
+        'tapsi_sales_paused' => false,
+        'tapsi_sales_sync_pending' => false,
     ];
 
     protected $fillable = [
@@ -37,6 +39,7 @@ class Product extends Model implements HasMedia
         'contact_only',
         'tokeniko_sku',
         'tapsi_product_id',
+        'tapsi_sales_paused',
         'price_type',
         'description',
         'metal_type',
@@ -94,6 +97,8 @@ class Product extends Model implements HasMedia
             'rahkaran_part_ref' => 'integer',
             'rahkaran_unit_ref' => 'integer',
             'contact_only' => 'boolean',
+            'tapsi_sales_paused' => 'boolean',
+            'tapsi_sales_sync_pending' => 'boolean',
             'is_nopay' => 'boolean',
             'labor_coefficients' => 'array',
         ];

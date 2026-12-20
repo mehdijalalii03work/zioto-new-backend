@@ -22,6 +22,7 @@ class PriceBoardSyncTest extends TestCase
         parent::setUp();
 
         config([
+            'cache.stores.redis' => ['driver' => 'array', 'serialize' => false],
             'tapsi.enabled' => true,
             'tapsi.base_url' => 'https://vendorgw.tapsi.shop/web/hub/vendors/v1',
             'tapsi.auth_token' => 'test-token',
@@ -108,7 +109,7 @@ class PriceBoardSyncTest extends TestCase
         $this->assertCount(1, $tapsiRequests);
         $payload = $tapsiRequests[0]->data()['products'];
         $this->assertSame(4080, $payload[0]['price']);
-        $this->assertSame(5, $payload[0]['stock']);
+        $this->assertSame(3, $payload[0]['stock']);
 
         $history->shouldHaveReceived('logBoardPrices');
     }
@@ -203,7 +204,15 @@ class PriceBoardSyncTest extends TestCase
         $payload = $tapsiRequests[1]->data()['products'];
         $this->assertCount(1, $payload);
         $this->assertSame($product->tapsi_product_id, $payload[0]['id']);
-        $this->assertSame(9, $payload[0]['stock']);
+        $this->assertSame(7, $payload[0]['stock']);
+
+        $product->update(['tapsi_sales_paused' => true]);
+
+        $this->artisan('priceboard:sync')->assertExitCode(0);
+        $this->assertCount(3, $tapsiRequests);
+        $payload = $tapsiRequests[2]->data()['products'];
+        $this->assertSame(0, $payload[0]['stock']);
+        $this->assertSame(4080, $payload[0]['price']);
     }
 
     public function test_dynamic_mode_skips_tapsi_when_auth_token_is_missing(): void

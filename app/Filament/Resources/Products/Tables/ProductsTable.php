@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Products\Tables;
 
+use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\Products\ProductSerialsTable;
 use App\Services\Pricing\DynamicPriceService;
 use Filament\Actions\Action;
@@ -51,6 +52,19 @@ class ProductsTable
                         'draft' => 'پیش‌نویس',
                         default => $state,
                     }),
+
+                TextColumn::make('tapsi_sales_status')
+                    ->label('فروش تپسی شاپ')
+                    ->state(fn (Product $record): string => blank($record->tapsi_product_id)
+                        ? 'بدون شناسه'
+                        : ($record->tapsi_sales_paused ? 'متوقف' : 'فعال'))
+                    ->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        'متوقف' => 'danger',
+                        'فعال' => 'success',
+                        default => 'gray',
+                    })
+                    ->description(fn (Product $record): ?string => $record->tapsi_sales_sync_pending ? 'در انتظار ارسال' : null),
 
                 TextColumn::make('visibility')
                     ->label('نمایش')
@@ -226,6 +240,8 @@ class ProductsTable
                         ->url(fn ($record): string => config('app.frontend_url').'/product/'.$record->slug)
                         ->openUrlInNewTab(),
 
+                    ProductResource::tapsiSalesAction(),
+
                     EditAction::make()
                         ->label('ویرایش'),
 
@@ -236,11 +252,13 @@ class ProductsTable
                         ->requiresConfirmation()
                         ->successNotificationTitle('کپی محصول ایجاد شد.')
                         ->action(function (Product $record): void {
-                            $copy = $record->replicate();
+                            $copy = $record->fresh()->replicate();
                             $copy->name = $record->name.' (کپی)';
                             $copy->slug = Str::limit($record->slug, 200, '').'-copy-'.Str::uuid();
                             $copy->sku = null;
                             $copy->tapsi_product_id = null;
+                            $copy->tapsi_sales_paused = false;
+                            $copy->tapsi_sales_sync_pending = false;
                             $copy->status = 'draft';
                             $copy->visibility = 'private';
                             $copy->stock_quantity = 0;
