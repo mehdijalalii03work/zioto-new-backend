@@ -4,8 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Services\SmsIrService;
 use Filament\Widgets\StatsOverviewWidget;
-use Filament\Widgets\StatsOverviewWidget\Stat;
-use Illuminate\Support\Facades\Auth;
+زuse Filament\Widgets\StatsOverviewWidget\Stat;
 
 class SmsIrCredit extends StatsOverviewWidget
 {
@@ -15,7 +14,7 @@ class SmsIrCredit extends StatsOverviewWidget
 
     public static function canView(): bool
     {
-        return ! (Auth::user()?->hasRole('admin') ?? false);
+        return true;
     }
 
     protected function getStats(): array

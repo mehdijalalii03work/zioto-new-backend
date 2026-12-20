@@ -2,7 +2,6 @@
 
 namespace App\Filament\Widgets;
 
-use App\Services\SmsIrService;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Carbon;
@@ -14,7 +13,7 @@ class TapsiIntegrationActivity extends StatsOverviewWidget
 {
     protected int|string|array $columnSpan = 'full';
 
-    protected int|array|null $columns = ['@xl' => 3, '!@lg' => 3];
+    protected int|array|null $columns = ['@xl' => 2, '!@lg' => 1];
 
     public static function canView(): bool
     {
@@ -23,16 +22,7 @@ class TapsiIntegrationActivity extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $credit = app(SmsIrService::class)->getCredit();
-
         return [
-            Stat::make(
-                'اعتبار باقی‌مانده',
-                $credit === null ? 'در دسترس نیست' : number_format($credit).' پیامک',
-            )
-                ->description('تعداد پیامک قابل ارسال در پنل SMS.ir')
-                ->icon('heroicon-m-chat-bubble-left-right')
-                ->color($credit === null ? 'gray' : 'primary'),
             Stat::make(
                 'آخرین ارسال موفق قیمت به تپسی‌شاپ',
                 $this->formatJalaliDate(Cache::store('redis')->get('dashboard:last_successful_tapsi_price_push_at')),

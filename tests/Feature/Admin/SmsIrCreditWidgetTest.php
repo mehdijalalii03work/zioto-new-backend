@@ -79,6 +79,6 @@ class SmsIrCreditWidgetTest extends TestCase
             ->get(route('filament.admin.pages.dashboard'))
             ->assertOk()
             ->assertSee(TapsiIntegrationActivity::class, false)
-            ->assertDontSee(SmsIrCredit::class, false);
+            ->assertSee(SmsIrCredit::class, false);
     }
 }
