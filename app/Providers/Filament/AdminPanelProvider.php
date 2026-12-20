@@ -5,7 +5,6 @@ namespace App\Providers\Filament;
 use App\Filament\Auth\Pages\Login as CustomLogin;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\JibitBalance;
-use App\Filament\Widgets\ParspackInvoices;
 use App\Filament\Widgets\TapsiIntegrationActivity;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -77,7 +76,6 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->widgets([
                 JibitBalance::class,
-                ParspackInvoices::class,
                 TapsiIntegrationActivity::class,
             ])
             ->middleware([
