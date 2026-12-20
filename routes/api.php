@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\DiscountCodeController;
 use App\Http\Controllers\Api\HesabfaWebhookController;
 use App\Http\Controllers\Api\LocationController;
 use App\Http\Controllers\Api\OrderSubmitController;
+use App\Http\Controllers\Api\ParspackGmailPushController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PelleGoldProductController;
 use App\Http\Controllers\Api\PriceBoardController;
@@ -85,6 +86,10 @@ Route::prefix('hesabfa')->group(function () {
     Route::post('/webhook', [HesabfaWebhookController::class, 'handle'])->name('hesabfa.webhook')->middleware('throttle:60,1');
     Route::get('/webhook', [HesabfaWebhookController::class, 'test']);
 });
+
+Route::post('/hooks/parspack/gmail', [ParspackGmailPushController::class, 'handle'])
+    ->middleware('throttle:120,1')
+    ->name('parspack.gmail.push');
 
 Route::prefix('tapsi')->group(function () {
     Route::post('/webhook', [TapsiWebhookController::class, 'handle'])->name('tapsi.webhook')->middleware('throttle:60,1');

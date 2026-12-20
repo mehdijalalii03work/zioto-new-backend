@@ -46,6 +46,15 @@ return [
         'secret_key' => env('JIBIT_PPG_SECRET_KEY'),
     ],
 
+    'parspack_gmail' => [
+        'client_id' => env('PARSPACK_GMAIL_CLIENT_ID'),
+        'client_secret' => env('PARSPACK_GMAIL_CLIENT_SECRET'),
+        'sender' => env('PARSPACK_INVOICE_EMAIL_SENDER'),
+        'pubsub_topic' => env('PARSPACK_GMAIL_PUBSUB_TOPIC'),
+        'pubsub_audience' => env('PARSPACK_GMAIL_PUBSUB_AUDIENCE'),
+        'pubsub_service_account' => env('PARSPACK_GMAIL_PUBSUB_SERVICE_ACCOUNT'),
+    ],
+
     'tokeniko' => [
         'silver_price_secret' => env('TOKENIKO_SILVER_PRICE_SECRET', ''),
     ],

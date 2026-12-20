@@ -27,3 +27,6 @@ Schedule::command('pricehistory:prune')
 Schedule::command('tapsi:sync-duel --mode=recent')->everyFifteenMinutes()->withoutOverlapping(60)->runInBackground();
 Schedule::command('tapsi:sync-duel --mode=backfill')->cron('5,20,35,50 * * * *')->withoutOverlapping(60)->runInBackground();
 Schedule::command('tapsi:sync-duel --mode=reconcile')->cron('10,25,40,55 * * * *')->withoutOverlapping(60)->runInBackground();
+
+Schedule::command('parspack:sync-invoices')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground();
+Schedule::command('parspack:renew-gmail-watch')->dailyAt('02:00')->withoutOverlapping(10)->runInBackground();
