@@ -48,7 +48,7 @@ class JibitBalanceWidgetTest extends TestCase
             ->assertSuccessful()
             ->assertSee('912 پیامک')
             ->assertSee('موجودی جی‌بیت')
-            ->assertSee('14,309,900 ریال');
+            ->assertSee('1,430,990 تومان');
 
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://napi.jibit.ir/ppg/v3/tokens'
             && $request->method() === 'POST'

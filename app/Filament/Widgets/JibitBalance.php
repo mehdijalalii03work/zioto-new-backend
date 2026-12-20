@@ -40,13 +40,18 @@ class JibitBalance extends StatsOverviewWidget
             return $stats;
         }
 
+        $amount = $balance['amount'];
         $currency = match ($balance['currency']) {
-            'IRR' => 'ریال',
+            'IRR' => 'تومان',
             'IRT' => 'تومان',
             default => $balance['currency'],
         };
 
-        $stats[] = Stat::make('موجودی جی‌بیت', number_format($balance['amount']).' '.$currency)
+        if ($balance['currency'] === 'IRR') {
+            $amount = intdiv($amount, 10);
+        }
+
+        $stats[] = Stat::make('موجودی جی‌بیت', number_format($amount).' '.$currency)
             ->description('موجودی حساب در درگاه پرداخت جی‌بیت')
             ->icon('heroicon-m-wallet')
             ->color('primary');
