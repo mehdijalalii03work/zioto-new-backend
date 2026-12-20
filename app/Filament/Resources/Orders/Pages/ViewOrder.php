@@ -127,7 +127,6 @@ class ViewOrder extends ViewRecord
                                                         'parsian' => 'پارسیان',
                                                         'sadad' => 'سداد (بانک ملی)',
                                                         'digipay' => 'دیجی‌پی',
-                                                        'sib' => 'سیب',
                                                         'kamanlend' => 'کمان‌لند',
                                                         'smartis' => 'اسمارتیز',
                                                         'nopay' => 'نوپی',

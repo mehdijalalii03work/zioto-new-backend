@@ -7,9 +7,7 @@ use App\Jobs\SendOrderSms;
 use App\Models\OrderShipping;
 use App\Models\ShippingMethod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
 use Mockery;
 use Modules\Order\Models\Order;
 use Modules\Payment\Models\Payment;
@@ -41,7 +39,7 @@ class PaymentControllerCallbackTest extends TestCase
             'user_id' => $order->user_id,
             'order_id' => $order->id,
             'transaction_id' => 'test-txn-'.uniqid(),
-            'merchant_attempt_id' => (string) Str::uuid(),
+            'merchant_attempt_id' => (string) \Illuminate\Support\Str::uuid(),
             'amount' => $amount,
             'payment_method' => 'online',
             'gateway' => $gateway,
@@ -50,37 +48,6 @@ class PaymentControllerCallbackTest extends TestCase
         ]);
 
         return [$order, $payment];
-    }
-
-    public function test_sib_late_success_after_grace_preserves_receipt_without_confirming_order(): void
-    {
-        config(['payment.drivers.sib' => [
-            'baseUrl' => 'https://sib.test', 'token' => 'secret', 'merchantCode' => 'merchant', 'graceMinutes' => 10,
-        ]]);
-        [$order, $attempt] = $this->makeOrderWithPendingPayment('sib');
-        $order->update(['status' => 'pending']);
-        $attempt->update(['status' => Payment::AWAITING_VERIFICATION]);
-
-        Http::fake(['https://sib.test/webservice/check' => fn ($request) => Http::response([
-            'result' => true,
-            'data' => [
-                'paymentToken' => $request['paymentToken'], 'productid' => $request['productid'],
-                'Status' => 1, 'Amount' => 100000, 'Transaction' => 42, 'Rnn' => 'LATE-REF',
-            ],
-        ])]);
-
-        $this->travel(31)->minutes();
-        $this->artisan('orders:cancel-unpaid')->assertSuccessful();
-        $this->assertSame('cancelled', $order->refresh()->status);
-
-        $this->artisan('payments:reconcile-sib')->assertSuccessful();
-        $this->artisan('payments:reconcile-sib')->assertSuccessful();
-
-        Http::assertSentCount(1);
-        $this->assertSame('cancelled', $order->refresh()->status);
-        $this->assertSame('failed', $order->payment_status);
-        $this->assertSame('LATE-REF', $attempt->refresh()->gateway_response['reference_id']);
-        $this->assertTrue($order->orderNotes()->where('note', 'like', '%LATE-REF')->exists());
     }
 
     #[RunInSeparateProcess]

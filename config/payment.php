@@ -39,14 +39,6 @@ $customConfig = [
             'callbackUrl' => '',
             'currency' => 'R',
         ],
-        'sib' => [
-            'checkoutEnabled' => env('SIB_CHECKOUT_ENABLED', false),
-            'baseUrl' => env('SIB_API_URL', ''),
-            'token' => env('SIB_TOKEN', ''),
-            'merchantCode' => env('SIB_MERCHANT_CODE', ''),
-            'callbackUrl' => env('SIB_CALLBACK_URL', ''),
-            'graceMinutes' => (int) env('SIB_RESERVATION_GRACE_MINUTES', 0),
-        ],
         'kamanlend' => [
             'apiRegisterPaymentUrl' => env('KAMANLEND_API_REGISTER_URL', 'https://gateway.kamanlend.ir/api/Gateway/RegisterPayment'),
             'apiGetPaymentStateUrl' => env('KAMANLEND_API_STATE_URL', 'https://gateway.kamanlend.ir/api/Gateway/GetPaymentState'),

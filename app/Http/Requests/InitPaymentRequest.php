@@ -18,7 +18,7 @@ class InitPaymentRequest extends FormRequest
             'order_id' => ['required', 'integer', Rule::exists('orders', 'id')
                 ->where('user_id', $this->user('api')->getAuthIdentifier())
                 ->where('platform', $this->user('api')->platform)],
-            'gateway' => ['required', 'in:parsian,sadad,digipay,kamanlend,smartis,nopay,sib'],
+            'gateway' => ['required', 'in:parsian,sadad,digipay,kamanlend,smartis,nopay'],
         ];
     }
 
