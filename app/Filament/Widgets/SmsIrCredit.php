@@ -4,7 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Services\SmsIrService;
 use Filament\Widgets\StatsOverviewWidget;
-زuse Filament\Widgets\StatsOverviewWidget\Stat;
+use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class SmsIrCredit extends StatsOverviewWidget
 {
