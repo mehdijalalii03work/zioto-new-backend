@@ -18,45 +18,63 @@
                 ذخیره تغییرات
             </x-filament::button>
 
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 p-2">
+                <span class="px-1 text-xs text-gray-600">افزایش اجرت شبانه از روزانه</span>
                 <input
                     type="number"
                     min="0"
                     max="1000"
                     step="0.01"
                     wire:model="bulkNightlyPercent"
-                    placeholder="٪ اختلاف شبانه"
-                    class="w-32 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-center text-sm shadow-sm outline-none transition focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
+                    aria-label="درصد افزایش اجرت شبانه نسبت به روزانه"
+                    placeholder="درصد"
+                    class="w-24 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-center text-sm shadow-sm outline-none transition focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
                 />
+                <span class="text-xs text-gray-500">٪</span>
                 <x-filament::button wire:click="applyBulkNightlyPercent" color="gray" size="sm" icon="heroicon-o-moon">
                     اعمال به شبانه
                 </x-filament::button>
             </div>
+        @endif
+    </div>
 
-            <div class="flex flex-wrap items-end gap-2 rounded-lg border border-gray-200 p-2">
+    @if($isEditing && count($bulkRoles) > 0)
+        <section class="mb-5 rounded-2xl border border-gray-200 bg-gray-50/70 p-4 sm:p-5">
+            <div class="mb-4">
+                <h2 class="text-sm font-semibold text-gray-900">درصد نقش‌ها نسبت به پایه</h2>
+                <p class="mt-1 text-xs leading-5 text-gray-500">
+                    درصدها برای همهٔ محصولات و بازه‌های زمانی، بر اساس مقدار پایه محاسبه می‌شوند و مقدارهای فعلی نقش‌ها را در جدول جایگزین می‌کنند. برای ثبت نهایی، «ذخیره تغییرات» را بزنید.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 @foreach($bulkRoles as $role)
-                    <label class="flex flex-col gap-1 text-xs text-gray-600">
-                        {{ $role['name'] }} نسبت به پایه
-                        <span class="flex items-center gap-1">
+                    <label class="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700">
+                        <span class="font-medium">{{ $role['name'] }}</span>
+                        <span class="flex shrink-0 items-center gap-1.5">
                             <input
                                 type="number"
                                 min="0"
                                 max="1000"
                                 step="0.01"
                                 wire:model="bulkRolePercentages.{{ $role['slug'] }}"
-                                class="w-24 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-center text-sm shadow-sm outline-none transition focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
+                                aria-label="درصد {{ $role['name'] }} نسبت به نقش پایه"
+                                class="w-20 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-center text-sm shadow-sm outline-none transition focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
                             />
-                            <span class="text-xs text-gray-400">٪</span>
+                            <span class="text-xs text-gray-500">٪</span>
                         </span>
                     </label>
                 @endforeach
+            </div>
 
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-4">
+                <p class="text-xs text-gray-500">این عملیات فقط جدول ویرایش را تغییر می‌دهد؛ برای ذخیرهٔ دائمی، ذخیره تغییرات را بزنید.</p>
                 <x-filament::button wire:click="applyBulkRolePercentages" color="gray" size="sm" icon="heroicon-o-users">
                     اعمال درصد نقش‌ها
                 </x-filament::button>
             </div>
-        @endif
-    </div>
+        </section>
+    @endif
 
     @if(count($rows) === 0)
         <div class="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">

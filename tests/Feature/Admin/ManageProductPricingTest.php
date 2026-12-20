@@ -252,6 +252,8 @@ class ManageProductPricingTest extends TestCase
         Livewire::actingAs($user, 'web')
             ->test(ManageProductPricing::class)
             ->call('toggleEdit')
+            ->assertSee('درصد نقش‌ها نسبت به پایه')
+            ->assertSee('مقدارهای فعلی نقش‌ها را در جدول جایگزین می‌کنند')
             ->assertSee('bulkRolePercentages.pro')
             ->assertSee('bulkRolePercentages.premium')
             ->assertSee('bulkRolePercentages.luxury')
