@@ -3,27 +3,41 @@
 namespace App\Filament\Widgets;
 
 use App\Services\JibitPpgService;
+use App\Services\SmsIrService;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class JibitBalance extends StatsOverviewWidget
 {
-    protected int|string|array $columnSpan = 1;
+    protected int|string|array $columnSpan = 'full';
 
-    protected ?string $heading = 'موجودی جی‌بیت';
+    protected ?string $heading = 'موجودی سرویس‌ها';
+
+    protected int|array|null $columns = ['@xl' => 2, '!@lg' => 1];
 
     protected function getStats(): array
     {
+        $credit = app(SmsIrService::class)->getCredit();
+        $stats = [
+            Stat::make(
+                'اعتبار باقی‌مانده',
+                $credit === null ? 'در دسترس نیست' : number_format($credit).' پیامک',
+            )
+                ->description('تعداد پیامک قابل ارسال در پنل SMS.ir')
+                ->icon('heroicon-m-chat-bubble-left-right')
+                ->color($credit === null ? 'gray' : 'primary'),
+        ];
+
         $service = app(JibitPpgService::class);
         $balance = $service->getWalletBalance();
 
         if ($balance === null) {
-            return [
-                Stat::make('موجودی کیف پول', 'در دسترس نیست')
-                    ->description($service->getFailureReason() ?? 'وضعیت اتصال جی‌بیت را بررسی کنید')
-                    ->icon('heroicon-m-wallet')
-                    ->color('gray'),
-            ];
+            $stats[] = Stat::make('موجودی جی‌بیت', 'در دسترس نیست')
+                ->description($service->getFailureReason() ?? 'وضعیت اتصال جی‌بیت را بررسی کنید')
+                ->icon('heroicon-m-wallet')
+                ->color('gray');
+
+            return $stats;
         }
 
         $currency = match ($balance['currency']) {
@@ -32,11 +46,11 @@ class JibitBalance extends StatsOverviewWidget
             default => $balance['currency'],
         };
 
-        return [
-            Stat::make('موجودی جی‌بیت', number_format($balance['amount']).' '.$currency)
-                ->description('موجودی حساب در درگاه پرداخت جی‌بیت')
-                ->icon('heroicon-m-wallet')
-                ->color('primary'),
-        ];
+        $stats[] = Stat::make('موجودی جی‌بیت', number_format($balance['amount']).' '.$currency)
+            ->description('موجودی حساب در درگاه پرداخت جی‌بیت')
+            ->icon('heroicon-m-wallet')
+            ->color('primary');
+
+        return $stats;
     }
 }

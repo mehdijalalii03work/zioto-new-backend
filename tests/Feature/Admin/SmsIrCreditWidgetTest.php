@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\Role;
+use App\Filament\Widgets\JibitBalance;
 use App\Filament\Widgets\SmsIrCredit;
 use App\Filament\Widgets\TapsiIntegrationActivity;
 use App\Models\User;
@@ -79,6 +80,7 @@ class SmsIrCreditWidgetTest extends TestCase
             ->get(route('filament.admin.pages.dashboard'))
             ->assertOk()
             ->assertSee(TapsiIntegrationActivity::class, false)
-            ->assertSee(SmsIrCredit::class, false);
+            ->assertSee(JibitBalance::class, false)
+            ->assertDontSee(SmsIrCredit::class, false);
     }
 }

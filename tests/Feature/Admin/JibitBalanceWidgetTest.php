@@ -27,6 +27,7 @@ class JibitBalanceWidgetTest extends TestCase
         config([
             'services.jibit_ppg.api_key' => 'jibit-test-api-key',
             'services.jibit_ppg.secret_key' => 'jibit-test-secret-key',
+            'sms.smsir.api_key' => 'smsir-test-key',
         ]);
     }
 
@@ -34,6 +35,7 @@ class JibitBalanceWidgetTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
+            'api.sms.ir/v1/credit' => Http::response(['status' => 1, 'data' => 912]),
             'napi.jibit.ir/ppg/v3/tokens' => Http::response(['accessToken' => 'jibit-access-token']),
             'napi.jibit.ir/ppg/v3/balances' => Http::response(['balances' => [
                 ['balanceType' => 'STL', 'amount' => 999999, 'currency' => 'IRR'],
@@ -44,6 +46,7 @@ class JibitBalanceWidgetTest extends TestCase
 
         Livewire::test(JibitBalance::class)
             ->assertSuccessful()
+            ->assertSee('912 پیامک')
             ->assertSee('موجودی جی‌بیت')
             ->assertSee('14,309,900 ریال');
 
@@ -55,28 +58,37 @@ class JibitBalanceWidgetTest extends TestCase
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://napi.jibit.ir/ppg/v3/balances'
             && $request->hasHeader('Authorization', 'Bearer jibit-access-token')
         );
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.sms.ir/v1/credit');
     }
 
     public function test_widget_shows_unavailable_when_jibit_rejects_token_request(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['napi.jibit.ir/ppg/v3/tokens' => Http::response(['message' => 'unauthorized'], 401)]);
+        Http::fake([
+            'api.sms.ir/v1/credit' => Http::response(['status' => 1, 'data' => 912]),
+            'napi.jibit.ir/ppg/v3/tokens' => Http::response(['message' => 'unauthorized'], 401),
+        ]);
 
         Livewire::test(JibitBalance::class)
             ->assertSuccessful()
+            ->assertSee('912 پیامک')
             ->assertSee('در دسترس نیست')
             ->assertSee('درخواست توکن API درگاه جی‌بیت رد شد (HTTP 401).');
 
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
     }
 
     public function test_widget_explains_when_jibit_api_cannot_be_reached(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['napi.jibit.ir/ppg/v3/tokens' => Http::failedConnection()]);
+        Http::fake([
+            'api.sms.ir/v1/credit' => Http::response(['status' => 1, 'data' => 912]),
+            'napi.jibit.ir/ppg/v3/tokens' => Http::failedConnection(),
+        ]);
 
         Livewire::test(JibitBalance::class)
             ->assertSuccessful()
+            ->assertSee('912 پیامک')
             ->assertSee('اتصال به API جی‌بیت برقرار نشد؛ دسترسی شبکه و IP سرور را بررسی کنید.');
     }
 
@@ -87,14 +99,16 @@ class JibitBalanceWidgetTest extends TestCase
             'services.jibit_ppg.secret_key' => null,
         ]);
         Http::preventStrayRequests();
-        Http::fake();
+        Http::fake(['api.sms.ir/v1/credit' => Http::response(['status' => 1, 'data' => 912])]);
 
         Livewire::test(JibitBalance::class)
             ->assertSuccessful()
+            ->assertSee('912 پیامک')
             ->assertSee('در دسترس نیست')
             ->assertSee('کلیدهای PPG جی‌بیت در تنظیمات محیطی پروژه پیدا نشدند.');
 
-        Http::assertNothingSent();
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'napi.jibit.ir'));
     }
 
     public function test_widget_is_registered_on_the_admin_dashboard(): void
