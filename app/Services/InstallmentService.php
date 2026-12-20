@@ -4,7 +4,7 @@ namespace App\Services;
 
 class InstallmentService
 {
-    public const GATEWAYS = ['digipay', 'smartis', 'kamanlend', 'nopay'];
+    public const GATEWAYS = ['digipay', 'smartis', 'kamanlend', 'nopay', 'sib'];
 
     public const FEE_GATEWAYS = ['digipay', 'smartis', 'kamanlend'];
 

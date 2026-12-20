@@ -26,7 +26,7 @@ class CancelUnpaidOrders extends Command
                     ->orWhere('payment_status', 'failed');
             })
             ->where('created_at', '<=', now()->subMinutes(20))
-            ->whereDoesntHave('payments', fn ($query) => $query->where('status', Payment::AWAITING_VERIFICATION))
+            ->whereDoesntHave('payments', fn ($query) => $query->where('status', Payment::AWAITING_VERIFICATION)->where('gateway', '!=', 'sib'))
             ->lazyById();
 
         $cancelled = 0;
@@ -37,13 +37,23 @@ class CancelUnpaidOrders extends Command
                 if (! $lockedOrder || $lockedOrder->status !== 'pending'
                     || ! in_array($lockedOrder->payment_status, ['pending', 'failed'], true)
                     || $lockedOrder->payments()->withoutGlobalScope(TenantScope::class)
-                        ->where('status', Payment::AWAITING_VERIFICATION)->exists()
+                        ->where('status', Payment::AWAITING_VERIFICATION)->where('gateway', '!=', 'sib')->exists()
                     || $lockedOrder->payments()->withoutGlobalScope(TenantScope::class)->where('status', 'paid')->exists()) {
                     return 0;
                 }
 
+                $sibUnresolved = $lockedOrder->payments()->withoutGlobalScope(TenantScope::class)
+                    ->where('gateway', 'sib')
+                    ->whereIn('status', ['processing', Payment::AWAITING_VERIFICATION])
+                    ->exists();
+
+                if ($sibUnresolved && $lockedOrder->created_at->copy()
+                    ->addMinutes(20 + config('payment.drivers.sib.graceMinutes'))->isFuture()) {
+                    return 0;
+                }
+
                 $processing = $lockedOrder->payments()->withoutGlobalScope(TenantScope::class)
-                    ->where('status', 'processing')->latest('updated_at')->first();
+                    ->where('gateway', '!=', 'sib')->where('status', 'processing')->latest('updated_at')->first();
                 if ($processing && (! InventorySource::usesRahkaranInventory()
                     || $processing->updated_at->gt(now()->subMinutes(5)))) {
                     return 0;
@@ -64,11 +74,11 @@ class CancelUnpaidOrders extends Command
                         'status' => Payment::EXPIRED,
                         'description' => 'مهلت پرداخت سفارش به پایان رسید.',
                     ]);
-                if ($processing) {
+                if ($processing || $sibUnresolved) {
                     $lockedOrder->addNote('نتیجهٔ پرداخت مشخص نشد و نیازمند تطبیق مالی است.', 'payment');
                     Log::warning('Expired order has an unresolved payment', [
                         'order_id' => $lockedOrder->id,
-                        'payment_id' => $processing->id,
+                        'payment_id' => $processing?->id,
                     ]);
                 }
 

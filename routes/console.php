@@ -8,6 +8,11 @@ Schedule::command('priceboard:sync')
     ->runInBackground()
     ->appendOutputTo(storage_path('logs/priceboard-sync.log'));
 
+Schedule::command('payments:reconcile-sib')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->runInBackground();
+
 Schedule::command('orders:cancel-unpaid')
     ->everyMinute()
     ->withoutOverlapping(1);

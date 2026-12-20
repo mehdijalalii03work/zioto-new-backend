@@ -6,6 +6,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\UserAddress;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Mockery;
 use Modules\Order\Models\Order;
@@ -56,6 +57,51 @@ class PaymentControllerInitTest extends TestCase
     {
         Mockery::close();
         parent::tearDown();
+    }
+
+    public function test_sib_persists_its_attempt_before_request_and_recovers_without_callback(): void
+    {
+        config(['payment.drivers.sib' => [
+            'checkoutEnabled' => true, 'baseUrl' => 'https://sib.test', 'token' => 'secret',
+            'merchantCode' => 'merchant', 'callbackUrl' => '', 'graceMinutes' => 10,
+        ]]);
+        $order = Order::factory()->create([
+            'status' => 'pending', 'payment_status' => 'pending', 'total_amount' => 100000,
+        ]);
+
+        Http::fake([
+            'https://sib.test/webservice/request' => function ($request) use ($order) {
+                $attempt = $order->payments()->sole();
+                $this->assertSame(Payment::AWAITING_VERIFICATION, $attempt->status);
+                $this->assertSame(20, strlen($request['productId']));
+
+                return Http::response(['result' => true, 'data' => [
+                    'paymentUrl' => 'https://sib.test/pay', 'paymentToken' => 'session',
+                ]]);
+            },
+            'https://sib.test/webservice/check' => fn ($request) => Http::response(['result' => true, 'data' => [
+                'paymentToken' => 'session', 'productid' => $request['productid'], 'Status' => 1,
+                'Amount' => 100000, 'Transaction' => 42, 'Rnn' => '000123',
+            ]]),
+        ]);
+
+        $payload = ['order_id' => $order->id, 'gateway' => 'sib'];
+        $this->initAsOrderOwner($order, $payload)->assertOk()->assertJsonPath('transaction_id', 'session');
+        $this->initAsOrderOwner($order, $payload)->assertUnprocessable();
+        $this->post("/api/payment/callback/{$order->id}/sib", ['paymentToken' => 'session', 'productId' => 'unmatched'])
+            ->assertRedirect();
+        Http::assertSentCount(1);
+
+        $this->travel(21)->minutes();
+        $this->artisan('orders:cancel-unpaid')->assertSuccessful();
+        $this->assertSame('pending', $order->refresh()->status);
+
+        config(['payment.drivers.sib.checkoutEnabled' => false]);
+        $this->artisan('payments:reconcile-sib')->assertSuccessful();
+        $this->artisan('payments:reconcile-sib')->assertSuccessful();
+        Http::assertSentCount(2);
+        $this->assertSame('confirmed', $order->refresh()->status);
+        $this->assertSame('000123', $order->payments()->sole()->gateway_response['reference_id']);
     }
 
     #[RunInSeparateProcess]

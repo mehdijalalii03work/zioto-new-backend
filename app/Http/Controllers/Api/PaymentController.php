@@ -9,6 +9,7 @@ use App\Http\Resources\PaymentResource;
 use App\Models\Cart;
 use App\Models\ShippingMethod;
 use App\Models\ShippingRate;
+use App\Payment\Drivers\Sib\SibClient;
 use App\Services\DiscountCodeService;
 use App\Services\InstallmentService;
 use App\Services\OrderSmsNotificationService;
@@ -17,10 +18,12 @@ use App\Services\Pricing\SalesRestrictionService;
 use App\Services\RahkaranInventoryService;
 use App\Support\InventorySource;
 use App\Support\Platform;
+use App\Support\TenantScope;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Order\Models\Order;
@@ -29,6 +32,7 @@ use Modules\Product\Models\Product;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Payment as ShetabitPayment;
+use Shetabit\Multipay\Receipt;
 
 class PaymentController extends Controller
 {
@@ -108,6 +112,14 @@ class PaymentController extends Controller
             ->where('platform', $request->user('api')->platform)
             ->findOrFail($validated['order_id']);
 
+        return Cache::lock('payment-init:'.$order->id, 120)->get(
+            fn (): JsonResponse => $this->initForOrder($order->refresh(), $validated),
+        ) ?: response()->json(['message' => 'درخواست پرداخت قبلاً ثبت شده است', 'error_code' => 'PAYMENT_ALREADY_INITIATED'], 422);
+    }
+
+    /** @param array{order_id: int, gateway: string} $validated */
+    private function initForOrder(Order $order, array $validated): JsonResponse
+    {
         if ($order->payment_status === 'paid') {
             return response()->json(['message' => 'سفارش قبلاً پرداخت شده', 'error_code' => 'ORDER_ALREADY_PAID'], 422);
         }
@@ -124,6 +136,14 @@ class PaymentController extends Controller
             || blank(config('payment.drivers.sadad.merchantId'))
             || blank(config('payment.drivers.sadad.terminalId'))
             || blank(config('payment.drivers.sadad.key')))) {
+            return response()->json(['message' => 'درگاه پرداخت در دسترس نیست', 'error_code' => 'GATEWAY_UNAVAILABLE'], 422);
+        }
+
+        if ($validated['gateway'] === 'sib' && (! config('payment.drivers.sib.checkoutEnabled')
+            || config('payment.drivers.sib.graceMinutes') < 1
+            || ! config('payment.drivers.sib.baseUrl')
+            || ! config('payment.drivers.sib.token')
+            || ! config('payment.drivers.sib.merchantCode'))) {
             return response()->json(['message' => 'درگاه پرداخت در دسترس نیست', 'error_code' => 'GATEWAY_UNAVAILABLE'], 422);
         }
 
@@ -156,16 +176,18 @@ class PaymentController extends Controller
             return response()->json(['message' => 'درخواست پرداخت قبلاً ثبت شده است', 'error_code' => 'PAYMENT_ALREADY_INITIATED'], 422);
         }
 
-        Payment::where('order_id', $order->id)
-            ->where('status', 'pending')
-            ->update([
-                'status' => 'failed',
-                'gateway_response' => [
-                    'error' => 'درخواست پرداخت قبلی با تلاش مجدد مشتری جایگزین شد.',
-                ],
-                'description' => 'درخواست قبلی با تلاش مجدد جایگزین شد',
-                'updated_at' => now(),
-            ]);
+        if ($validated['gateway'] !== 'sib') {
+            Payment::where('order_id', $order->id)
+                ->where('status', 'pending')
+                ->update([
+                    'status' => 'failed',
+                    'gateway_response' => [
+                        'error' => 'درخواست پرداخت قبلی با تلاش مجدد مشتری جایگزین شد.',
+                    ],
+                    'description' => 'درخواست قبلی با تلاش مجدد جایگزین شد',
+                    'updated_at' => now(),
+                ]);
+        }
 
         if ($validated['gateway'] === 'nopay') {
             $order->load('items.product:id,is_nopay');
@@ -208,6 +230,10 @@ class PaymentController extends Controller
                     'products' => $stockCheck['items'] ?? [],
                 ], 422);
             }
+        }
+
+        if ($validated['gateway'] === 'sib') {
+            return $this->startSibPayment($order);
         }
 
         $nationalCode = $order->user?->national_code ?? '';
@@ -326,8 +352,98 @@ class PaymentController extends Controller
         }
     }
 
+    private function startSibPayment(Order $order): JsonResponse
+    {
+        $invoice = new Invoice;
+        $attempt = DB::transaction(function () use ($order, $invoice): ?Payment {
+            $lockedOrder = Order::withoutTenantScope()->lockForUpdate()->findOrFail($order->id);
+
+            if ($lockedOrder->status !== 'pending' || $lockedOrder->payment_status === 'paid'
+                || $lockedOrder->created_at->copy()->addMinutes(20)->lte(now())
+                || $lockedOrder->payments()->withoutGlobalScope(TenantScope::class)
+                    ->whereIn('status', ['pending', 'processing', Payment::AWAITING_VERIFICATION])->exists()) {
+                return null;
+            }
+
+            return Payment::create([
+                'user_id' => $lockedOrder->user_id,
+                'order_id' => $lockedOrder->id,
+                'platform' => $lockedOrder->platform,
+                'transaction_id' => 'sib:'.$invoice->getUuid(),
+                'merchant_attempt_id' => $invoice->getUuid(),
+                'amount' => $lockedOrder->total_amount,
+                'payment_method' => $lockedOrder->payment_method,
+                'gateway' => 'sib',
+                'status' => Payment::AWAITING_VERIFICATION,
+                'description' => 'در انتظار نتیجه درگاه اعتباری سیب',
+            ]);
+        }, attempts: 3);
+
+        if (! $attempt) {
+            return response()->json(['message' => 'درخواست پرداخت قابل ثبت نیست', 'error_code' => 'PAYMENT_ALREADY_INITIATED'], 422);
+        }
+
+        try {
+            $session = $this->sibClient()->requestPayment(
+                $this->sibProductId($attempt),
+                (int) $attempt->amount,
+                config('payment.drivers.sib.callbackUrl') ?: route('payment.callback', ['orderId' => $order->id, 'gateway' => 'sib']),
+            );
+
+            if (strlen($session['paymentToken']) > 50 || str_starts_with($session['paymentToken'], 'sib:')) {
+                throw new \UnexpectedValueException('Sib returned an unsupported token format.');
+            }
+
+            $attempt->update(['transaction_id' => $session['paymentToken']]);
+
+            return response()->json([
+                'payment_url' => $session['paymentUrl'],
+                'transaction_id' => $session['paymentToken'],
+            ]);
+        } catch (\Throwable $exception) {
+            Log::channel('payment')->warning('Sib payment session could not be recorded', [
+                'payment_id' => $attempt->id,
+                'exception_type' => $exception::class,
+            ]);
+
+            return response()->json(['message' => 'نتیجه ایجاد پرداخت مشخص نیست', 'error_code' => 'PAYMENT_FAILED'], 502);
+        }
+    }
+
+    private function sibClient(): SibClient
+    {
+        return new SibClient(
+            config('payment.drivers.sib.baseUrl'),
+            config('payment.drivers.sib.token'),
+            config('payment.drivers.sib.merchantCode'),
+        );
+    }
+
+    private function sibProductId(Payment $payment): string
+    {
+        return substr(hash('sha256', $payment->merchant_attempt_id), 0, 20);
+    }
+
     public function callbackByToken(Request $request): RedirectResponse
     {
+        if ($request->has('paymentToken')) {
+            $token = $this->callbackIdentifier($request, 'paymentToken');
+            $productId = $this->callbackIdentifier($request, 'productId');
+
+            if ($token !== null && $productId !== null) {
+                $attempts = Payment::withoutTenantScope()->where('gateway', 'sib')
+                    ->where('transaction_id', $token)->get()
+                    ->filter(fn (Payment $payment): bool => $payment->transaction_id === $token
+                        && $this->sibProductId($payment) === $productId);
+
+                if ($attempts->count() === 1) {
+                    return $this->callback($request, (string) $attempts->first()->order_id, 'sib');
+                }
+            }
+
+            return redirect($this->frontendUrlFor('sib').'/checkout');
+        }
+
         $token = $this->callbackIdentifier($request, 'tv', 'Token', 'token');
         $checkout = config('app.frontend_url', 'http://localhost:3000').'/checkout';
 
@@ -384,6 +500,7 @@ class PaymentController extends Controller
         $order = Order::withoutTenantScope()->findOrFail($orderId);
 
         $identifier = match ($gateway) {
+            'sib' => $this->callbackIdentifier($request, 'paymentToken'),
             'parsian', 'sadad' => $this->callbackIdentifier($request, 'Token', 'token'),
             'nopay' => $this->callbackIdentifier($request, 'tv', 'Token', 'token'),
             'smartis' => $this->callbackIdentifier($request, 'uuid'),
@@ -424,8 +541,29 @@ class PaymentController extends Controller
             return redirect($frontendUrl.'/checkout');
         }
 
+        if ($gateway === 'sib' && ($this->callbackIdentifier($request, 'productId') !== $this->sibProductId($attempt)
+            || str_starts_with($attempt->transaction_id, 'sib:'))) {
+            return redirect($frontendUrl.'/checkout');
+        }
+
+        return $this->verifyPaymentAttempt($request, $order, $attempt, $gateway);
+    }
+
+    public function reconcileSibPayment(Order $order, Payment $attempt): void
+    {
+        $this->verifyPaymentAttempt(new Request, $order, $attempt, 'sib');
+    }
+
+    private function verifyPaymentAttempt(Request $request, Order $order, Payment $attempt, string $gateway): RedirectResponse
+    {
+        $frontendUrl = $this->frontendUrlFor($gateway);
+
         if ($attempt->status === 'paid') {
             return redirect($frontendUrl.'/confirm?order_id='.$order->id);
+        }
+
+        if ($gateway === 'sib' && isset($attempt->gateway_response['reference_id'])) {
+            return redirect($frontendUrl.'/payment-failed');
         }
 
         // A browser-returned cancellation is useful for navigation, never for settlement.
@@ -463,7 +601,7 @@ class PaymentController extends Controller
             $isLateExpiredAttempt = $attempt->status === Payment::EXPIRED
                 && in_array($currentOrder->status, ['cancelled', 'expired'], true);
 
-            if (! $isLateExpiredAttempt && ! $this->canSettleAttempt($currentOrder, $attempt)) {
+            if ($gateway !== 'sib' && ! $isLateExpiredAttempt && ! $this->canSettleAttempt($currentOrder, $attempt)) {
                 return false;
             }
 
@@ -475,6 +613,7 @@ class PaymentController extends Controller
                         $query->orWhere('status', Payment::EXPIRED);
                     }
                 })
+                ->when($gateway === 'sib', fn ($query) => $query->whereNull('gateway_response->reference_id'))
                 ->update(['status' => 'processing']) === 1;
         });
 
@@ -485,25 +624,35 @@ class PaymentController extends Controller
         $payment = $attempt;
 
         try {
-            $verifier = (new ShetabitPayment(config('payment')))
-                ->via($payment->gateway)
-                ->amount($payment->amount)
-                ->transactionId($payment->transaction_id);
+            if ($gateway === 'sib') {
+                $result = $this->sibClient()->checkPayment($this->sibProductId($payment), $payment->transaction_id, (int) $payment->amount);
+                if ($result === null) {
+                    throw new \UnexpectedValueException('Sib has not confirmed the payment.');
+                }
 
-            if ($gateway === 'digipay') {
-                $verifier->detail([
-                    'merchantAttemptId' => $payment->merchant_attempt_id,
-                    'trackingCode' => $trackingCode,
+                $receipt = new Receipt('sib', $result['reference']);
+                $receipt->detail(['transaction' => $result['transaction']]);
+            } else {
+                $verifier = (new ShetabitPayment(config('payment')))
+                    ->via($payment->gateway)
+                    ->amount($payment->amount)
+                    ->transactionId($payment->transaction_id);
+
+                if ($gateway === 'digipay') {
+                    $verifier->detail([
+                        'merchantAttemptId' => $payment->merchant_attempt_id,
+                        'trackingCode' => $trackingCode,
                         'ticketType' => $this->callbackIdentifier($request, 'type'),
-                ]);
-            }
+                    ]);
+                }
 
-            $receipt = $verifier->verify();
+                $receipt = $verifier->verify();
 
-            // Multipay sends the invoice UUID's CRC32 to Sadad as OrderId.
-            if ($gateway === 'sadad'
-                && (string) $receipt->getDetail('orderId') !== (string) crc32($payment->merchant_attempt_id)) {
-                throw new \UnexpectedValueException('Sadad verified a different merchant order ID.');
+                // Multipay sends the invoice UUID's CRC32 to Sadad as OrderId.
+                if ($gateway === 'sadad'
+                    && (string) $receipt->getDetail('orderId') !== (string) crc32($payment->merchant_attempt_id)) {
+                    throw new \UnexpectedValueException('Sadad verified a different merchant order ID.');
+                }
             }
         } catch (\Throwable $e) {
             Payment::withoutTenantScope()->whereKey($payment->id)
@@ -542,6 +691,8 @@ class PaymentController extends Controller
 
                     if (in_array($currentOrder->status, ['cancelled', 'expired'], true)) {
                         $currentOrder->addNote('پرداخت دیرهنگام توسط درگاه تأیید شد اما سفارش لغوشده است. بررسی مالی و برگشت وجه لازم است | کد رهگیری: '.$receipt->getReferenceId(), 'payment');
+                    } elseif ($gateway === 'sib') {
+                        $currentOrder->addNote('پرداخت تأیید شد اما سفارش قابل تأیید نیست. بررسی مالی و برگشت وجه | کد رهگیری: '.$receipt->getReferenceId(), 'payment');
                     }
 
                     return false;
