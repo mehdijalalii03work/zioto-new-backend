@@ -59,6 +59,41 @@ class OrderDateFilterTest extends TestCase
             ->assertTableBulkActionExists('sync_to_rahkaran');
     }
 
+    public function test_orders_can_be_filtered_by_rahkaran_invoice_status(): void
+    {
+        $admin = $this->admin();
+        $registered = Order::factory()->create(['rahkaran_sync_status' => 'success']);
+        $failed = Order::factory()->create([
+            'rahkaran_sync_status' => 'failed',
+            'rahkaran_sync_error' => 'خطای راهکاران',
+        ]);
+        $unregistered = Order::factory()->create(['rahkaran_sync_status' => 'processing']);
+        $unregistered->rahkaranInvoices()->create([
+            'sales_area_id' => 1,
+            'status' => 'pending',
+            'serial_status' => 'pending',
+            'payload' => [],
+            'tracking_factors' => [],
+        ]);
+        $noRequest = Order::factory()->create();
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ListOrders::class)
+            ->assertTableFilterExists('rahkaran_invoice_status')
+            ->filterTable('rahkaran_invoice_status', 'registered')
+            ->assertCanSeeTableRecords([$registered])
+            ->assertCanNotSeeTableRecords([$failed, $unregistered, $noRequest])
+            ->filterTable('rahkaran_invoice_status', 'error')
+            ->assertCanSeeTableRecords([$failed])
+            ->assertCanNotSeeTableRecords([$registered, $unregistered, $noRequest])
+            ->filterTable('rahkaran_invoice_status', 'unregistered')
+            ->assertCanSeeTableRecords([$unregistered])
+            ->assertCanNotSeeTableRecords([$registered, $failed, $noRequest])
+            ->filterTable('rahkaran_invoice_status', 'no_request')
+            ->assertCanSeeTableRecords([$noRequest])
+            ->assertCanNotSeeTableRecords([$registered, $failed, $unregistered]);
+    }
+
     public function test_orders_can_be_filtered_by_city(): void
     {
         $admin = $this->admin();

@@ -272,6 +272,59 @@ class OrdersTable
                         'nopay' => 'نوپی',
                         'tapsi' => 'تپسی شاپ',
                     ]),
+                SelectFilter::make('rahkaran_invoice_status')
+                    ->label('وضعیت فاکتور راهکاران')
+                    ->placeholder('همه وضعیت‌ها')
+                    ->options([
+                        'registered' => 'ثبت‌شده',
+                        'error' => 'دارای خطا',
+                        'unregistered' => 'ثبت‌نشده',
+                        'no_request' => 'بدون سابقهٔ ارسال',
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return match ($data['value'] ?? null) {
+                            'registered' => $query->where(function (Builder $orders): void {
+                                $orders
+                                    ->where('rahkaran_sync_status', 'success')
+                                    ->orWhereNotNull('rahkaran_invoice_id')
+                                    ->orWhereHas('rahkaranInvoices', fn (Builder $invoices): Builder => $invoices->whereNotNull('remote_id'));
+                            }),
+                            'error' => $query
+                                ->whereNull('rahkaran_invoice_id')
+                                ->whereDoesntHave('rahkaranInvoices', fn (Builder $invoices): Builder => $invoices->whereNotNull('remote_id'))
+                                ->where(function (Builder $orders): void {
+                                    $orders
+                                        ->where('rahkaran_sync_status', 'failed')
+                                        ->orWhereNotNull('rahkaran_sync_error')
+                                        ->orWhereHas('rahkaranInvoices', fn (Builder $invoices): Builder => $invoices
+                                            ->whereNotNull('last_error')
+                                            ->orWhereIn('status', ['failed', 'reconciliation'])
+                                            ->orWhereIn('serial_status', ['failed', 'reconciliation']));
+                                }),
+                            'unregistered' => $query
+                                ->whereNull('rahkaran_invoice_id')
+                                ->where(fn (Builder $orders): Builder => $orders
+                                    ->whereNull('rahkaran_sync_status')
+                                    ->orWhere('rahkaran_sync_status', '!=', 'success'))
+                                ->whereNull('rahkaran_sync_error')
+                                ->whereDoesntHave('rahkaranInvoices', fn (Builder $invoices): Builder => $invoices
+                                    ->whereNotNull('remote_id')
+                                    ->orWhereNotNull('last_error')
+                                    ->orWhereIn('status', ['failed', 'reconciliation'])
+                                    ->orWhereIn('serial_status', ['failed', 'reconciliation']))
+                                ->where(function (Builder $orders): void {
+                                    $orders
+                                        ->whereNotNull('rahkaran_sync_status')
+                                        ->orWhereHas('rahkaranInvoices');
+                                }),
+                            'no_request' => $query
+                                ->whereNull('rahkaran_sync_status')
+                                ->whereNull('rahkaran_sync_error')
+                                ->whereNull('rahkaran_invoice_id')
+                                ->whereDoesntHave('rahkaranInvoices'),
+                            default => $query,
+                        };
+                    }),
                 SelectFilter::make('gateway')
                     ->label('درگاه پرداخت')
                     ->placeholder('همه')
