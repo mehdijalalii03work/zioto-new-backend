@@ -147,7 +147,8 @@ class ProductSalesReport extends Page
                                 PlatformSupport::TAPSI => 'تپسی‌شاپ',
                                 PlatformSupport::NOPAY => 'نوپی',
                             ])
-                            ->inline(),
+                            ->inline()
+                            ->extraFieldWrapperAttributes(['class' => '-mt-4']),
                     ]),
             ]);
     }
