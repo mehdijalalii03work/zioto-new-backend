@@ -17,6 +17,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Log;
 use Modules\Order\Models\Order;
 use Modules\Product\Models\Product;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -41,6 +42,43 @@ class RahkaranInvoiceTest extends TestCase
         }
 
         return $order;
+    }
+
+    #[DataProvider('orderNoteOnlyRahkaranErrors')]
+    public function test_order_note_only_rahkaran_errors_are_not_logged_or_retried(string $message): void
+    {
+        $order = Order::factory()->create();
+        $invoices = $this->mock(RahkaranInvoiceService::class);
+        $invoices->shouldReceive('syncOrder')->once()->withArgs(fn (Order $syncedOrder): bool => $syncedOrder->is($order))
+            ->andReturn(['success' => false, 'message' => $message]);
+        Log::shouldReceive('error')->never();
+
+        app(SyncRahkaranInvoice::class, ['orderId' => $order->id])->handle($invoices);
+    }
+
+    public static function orderNoteOnlyRahkaranErrors(): array
+    {
+        return [
+            'missing national code' => ['کد ملی مشتری برای یافتن حساب راهکاران موجود نیست.'],
+            'customer is not linked to sales office' => ['مشتری با مرکز فروش انتخاب شده مرتبط نیست.'],
+        ];
+    }
+
+    public function test_other_rahkaran_errors_are_still_logged_and_retried(): void
+    {
+        $order = Order::factory()->create();
+        $message = 'راهکاران موقتاً در دسترس نیست';
+        $invoices = $this->mock(RahkaranInvoiceService::class);
+        $invoices->shouldReceive('syncOrder')->once()->withArgs(fn (Order $syncedOrder): bool => $syncedOrder->is($order))
+            ->andReturn(['success' => false, 'message' => $message]);
+        Log::shouldReceive('error')->once()->with('Rahkaran invoice sync failed', [
+            'order_id' => $order->id,
+            'message' => $message,
+        ]);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage($message);
+
+        app(SyncRahkaranInvoice::class, ['orderId' => $order->id])->handle($invoices);
     }
 
     public static function routes(): array
