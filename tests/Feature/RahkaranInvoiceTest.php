@@ -64,7 +64,7 @@ class RahkaranInvoiceTest extends TestCase
         ];
     }
 
-    public function test_other_rahkaran_errors_are_still_logged_and_retried(): void
+    public function test_other_rahkaran_errors_are_logged_without_queue_retry(): void
     {
         $order = Order::factory()->create();
         $message = 'راهکاران موقتاً در دسترس نیست';
@@ -75,9 +75,6 @@ class RahkaranInvoiceTest extends TestCase
             'order_id' => $order->id,
             'message' => $message,
         ]);
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage($message);
-
         app(SyncRahkaranInvoice::class, ['orderId' => $order->id])->handle($invoices);
     }
 

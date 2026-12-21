@@ -10,7 +10,6 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Modules\Order\Models\Order;
-use RuntimeException;
 
 class SyncRahkaranInvoice implements ShouldQueue
 {
@@ -44,7 +43,6 @@ class SyncRahkaranInvoice implements ShouldQueue
             }
 
             Log::error('Rahkaran invoice sync failed', ['order_id' => $order->id, 'message' => $result['message']]);
-            throw new RuntimeException($result['message']);
         }
     }
 }
