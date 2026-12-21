@@ -12,7 +12,7 @@ use App\Models\UserAddress;
 use App\Services\RahkaranInvoiceService;
 use App\Services\RahkaranService;
 use App\Services\TapsiOrderProjector;
-درuse App\Support\Platform;
+use App\Support\Platform;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -514,7 +514,9 @@ class RahkaranInvoiceTest extends TestCase
 
         $this->assertSame('completed', $order->status);
         $this->assertSame(1, $order->items()->count());
-        Bus::assertDispatched(SyncRahkaranInvoice::class, fn ($job) => $job->orderId === $order->id && $job->afterCommit);
+        Bus::assertDispatched(SyncRahkaranInvoice::class, fn ($job) => $job->orderId === $order->id
+            && $job->afterCommit
+            && $job->queue === 'rahkaran');
     }
 
     public function test_existing_tapsi_order_import_does_not_dispatch_rahkaran_invoice(): void

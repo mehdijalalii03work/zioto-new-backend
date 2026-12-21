@@ -26,7 +26,7 @@ class SyncRahkaranInvoice implements ShouldQueue
 
     public function __construct(public int $orderId)
     {
-        $this->afterCommit();
+        $this->onQueue('rahkaran')->afterCommit();
     }
 
     public function handle(RahkaranInvoiceService $invoices): void
