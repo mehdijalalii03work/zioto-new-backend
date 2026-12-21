@@ -7,7 +7,6 @@ use App\Support\Platform as PlatformSupport;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
-use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -140,15 +139,15 @@ class ProductSalesReport extends Page
                                     ->displayFormat('Y/m/d'),
                             ] : []),
 
-                        Select::make('platform')
+                        Radio::make('platform')
                             ->label('پلتفرم')
                             ->options([
+                                '' => 'همه پلتفرم‌ها',
                                 PlatformSupport::MAIN => 'زیوتو',
                                 PlatformSupport::TAPSI => 'تپسی‌شاپ',
                                 PlatformSupport::NOPAY => 'نوپی',
                             ])
-                            ->placeholder('همه پلتفرم‌ها')
-                            ->native(false),
+                            ->inline(),
                     ]),
             ]);
     }
