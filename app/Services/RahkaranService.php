@@ -149,10 +149,19 @@ class RahkaranService
     /** @param list<int> $salesOfficeIds */
     public function updateCustomerSalesOffices(int $customerId, array $salesOfficeIds): void
     {
-        $this->post($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/UpdateCustomer'), [
+        $url = $this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/UpdateCustomer');
+        $response = $this->post($url, [
             'ID' => $customerId,
             'SalesOfficeIDs' => array_values(array_unique($salesOfficeIds)),
-        ])->throw();
+        ]);
+
+        Log::channel('rahkaran')->info('Rahkaran customer sales offices update response', [
+            'customer_id' => $customerId,
+            'http_status' => $response->status(),
+            'response_body' => $response->body(),
+        ]);
+
+        $response->throw();
     }
 
     public function findOrCreateCustomerByNationalId(string $nationalId, array $customer): int
