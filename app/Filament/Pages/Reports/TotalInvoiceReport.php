@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Enums\Permission;
+use App\Support\Platform as PlatformSupport;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
 use Filament\Pages\Page;
@@ -54,6 +55,8 @@ class TotalInvoiceReport extends Page
 
     public ?string $dateTo = null;
 
+    public string $platform = 'all';
+
     /** @var Collection<int, array{date: string, invoice_count: int, items_amount: float, adjustments_amount: float, net_amount: float, gold_count: int, gold_amount: float, silver_count: int, silver_amount: float, plaque_count: int, plaque_amount: float}> */
     public $report;
 
@@ -68,8 +71,8 @@ class TotalInvoiceReport extends Page
     {
         return $schema
             ->components([
-                Section::make('بازه زمانی')
-                    ->icon('heroicon-o-calendar-days')
+                Section::make('فیلترها')
+                    ->icon('heroicon-o-funnel')
                     ->compact()
                     ->dense()
                     ->schema([
@@ -101,6 +104,18 @@ class TotalInvoiceReport extends Page
                                     ->jalali()
                                     ->displayFormat('Y/m/d'),
                             ] : []),
+
+                        Radio::make('platform')
+                            ->label('پلتفرم')
+                            ->hiddenLabel()
+                            ->options([
+                                'all' => 'همه پلتفرم‌ها',
+                                PlatformSupport::MAIN => 'زیوتو',
+                                PlatformSupport::TAPSI => 'تپسی‌شاپ',
+                                PlatformSupport::NOPAY => 'نوپی',
+                            ])
+                            ->inline()
+                            ->default('all'),
                     ]),
             ]);
     }
@@ -111,11 +126,14 @@ class TotalInvoiceReport extends Page
 
         [$gregorianFrom, $gregorianTo] = $this->resolveDateRange();
 
-        $query = Order::query()
-            ->where('platform', 'main')
+        $query = Order::withoutTenantScope()
             ->whereIn('status', ['completed', 'confirmed'])
             ->whereDoesntHave('items.product', static fn ($q) => $q->where('slug', 'test'))
             ->with(['items.product']);
+
+        if ($this->platform !== 'all') {
+            $query->where('platform', $this->platform);
+        }
 
         if ($gregorianFrom) {
             $query->whereDate('created_at', '>=', $gregorianFrom);
