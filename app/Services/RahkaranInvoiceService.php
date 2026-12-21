@@ -436,8 +436,9 @@ class RahkaranInvoiceService
         }
 
         $salesOfficeId = filter_var($this->settings->get('sales_office_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $salesOfficeIds = $this->salesOfficeIdsForNewCustomer();
         $currencyId = filter_var($this->settings->get('currency_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if ($salesOfficeId === false || $currencyId === false) {
+        if ($salesOfficeId === false || $salesOfficeIds === [] || $currencyId === false) {
             throw new RuntimeException('شناسه مرکز فروش و ارز راهکاران باید برای ایجاد مشتری تنظیم شوند.');
         }
 
@@ -480,10 +481,31 @@ class RahkaranInvoiceService
                 'NationalID' => $nationalId,
                 'Type' => 0,
             ],
-            'SalesOfficeIDs' => [$salesOfficeId],
+            'SalesOfficeIDs' => $salesOfficeIds,
             'SecondCode' => null,
             'Type' => 1,
         ];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function salesOfficeIdsForNewCustomer(): array
+    {
+        $configuredIds = $this->settings->get('sales_office_ids');
+        $values = is_array($configuredIds) ? $configuredIds : explode(',', (string) $configuredIds);
+        $ids = [];
+
+        foreach ($values as $value) {
+            $id = filter_var(trim((string) $value), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id === false) {
+                return [];
+            }
+
+            $ids[] = $id;
+        }
+
+        return array_values(array_unique($ids));
     }
 
     private function normalizePersianText(string $text): string

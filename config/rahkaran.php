@@ -35,6 +35,7 @@ return [
     'shipping_unit_ref' => env('RAHKARAN_SHIPPING_UNIT_REF', 6),
     'log_invoice_curl' => (bool) env('RAHKARAN_LOG_INVOICE_CURL', false),
     'sales_office_id' => env('RAHKARAN_SALES_OFFICE_ID', ''),
+    'sales_office_ids' => env('RAHKARAN_SALES_OFFICE_IDS', env('RAHKARAN_SALES_OFFICE_ID', '')),
     'sales_types' => ['cash' => 1, 'wallet' => 2],
     'currency_id' => env('RAHKARAN_CURRENCY_ID', '1'),
     'invoice_recipient_type' => (int) env('RAHKARAN_INVOICE_RECIPIENT_TYPE', 1),
