@@ -174,7 +174,9 @@ class RahkaranInvoiceService
             $plans = array_intersect_key($plans, array_flip($replaceSalesAreas));
         }
 
-        $customerId = $order->rahkaran_customer_id ?: $this->findCustomerId($order);
+        $customerId = $order->rahkaran_customer_id
+            ? $this->updateExistingCustomerSalesOffices((int) $order->rahkaran_customer_id)
+            : $this->findCustomerId($order);
         $addressId = $this->ensureCustomerAddress($order, $customerId);
 
         DB::transaction(function () use ($order, $plans, $customerId, $addressId, $replaceSalesAreas): void {
@@ -410,16 +412,22 @@ class RahkaranInvoiceService
 
         $customerId = $this->rahkaran->findCustomerIdByNationalId($nationalId);
         if ($customerId !== null) {
-            $salesOfficeIds = $this->salesOfficeIdsForNewCustomer();
-            if ($salesOfficeIds === []) {
-                throw new RuntimeException('شناسه مراکز فروش راهکاران برای به‌روزرسانی مشتری تنظیم نشده است.');
-            }
-            $this->rahkaran->updateCustomerSalesOffices($customerId, $salesOfficeIds);
-
-            return $customerId;
+            return $this->updateExistingCustomerSalesOffices($customerId);
         }
 
         return $this->rahkaran->findOrCreateCustomerByNationalId($nationalId, $this->customerPayload($order, $nationalId));
+    }
+
+    private function updateExistingCustomerSalesOffices(int $customerId): int
+    {
+        $salesOfficeIds = $this->salesOfficeIdsForNewCustomer();
+        if ($salesOfficeIds === []) {
+            throw new RuntimeException('شناسه مراکز فروش راهکاران برای به‌روزرسانی مشتری تنظیم نشده است.');
+        }
+
+        $this->rahkaran->updateCustomerSalesOffices($customerId, $salesOfficeIds);
+
+        return $customerId;
     }
 
     private function customerPayload(Order $order, string $nationalId): array
