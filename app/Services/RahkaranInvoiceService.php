@@ -216,6 +216,13 @@ class RahkaranInvoiceService
         }
 
         if (! $invoice->remote_id) {
+            $payload = $invoice->payload;
+            $orderDate = $this->orderDateForRahkaran($order);
+            if (($payload['date'] ?? null) !== $orderDate) {
+                $payload['date'] = $orderDate;
+                $invoice->update(['payload' => $payload]);
+            }
+
             $this->correctStoredShippingPrice($order, $invoice);
             $this->submit($invoice, 'status', function () use ($order, $invoice): array {
                 $payload = $this->withoutSilverTax($order, $invoice->sales_area_id, $invoice->payload);
@@ -733,7 +740,7 @@ class RahkaranInvoiceService
             'salesAreaId' => (string) $area,
             'salesOfficeId' => (string) $this->settings->get('sales_office_id'),
             'salesTypeId' => $salesTypeId,
-            'date' => '/Date('.now()->getTimestampMs().now()->format('O').')/',
+            'date' => $this->orderDateForRahkaran($order),
             'addressId' => '',
             'currencyId' => (string) $this->settings->get('currency_id'),
             'payerType' => (int) $this->settings->get('invoice_payer_type'),
@@ -746,6 +753,13 @@ class RahkaranInvoiceService
             'description' => 'سفارش زیوتو '.$order->order_number.' / '.$area,
             'items' => $items,
         ];
+    }
+
+    private function orderDateForRahkaran(Order $order): string
+    {
+        $createdAt = $order->created_at;
+
+        return '/Date('.$createdAt->getTimestampMs().$createdAt->format('O').')/';
     }
 
     private function buildTrackingFactors(Collection $group, array $invoiceItems): array

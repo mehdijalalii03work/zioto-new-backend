@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use Modules\Order\Models\Order;
@@ -128,6 +129,26 @@ class RahkaranInvoiceTest extends TestCase
 
         $this->assertTrue($result['success'], $result['message']);
         $this->assertSame(['-1', '-2'], array_column($order->rahkaranInvoices()->sole()->payload['items'], 'id'));
+    }
+
+    public function test_invoice_date_uses_order_creation_time(): void
+    {
+        $this->enableInvoicing();
+        $orderDate = Carbon::parse('2024-05-15 09:30:00', config('app.timezone'));
+        $this->travelTo(Carbon::parse('2025-01-01 12:00:00', config('app.timezone')));
+        $order = $this->order(['created_at' => $orderDate], ['gold']);
+        $expectedDate = '/Date('.$orderDate->getTimestampMs().$orderDate->format('O').')/';
+
+        $gateway = $this->mock(RahkaranService::class);
+        $gateway->shouldReceive('isConfigured')->andReturnTrue();
+        $gateway->shouldReceive('placeInvoice')->once()
+            ->withArgs(fn (array $invoice): bool => $invoice['date'] === $expectedDate)
+            ->andReturn(105);
+
+        $result = app(RahkaranInvoiceService::class)->syncOrder($order);
+
+        $this->assertTrue($result['success'], $result['message']);
+        $this->assertSame($expectedDate, $order->rahkaranInvoices()->sole()->payload['date']);
     }
 
     public function test_silver_invoice_excludes_tax_already_included_in_the_order_price(): void
