@@ -70,10 +70,12 @@ class TotalInvoiceReport extends Page
             ->components([
                 Section::make('بازه زمانی')
                     ->icon('heroicon-o-calendar-days')
+                    ->compact()
                     ->dense()
                     ->schema([
                         Radio::make('dateRange')
                             ->label('بازه زمانی')
+                            ->hiddenLabel()
                             ->options([
                                 'all' => 'همه',
                                 'today' => 'امروز',
