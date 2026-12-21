@@ -54,6 +54,7 @@ class LaborInvoicesReportTest extends TestCase
 
         $component = Livewire::actingAs($user, 'web')
             ->test(LaborInvoicesReport::class)
+            ->assertSee('فیلترها')
             ->call('loadReport')
             ->assertSee('اجرت (ریال)')
             ->assertSee('200,000')

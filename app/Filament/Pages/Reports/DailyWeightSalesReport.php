@@ -35,7 +35,7 @@ class DailyWeightSalesReport extends LaborInvoicesReport
 
     public static function getNavigationSort(): ?int
     {
-        return 4;
+        return 3;
     }
 
     /**

@@ -69,11 +69,14 @@ class LaborInvoicesReport extends Page
     {
         return $schema
             ->components([
-                Section::make('بازه زمانی')
+                Section::make('فیلترها')
                     ->icon('heroicon-o-calendar-days')
+                    ->compact()
+                    ->dense()
                     ->schema([
                         Radio::make('dateRange')
                             ->label('بازه زمانی')
+                            ->hiddenLabel()
                             ->options([
                                 'all' => 'همه',
                                 'today' => 'امروز',

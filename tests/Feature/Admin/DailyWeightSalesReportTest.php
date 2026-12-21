@@ -27,6 +27,8 @@ class DailyWeightSalesReportTest extends TestCase
 
     public function test_daily_report_groups_sales_by_date_and_product_category(): void
     {
+        $this->assertSame(3, DailyWeightSalesReport::getNavigationSort());
+
         $order = Order::factory()->create([
             'platform' => 'main',
             'status' => 'completed',
@@ -40,6 +42,7 @@ class DailyWeightSalesReportTest extends TestCase
 
         $component = Livewire::actingAs(User::factory()->create()->assignRole(Role::Admin->value), 'web')
             ->test(DailyWeightSalesReport::class)
+            ->assertSee('فیلترها')
             ->call('loadReport');
 
         $component->assertSee('گزارش روزانه؛ شمش طلا، زیورآلات، پلاک و نقره');

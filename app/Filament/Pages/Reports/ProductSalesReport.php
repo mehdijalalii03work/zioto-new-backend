@@ -91,7 +91,7 @@ class ProductSalesReport extends Page
 
     public static function getNavigationSort(): ?int
     {
-        return 3;
+        return 4;
     }
 
     public function mount(): void
