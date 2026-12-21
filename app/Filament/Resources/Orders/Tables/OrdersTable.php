@@ -34,7 +34,7 @@ class OrdersTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('rahkaranInvoices'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['rahkaranInvoices', 'shipping.shippingMethod']))
             ->columns([
                 TextColumn::make('row_index')
                     ->label('ردیف')
@@ -177,6 +177,8 @@ class OrdersTable
 
                 TextColumn::make('shipping.shipping_method_name')
                     ->label('روش ارسال')
+                    ->state(fn ($record): ?string => $record->shipping?->shippingMethod?->name
+                        ?: $record->shipping?->shipping_method_name)
                     ->formatStateUsing(fn ($state): string => $state ?: '—'),
             ])
             ->filters([

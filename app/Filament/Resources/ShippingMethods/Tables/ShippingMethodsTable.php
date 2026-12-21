@@ -16,9 +16,14 @@ class ShippingMethodsTable
         return $table
             ->columns([
                 TextColumn::make('name')
-                    ->label('نام')
+                    ->label('نام داخلی')
                     ->searchable()
                     ->copyable(),
+
+                TextColumn::make('display_name')
+                    ->label('نام مشتری')
+                    ->placeholder('همان نام داخلی')
+                    ->searchable(),
 
                 TextColumn::make('code')
                     ->label('کد')

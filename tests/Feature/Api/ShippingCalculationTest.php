@@ -121,7 +121,11 @@ class ShippingCalculationTest extends TestCase
 
     public function test_calculate_flat_rate(): void
     {
-        $method = ShippingMethod::factory()->create(['is_active' => true]);
+        $method = ShippingMethod::factory()->create([
+            'is_active' => true,
+            'name' => 'ارسال داخلی',
+            'display_name' => 'ارسال به آدرس',
+        ]);
         ShippingRate::factory()->create([
             'shipping_method_id' => $method->id,
             'rate_type' => 'flat',
@@ -134,6 +138,7 @@ class ShippingCalculationTest extends TestCase
         ]);
 
         $response->assertOk()
+            ->assertJsonPath('shipping_method_name', 'ارسال به آدرس')
             ->assertJsonPath('shipping_cost', 75000)
             ->assertJsonPath('total_shipping_cost', 75000);
     }

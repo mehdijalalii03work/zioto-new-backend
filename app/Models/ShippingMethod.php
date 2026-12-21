@@ -16,7 +16,7 @@ class ShippingMethod extends Model
     protected $keyType = 'int';
 
     protected $fillable = [
-        'id', 'code', 'name', 'description', 'icon',
+        'id', 'code', 'name', 'display_name', 'description', 'icon',
         'is_active', 'is_pickup', 'sort_order', 'exclude_cities', 'exclude_provinces',
     ];
 

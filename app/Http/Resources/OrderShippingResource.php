@@ -9,9 +9,16 @@ class OrderShippingResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $shippingMethod = $this->shippingMethod;
+        $shippingMethodName = $shippingMethod?->display_name;
+
+        if (blank($shippingMethodName) && in_array($shippingMethod?->code, ['tipax', 'digiexpress_address'], true)) {
+            $shippingMethodName = 'ارسال به آدرس';
+        }
+
         return [
             'id' => $this->id,
-            'shipping_method_name' => $this->shipping_method_name,
+            'shipping_method_name' => $shippingMethodName ?: $this->shipping_method_name,
             'shipping_cost' => $this->shipping_cost,
             'tracking_number' => $this->tracking_number,
             'tracking_url' => $this->tracking_url,

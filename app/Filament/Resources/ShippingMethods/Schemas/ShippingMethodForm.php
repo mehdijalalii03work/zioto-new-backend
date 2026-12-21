@@ -28,9 +28,16 @@ class ShippingMethodForm
                         Grid::make(3)
                             ->schema([
                                 TextInput::make('name')
-                                    ->label('نام')
+                                    ->label('نام داخلی در پنل')
+                                    ->helperText('برای تشخیص روش در سفارش‌ها و عملیات داخلی استفاده می‌شود.')
                                     ->required()
                                     ->maxLength(100),
+
+                                TextInput::make('display_name')
+                                    ->label('نام نمایشی برای مشتری')
+                                    ->helperText('این نام در انتخاب روش ارسال و جزئیات سفارش مشتری نمایش داده می‌شود. در صورت خالی بودن، نام داخلی استفاده خواهد شد.')
+                                    ->maxLength(100)
+                                    ->nullable(),
 
                                 TextInput::make('code')
                                     ->label('کد')

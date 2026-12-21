@@ -33,7 +33,7 @@ class ShippingController extends Controller
             $methods = $methods->filter(fn (ShippingMethod $m) => $m->is_pickup);
 
             return response()->json([
-                'methods' => $methods->values(),
+                'methods' => $methods->map(fn (ShippingMethod $method): ShippingMethod => $this->forCustomer($method))->values(),
             ]);
         }
 
@@ -95,7 +95,7 @@ class ShippingController extends Controller
                 $method->setRelation('rates', $this->filterMatchingRates($method->rates, $rateType, $cityId, $provinceId));
             }
 
-            return $method;
+            return $this->forCustomer($method);
         })->filter(function (ShippingMethod $method) {
             return $method->rates->isNotEmpty();
         });
@@ -110,7 +110,7 @@ class ShippingController extends Controller
         $method = ShippingMethod::active()->with('rates')->findOrFail($id);
 
         return response()->json([
-            'method' => $method,
+            'method' => $this->forCustomer($method),
         ]);
     }
 
@@ -195,7 +195,7 @@ class ShippingController extends Controller
 
         return response()->json([
             'shipping_method_id' => $method->id,
-            'shipping_method_name' => $method->name,
+            'shipping_method_name' => $method->display_name ?: $method->name,
             'shipping_cost' => $shippingCost,
             'estimated_min_days' => $rate->estimated_days_min,
             'estimated_max_days' => $rate->estimated_days_max,
@@ -226,6 +226,14 @@ class ShippingController extends Controller
 
             return true;
         })->values();
+    }
+
+    private function forCustomer(ShippingMethod $method): ShippingMethod
+    {
+        $method->setAttribute('name', $method->display_name ?: $method->name);
+        $method->makeHidden('display_name');
+
+        return $method;
     }
 
     private function findMatchingRate(ShippingMethod $method, float $totalWeight, int $cartTotal, ?int $provinceId, ?int $cityId): ?ShippingRate

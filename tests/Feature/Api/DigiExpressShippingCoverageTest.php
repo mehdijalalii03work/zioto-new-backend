@@ -89,12 +89,20 @@ class DigiExpressShippingCoverageTest extends TestCase
         $city = City::factory()->create(['province_id' => $province->id]);
         $tipax = ShippingMethod::factory()->create([
             'code' => 'tipax',
+            'name' => 'ارسال به آدرس (تیپاکس)',
+            'display_name' => 'ارسال به آدرس',
             'is_active' => true,
             'exclude_cities' => [],
             'exclude_provinces' => [],
         ]);
         $digiexpress = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
-        $digiexpress->update(['is_active' => true, 'exclude_cities' => [], 'exclude_provinces' => []]);
+        $digiexpress->update([
+            'name' => 'ارسال به آدرس (دیجی‌اکسپرس)',
+            'display_name' => 'ارسال به آدرس',
+            'is_active' => true,
+            'exclude_cities' => [],
+            'exclude_provinces' => [],
+        ]);
         ShippingRate::factory()->create(['shipping_method_id' => $tipax->id]);
         ShippingRate::factory()->create(['shipping_method_id' => $digiexpress->id]);
 
@@ -103,8 +111,9 @@ class DigiExpressShippingCoverageTest extends TestCase
 
         $withoutDigiExpressCoverage = $this->withHeaders($headers)->getJson($url);
         $withoutDigiExpressCoverage->assertOk()
-            ->assertJsonFragment(['id' => $tipax->id])
+            ->assertJsonFragment(['id' => $tipax->id, 'name' => 'ارسال به آدرس'])
             ->assertJsonMissing(['id' => $digiexpress->id]);
+        $this->assertSame('ارسال به آدرس (تیپاکس)', $tipax->fresh()->name);
 
         DigiExpressCity::query()->create([
             'external_id' => 'dx-fallback-test',
@@ -121,8 +130,9 @@ class DigiExpressShippingCoverageTest extends TestCase
 
         $withDigiExpressCoverage = $this->withHeaders($headers)->getJson($url);
         $withDigiExpressCoverage->assertOk()
-            ->assertJsonFragment(['id' => $digiexpress->id])
+            ->assertJsonFragment(['id' => $digiexpress->id, 'name' => 'ارسال به آدرس'])
             ->assertJsonMissing(['id' => $tipax->id]);
+        $this->assertSame('ارسال به آدرس (دیجی‌اکسپرس)', $digiexpress->fresh()->name);
     }
 
     public function test_tipax_fallback_respects_its_city_and_province_exclusions(): void

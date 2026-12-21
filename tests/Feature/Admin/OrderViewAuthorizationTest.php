@@ -107,7 +107,7 @@ class OrderViewAuthorizationTest extends TestCase
             ->assertActionVisible(TestAction::make('registerDigiExpressShipment')->schemaComponent('orderLogisticsActions', 'infolist'));
 
         $this->assertSame($digiExpressMethod->id, $shipping->fresh()->shipping_method_id);
-        $this->assertSame('ارسال به آدرس', $shipping->fresh()->shipping_method_name);
+        $this->assertSame('ارسال به آدرس (دیجی‌اکسپرس)', $shipping->fresh()->shipping_method_name);
         $this->assertSame('1650000', $shipping->fresh()->shipping_cost);
         $this->assertSame('150000', $shipping->fresh()->tax_amount);
         $this->assertDatabaseHas('order_notes', [

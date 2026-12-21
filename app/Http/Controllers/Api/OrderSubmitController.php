@@ -42,7 +42,7 @@ class OrderSubmitController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $orders = Order::with(['shipping', 'items.rahkaranSerials', 'address.province', 'address.city'])
+        $orders = Order::with(['shipping.shippingMethod', 'items.rahkaranSerials', 'address.province', 'address.city'])
             ->where('user_id', $request->user()->id)
             ->orderBy('created_at', 'desc')
             ->get();
@@ -54,7 +54,7 @@ class OrderSubmitController extends Controller
 
     public function show(Request $request, int $orderId): JsonResponse
     {
-        $order = Order::with(['shipping', 'items.rahkaranSerials', 'address.province', 'address.city', 'orderNotes'])
+        $order = Order::with(['shipping.shippingMethod', 'items.rahkaranSerials', 'address.province', 'address.city', 'orderNotes'])
             ->where('id', $orderId)
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
@@ -266,7 +266,7 @@ class OrderSubmitController extends Controller
         if ($result['is_existing'] ?? false) {
             return response()->json([
                 'message' => 'سفارش مشابه قبلی شما برگردانده شد',
-                'order' => new OrderResource($result['order']->load(['shipping', 'items'])),
+                'order' => new OrderResource($result['order']->load(['shipping.shippingMethod', 'items'])),
                 'is_existing' => true,
             ]);
         }
@@ -468,7 +468,7 @@ class OrderSubmitController extends Controller
             'tax_rate' => $orderData['tax_rate'],
         ]);
 
-        return ['order' => $order->load(['shipping', 'items']), 'is_existing' => false];
+        return ['order' => $order->load(['shipping.shippingMethod', 'items']), 'is_existing' => false];
     }
 
     private function calculateOrderData(

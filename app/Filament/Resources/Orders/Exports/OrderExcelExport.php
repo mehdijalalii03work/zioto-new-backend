@@ -160,7 +160,9 @@ class OrderExcelExport
         $itemCount = $order->items->sum('quantity');
         $itemCountStr = 'تعداد اقلام سفارش '.$itemCount.' عدد';
 
-        $shippingMethodName = $order->shipping?->shipping_method_name ?? '';
+        $shippingMethodName = $order->shipping?->shippingMethod?->name
+            ?? $order->shipping?->shipping_method_name
+            ?? '';
         $isPickup = $order->shipping?->shippingMethod?->is_pickup ?? false;
 
         if ($isPickup) {
