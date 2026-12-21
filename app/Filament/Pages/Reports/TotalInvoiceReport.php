@@ -35,7 +35,7 @@ class TotalInvoiceReport extends Page
 
     public static function getNavigationLabel(): string
     {
-        return 'مجموع فاکتورها';
+        return 'گزارش تعدادی ریالی فاکتورها';
     }
 
     public static function getNavigationGroup(): string|\UnitEnum|null
