@@ -21,7 +21,8 @@
             }
             table.wsr-table {
                 width: 100%;
-                table-layout: fixed;
+                min-width: 1900px;
+                table-layout: auto;
                 margin-bottom: 1rem;
                 color: #212529;
                 vertical-align: middle;
@@ -99,11 +100,6 @@
             }
             table.wsr-table > tfoot.wsr-tfoot-secondary > tr > td.text-start { text-align: left; }
             .wsr-mobile-report { display: none; }
-            @media (max-width: 1280px) {
-                table.wsr-table {
-                    min-width: 1450px;
-                }
-            }
             @media (max-width: 767px) {
                 .wsr-desktop-report { display: none; }
                 .wsr-mobile-report {
@@ -234,27 +230,6 @@
         </div>
         <div class="table-responsive mt-4 wsr-responsive wsr-desktop-report">
             <table class="table table-hover table-bordered align-middle text-center shadow-sm rounded-3 overflow-hidden wsr-table">
-                <colgroup>
-                    <col style="width: 5%">
-                    <col style="width: 8%">
-                    <col style="width: 4%">
-                    <col style="width: 4%">
-                    <col style="width: 4%">
-                    <col style="width: 4%">
-                    <col style="width: 8%">
-                    <col style="width: 7%">
-                    <col style="width: 5%">
-                    <col style="width: 5%">
-                    <col style="width: 5%">
-                    <col style="width: 8%">
-                    <col style="width: 7%">
-                    <col style="width: 4%">
-                    <col style="width: 4%">
-                    <col style="width: 4%">
-                    <col style="width: 8%">
-                    <col style="width: 6%">
-                    <col style="width: 8%">
-                </colgroup>
                 <thead class="table-dark wsr-thead-dark">
                     <tr>
                         <th scope="col">تاریخ شمسی</th>
