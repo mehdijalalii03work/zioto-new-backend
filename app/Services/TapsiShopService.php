@@ -40,7 +40,7 @@ class TapsiShopService
 
         $chunks = array_chunk($products, $chunkSize);
 
-        Log::info('[TapsiShop] Splitting products into batches', [
+        Log::debug('[TapsiShop] Splitting products into batches', [
             'total' => count($products),
             'chunks' => count($chunks),
             'chunk_size' => $chunkSize,
@@ -105,7 +105,7 @@ class TapsiShopService
         $body = $response->json();
 
         if (! empty($body['success'])) {
-            Log::info('[TapsiShop] Batch synced', ['count' => count($chunk)]);
+            Log::debug('[TapsiShop] Batch synced', ['count' => count($chunk)]);
 
             return true;
         }

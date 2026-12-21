@@ -90,7 +90,7 @@ class TokenikoDirectSyncService
         $lock = Cache::lock('tokeniko:direct-sync', 300);
 
         if (! $lock->get()) {
-            Log::warning('[TokenikoDirectSync] Skipped: another sync job is still active.');
+            Log::info('[TokenikoDirectSync] Skipped: another sync job is still active.');
 
             return $this->result(status: 'skipped');
         }
@@ -190,7 +190,7 @@ class TokenikoDirectSyncService
             $this->broadcastProducts();
         }
 
-        Log::info('[TokenikoDirectSync] Completed', [
+        Log::debug('[TokenikoDirectSync] Completed', [
             'mode' => $updatePrices ? 'direct' : 'tapsi',
             'products_updated' => count($updates),
             'tapsi_sent' => count($tapsiProducts),

@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Modules\Product\Models\Product;
 use Tests\TestCase;
 
@@ -188,6 +189,7 @@ class TokenikoDirectSyncTest extends TestCase
     public function test_sync_skips_when_another_sync_holds_the_lock(): void
     {
         $product = $this->product('zioto-gold-bar-1gram-995', 'ZGB5-0001-0', 300_000_000);
+        Log::spy();
 
         $lock = Cache::lock('tokeniko:direct-sync', 300);
         $lock->get();
@@ -200,6 +202,7 @@ class TokenikoDirectSyncTest extends TestCase
         $this->assertSame('skipped', $result['status']);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'price' => 300_000_000]);
         $this->assertCount(0, $tapsiRequests);
+        Log::shouldHaveReceived('info')->once()->with('[TokenikoDirectSync] Skipped: another sync job is still active.');
 
         $lock->release();
     }

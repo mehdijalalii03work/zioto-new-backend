@@ -9,6 +9,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class TapsiShopServiceTest extends TestCase
@@ -83,6 +84,7 @@ class TapsiShopServiceTest extends TestCase
     public function test_send_batch_splits_products_into_chunks(): void
     {
         $requests = [];
+        Log::spy();
 
         Http::fake(function (Request $request) use (&$requests) {
             $requests[] = $request;
@@ -107,6 +109,13 @@ class TapsiShopServiceTest extends TestCase
         $this->assertCount(30, $requests[0]->data()['products']);
         $this->assertCount(10, $requests[1]->data()['products']);
         $this->assertNotNull(Cache::store('redis')->get('dashboard:last_successful_tapsi_price_push_at'));
+        Log::shouldHaveReceived('debug')->with('[TapsiShop] Splitting products into batches', [
+            'total' => 40,
+            'chunks' => 2,
+            'chunk_size' => 30,
+        ])->once();
+        Log::shouldHaveReceived('debug')->with('[TapsiShop] Batch synced', ['count' => 30])->once();
+        Log::shouldHaveReceived('debug')->with('[TapsiShop] Batch synced', ['count' => 10])->once();
     }
 
     public function test_send_batch_does_not_record_price_push_when_response_is_not_200(): void

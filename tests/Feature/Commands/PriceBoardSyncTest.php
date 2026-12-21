@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Mockery;
 use Modules\Product\Models\Product;
 use Tests\TestCase;
@@ -78,6 +79,7 @@ class PriceBoardSyncTest extends TestCase
     public function test_dynamic_mode_prices_products_from_board_and_still_pushes_tapsi(): void
     {
         config(['pricing.mode' => 'dynamic']);
+        Log::spy();
 
         $this->fakeBoard();
         $history = Mockery::spy(PriceHistoryService::class);
@@ -112,6 +114,14 @@ class PriceBoardSyncTest extends TestCase
         $this->assertSame(3, $payload[0]['stock']);
 
         $history->shouldHaveReceived('logBoardPrices');
+        Log::shouldHaveReceived('info')->once()->with('[PriceBoard] Sync completed', [
+            'products_updated' => 1,
+            'from_cache' => false,
+            'source' => 'zioto',
+            'tapsi_sent' => 1,
+            'tapsi_success' => true,
+            'tapsi_skipped' => null,
+        ]);
     }
 
     public function test_dynamic_mode_refreshes_tokeniko_cache_when_direct_product_pricing_is_enabled(): void

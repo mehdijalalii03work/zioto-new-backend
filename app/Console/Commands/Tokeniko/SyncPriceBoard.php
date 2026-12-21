@@ -76,6 +76,7 @@ class SyncPriceBoard extends Command
             'from_cache' => ! $fromApi,
             'source' => 'zioto',
             'tapsi_sent' => $tapsi['tapsi_sent'] ?? 0,
+            'tapsi_success' => $tapsi['tapsi_success'] ?? null,
             'tapsi_skipped' => $tapsi['tapsi_skipped'] ?? null,
         ]);
 
