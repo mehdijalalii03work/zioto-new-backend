@@ -27,9 +27,13 @@
                     $categoryTotals[$key]['amount'] += $day['categories'][$key]['amount'];
                 }
             }
-            $visibleDays = $tabbed
-                ? $report->filter(fn ($day) => $day['date'] === $selectedDate)
-                : $report;
+            $selectedCategoryData = $categoryTotals[$selectedCategory] ?? ['quantity' => 0, 'weight' => 0, 'amount' => 0];
+            $selectedCategoryAverage = $selectedCategoryData['quantity'] > 0
+                ? $selectedCategoryData['weight'] / $selectedCategoryData['quantity']
+                : 0;
+            $selectedCategoryPrice = $selectedCategoryData['weight'] > 0
+                ? $selectedCategoryData['amount'] / $selectedCategoryData['weight']
+                : 0;
         @endphp
 
         <section class="dws-report" aria-label="گزارش وزنی و ریالی فروش">
@@ -42,8 +46,8 @@
                     <x-filament::button :href="\App\Filament\Pages\Reports\DuelReport::getUrl()" tag="a" color="gray" icon="heroicon-o-arrows-right-left">
                         دوئل
                     </x-filament::button>
-                    <x-filament::button type="button" color="gray" outlined wire:click="togglePresentation">
-                        {{ $tabbed ? 'نمایش همه روزها' : 'نمایش تب‌بندی' }}
+                    <x-filament::button type="button" :color="$tabbed ? 'primary' : 'gray'" :outlined="! $tabbed" wire:click="togglePresentation">
+                        {{ $tabbed ? 'نمایش ردیفی' : 'نمایش تب‌بندی' }}
                     </x-filament::button>
                 </div>
             </header>
@@ -56,14 +60,16 @@
             </div>
 
             @if($tabbed && $report->isNotEmpty())
-                <nav class="dws-tabs" aria-label="انتخاب روز">
-                    @foreach($report as $day)
+                <nav class="dws-tabs" role="group" aria-label="انتخاب گروه کالا">
+                    @foreach($categories as $key => $category)
                         <button
                             type="button"
-                            wire:click="selectDate('{{ $day['date'] }}')"
-                            @class(['dws-tab', 'is-active' => $selectedDate === $day['date']])
+                            wire:click="selectCategory('{{ $key }}')"
+                            class="dws-tab {{ $category['class'] }} {{ $selectedCategory === $key ? 'is-active' : '' }}"
+                            aria-pressed="{{ $selectedCategory === $key ? 'true' : 'false' }}"
+                            aria-controls="dws-category-report"
                         >
-                            {{ \Morilog\Jalali\Jalalian::fromCarbon(\Illuminate\Support\Carbon::parse($day['date']))->format('Y/m/d') }}
+                            <span class="dws-dot {{ $category['class'] }}" aria-hidden="true"></span>{{ $category['label'] }}
                         </button>
                     @endforeach
                 </nav>
@@ -72,6 +78,53 @@
             @if($report->isEmpty())
                 <div class="dws-empty">در این بازه فروشی ثبت نشده است.</div>
             @else
+                @if($tabbed)
+                    <section id="dws-category-report" aria-labelledby="dws-current-category-title">
+                        <div class="dws-current-title {{ $categories[$selectedCategory]['class'] }}">
+                            <strong id="dws-current-category-title">گزارش {{ $categories[$selectedCategory]['label'] }}</strong>
+                            <span>جمع این گروه: <bdi dir="ltr">{{ number_format($selectedCategoryData['amount']) }}</bdi> ریال</span>
+                        </div>
+                        <div class="dws-table-wrap">
+                            <table class="dws-table dws-tab-table">
+                                <thead>
+                                    <tr>
+                                        <th>تاریخ شمسی</th>
+                                        <th>تعداد</th>
+                                        <th>وزن <small>گرم</small></th>
+                                        <th>وزن / قلم <small>گرم</small></th>
+                                        <th>مبلغ فروش <small>ریال</small></th>
+                                        <th>فروش / گرم <small>ریال</small></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($report as $day)
+                                        @php
+                                            $categoryData = $day['categories'][$selectedCategory];
+                                        @endphp
+                                        <tr>
+                                            <th scope="row" class="dws-tab-date">{{ \Morilog\Jalali\Jalalian::fromCarbon(\Illuminate\Support\Carbon::parse($day['date']))->format('Y/m/d') }}</th>
+                                            <td><bdi dir="ltr">{{ number_format($categoryData['quantity']) }}</bdi></td>
+                                            <td><bdi dir="ltr">{{ number_format($categoryData['weight'], 3) }}</bdi></td>
+                                            <td><bdi dir="ltr">{{ number_format($categoryData['average_weight'], 3) }}</bdi></td>
+                                            <td class="dws-money"><bdi dir="ltr">{{ number_format($categoryData['amount']) }}</bdi></td>
+                                            <td class="dws-price"><bdi dir="ltr">{{ number_format($categoryData['price_per_gram']) }}</bdi></td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <th scope="row" class="dws-tab-date">جمع بازه</th>
+                                        <td><bdi dir="ltr">{{ number_format($selectedCategoryData['quantity']) }}</bdi></td>
+                                        <td><bdi dir="ltr">{{ number_format($selectedCategoryData['weight'], 3) }}</bdi></td>
+                                        <td><bdi dir="ltr">{{ number_format($selectedCategoryAverage, 3) }}</bdi></td>
+                                        <td class="dws-money"><bdi dir="ltr">{{ number_format($selectedCategoryData['amount']) }}</bdi></td>
+                                        <td class="dws-price"><bdi dir="ltr">{{ number_format($selectedCategoryPrice) }}</bdi></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </section>
+                @else
                 <div class="dws-table-wrap">
                     <table class="dws-table">
                         <thead>
@@ -85,7 +138,7 @@
                                 <th>فروش / گرم <small>ریال</small></th>
                             </tr>
                         </thead>
-                        @foreach($visibleDays as $day)
+                        @foreach($report as $day)
                             <tbody>
                                 @foreach($categories as $key => $category)
                                     @php
@@ -140,6 +193,7 @@
                         </tfoot>
                     </table>
                 </div>
+                @endif
             @endif
         </section>
 
@@ -150,9 +204,25 @@
             .dws-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
             .dws-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; padding: .8rem 1.25rem; border-bottom: 1px solid #cfe4d8; background: #edf7f1; color: #17613e; }
             .dws-units { margin-inline-start: auto; color: #756b5b; }
-            .dws-tabs { display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid #e8dfcf; }
-            .dws-tab { border: 1px solid #dfccaa; border-radius: 8px; background: #fff; padding: .4rem .8rem; color: #514a3e; }
-            .dws-tab.is-active { border-color: #87672c; background: #87672c; color: #fff; }
+            .dws-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid #e8dfcf; background: #faf8f3; }
+            .dws-tabs .dws-tab { display: flex; flex: 1 1 180px; align-items: center; justify-content: center; gap: .5rem; border: 0; border-bottom: 3px solid transparent; background: transparent; padding: .85rem .75rem; color: #756b5b; }
+            .dws-tabs .dws-tab.dws-gold, .dws-tabs .dws-tab.dws-jewelry, .dws-tabs .dws-tab.dws-plaque, .dws-tabs .dws-tab.dws-silver { background: transparent; }
+            .dws-tabs .dws-tab.is-active { background: #fff6e8; color: #202a28; font-weight: 700; }
+            .dws-tabs .dws-tab.is-active.dws-gold { border-bottom-color: #ff9f00; }
+            .dws-tabs .dws-tab.is-active.dws-jewelry { border-bottom-color: #e8d900; }
+            .dws-tabs .dws-tab.is-active.dws-plaque { border-bottom-color: #dfccaa; }
+            .dws-tabs .dws-tab.is-active.dws-silver { border-bottom-color: #bda77c; }
+            .dws-dot { width: .65rem; height: .65rem; flex: 0 0 .65rem; border-radius: 3px; }
+            .dws-dot.dws-gold { background: #ff9f00; }
+            .dws-dot.dws-jewelry { background: #e8d900; }
+            .dws-dot.dws-plaque { background: #dfccaa; }
+            .dws-dot.dws-silver { background: #bda77c; }
+            .dws-current-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem 1rem; color: #514a3e; background: #fff8ec; }
+            .dws-current-title.dws-gold { border-inline-start: 4px solid #ff9f00; }
+            .dws-current-title.dws-jewelry { border-inline-start: 4px solid #e8d900; }
+            .dws-current-title.dws-plaque { border-inline-start: 4px solid #dfccaa; }
+            .dws-current-title.dws-silver { border-inline-start: 4px solid #bda77c; }
+            .dws-tab-date { width: 150px; background: #faf8f3; }
             .dws-table-wrap { width: 100%; overflow-x: auto; }
             .dws-table { width: 100%; min-width: 860px; border-collapse: collapse; text-align: center; font-size: .92rem; }
             .dws-table th, .dws-table td { padding: .45rem .45rem; border-bottom: 1px solid #f0e9de; }
@@ -180,6 +250,7 @@
                 .dws-header { align-items: flex-start; flex-direction: column; }
                 .dws-summary { gap: .6rem 1rem; }
                 .dws-units { margin-inline-start: 0; }
+                .dws-current-title { align-items: flex-start; flex-direction: column; }
             }
         </style>
     @endif
