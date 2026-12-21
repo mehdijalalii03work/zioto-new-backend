@@ -101,7 +101,8 @@ class TapsiOrderProjector
                 ]);
             }
 
-            if (in_array($order->status, ['confirmed', 'completed'], true)
+            if ($isNew
+                && in_array($order->status, ['confirmed', 'completed'], true)
                 && $seenItemIds !== []
                 && ! $order->rahkaran_invoice_id
                 && $order->rahkaran_sync_status !== 'success'

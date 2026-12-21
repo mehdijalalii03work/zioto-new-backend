@@ -12,6 +12,7 @@ use App\Models\UserAddress;
 use App\Services\RahkaranInvoiceService;
 use App\Services\RahkaranService;
 use App\Services\TapsiOrderProjector;
+درuse App\Support\Platform;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -149,6 +150,7 @@ class RahkaranInvoiceTest extends TestCase
 
         $this->assertTrue($result['success'], $result['message']);
         $this->assertSame($expectedDate, $order->rahkaranInvoices()->sole()->payload['date']);
+        $this->travelBack();
     }
 
     public function test_silver_invoice_excludes_tax_already_included_in_the_order_price(): void
@@ -513,5 +515,27 @@ class RahkaranInvoiceTest extends TestCase
         $this->assertSame('completed', $order->status);
         $this->assertSame(1, $order->items()->count());
         Bus::assertDispatched(SyncRahkaranInvoice::class, fn ($job) => $job->orderId === $order->id && $job->afterCommit);
+    }
+
+    public function test_existing_tapsi_order_import_does_not_dispatch_rahkaran_invoice(): void
+    {
+        $this->enableInvoicing();
+        Bus::fake([SyncRahkaranInvoice::class]);
+        $existingOrder = Order::withoutTenantScope()->create([
+            'platform' => Platform::TAPSI,
+            'order_number' => 'T-101',
+            'status' => 'completed',
+            'total_amount' => 100,
+            'payment_status' => 'paid',
+            'tapsi_order_id' => 'T-101',
+        ]);
+
+        $projectedOrder = app(TapsiOrderProjector::class)->apply(
+            ['id' => 'T-101', 'stateCode' => '9', 'finalPrice' => 100],
+            ['data' => ['items' => [['orderItemId' => 'item-1', 'name' => 'Gold', 'price' => 100]]]],
+        );
+
+        $this->assertSame($existingOrder->id, $projectedOrder->id);
+        Bus::assertNotDispatched(SyncRahkaranInvoice::class);
     }
 }
