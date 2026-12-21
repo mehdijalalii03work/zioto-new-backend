@@ -146,6 +146,15 @@ class RahkaranService
         return $customerId ? (int) $customerId : null;
     }
 
+    /** @param list<int> $salesOfficeIds */
+    public function updateCustomerSalesOffices(int $customerId, array $salesOfficeIds): void
+    {
+        $this->post($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/UpdateCustomer'), [
+            'ID' => $customerId,
+            'SalesOfficeIDs' => array_values(array_unique($salesOfficeIds)),
+        ])->throw();
+    }
+
     public function findOrCreateCustomerByNationalId(string $nationalId, array $customer): int
     {
         $nationalId = $this->normalizeNationalId($nationalId);

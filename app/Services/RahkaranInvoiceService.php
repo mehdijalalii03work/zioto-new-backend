@@ -410,6 +410,12 @@ class RahkaranInvoiceService
 
         $customerId = $this->rahkaran->findCustomerIdByNationalId($nationalId);
         if ($customerId !== null) {
+            $salesOfficeIds = $this->salesOfficeIdsForNewCustomer();
+            if ($salesOfficeIds === []) {
+                throw new RuntimeException('شناسه مراکز فروش راهکاران برای به‌روزرسانی مشتری تنظیم نشده است.');
+            }
+            $this->rahkaran->updateCustomerSalesOffices($customerId, $salesOfficeIds);
+
             return $customerId;
         }
 
