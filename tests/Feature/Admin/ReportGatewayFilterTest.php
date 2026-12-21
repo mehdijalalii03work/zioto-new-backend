@@ -3,8 +3,8 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\Role;
+use App\Filament\Pages\Reports\LaborInvoicesReport;
 use App\Filament\Pages\Reports\TotalInvoiceReport;
-use App\Filament\Pages\Reports\WeightSalesReport;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
@@ -82,7 +82,7 @@ class ReportGatewayFilterTest extends TestCase
             ->assertSet('gateway', null);
 
         Livewire::actingAs($admin, 'web')
-            ->test(WeightSalesReport::class)
+            ->test(LaborInvoicesReport::class)
             ->assertSee('درگاه پرداخت')
             ->assertSet('gateway', null)
             ->call('loadReport')
@@ -173,13 +173,13 @@ class ReportGatewayFilterTest extends TestCase
         $this->assertCount(0, $report);
     }
 
-    public function test_weight_sales_report_filters_orders_by_selected_gateway(): void
+    public function test_labor_invoices_report_filters_orders_by_selected_gateway(): void
     {
         $this->completedOrderWithGateway('parsian', 100000);
         $this->completedOrderWithGateway('smartis', 250000);
 
         $report = Livewire::actingAs($this->admin(), 'web')
-            ->test(WeightSalesReport::class)
+            ->test(LaborInvoicesReport::class)
             ->set('gateway', 'smartis')
             ->call('loadReport')
             ->get('report');
@@ -188,13 +188,13 @@ class ReportGatewayFilterTest extends TestCase
         $this->assertSame(250000, (int) $report[0]['total_rial']);
     }
 
-    public function test_weight_sales_report_includes_every_gateway_by_default(): void
+    public function test_labor_invoices_report_includes_every_gateway_by_default(): void
     {
         $this->completedOrderWithGateway('parsian', 100000);
         $this->completedOrderWithGateway('smartis', 250000);
 
         $report = Livewire::actingAs($this->admin(), 'web')
-            ->test(WeightSalesReport::class)
+            ->test(LaborInvoicesReport::class)
             ->call('loadReport')
             ->get('report');
 
@@ -202,14 +202,14 @@ class ReportGatewayFilterTest extends TestCase
         $this->assertSame(350000, (int) $report[0]['total_rial']);
     }
 
-    public function test_weight_sales_report_excludes_tapsi_shop_orders(): void
+    public function test_labor_invoices_report_excludes_tapsi_shop_orders(): void
     {
         $this->completedOrderWithGateway('parsian', 100000);
         $tapsiOrder = $this->completedOrderWithGateway('parsian', 250000);
         $tapsiOrder->update(['platform' => 'tapsi']);
 
         $report = Livewire::actingAs($this->admin(), 'web')
-            ->test(WeightSalesReport::class)
+            ->test(LaborInvoicesReport::class)
             ->call('loadReport')
             ->get('report');
 

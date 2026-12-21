@@ -16,11 +16,11 @@ use Illuminate\Support\Collection;
 use Modules\Order\Models\Order;
 use Morilog\Jalali\Jalalian;
 
-class WeightSalesReport extends Page
+class LaborInvoicesReport extends Page
 {
-    protected static ?string $slug = 'reports/weight-sales-report';
+    protected static ?string $slug = 'reports/labor-and-invoices-report';
 
-    protected static ?string $title = 'گزارش وزنی و ریالی فروش';
+    protected static ?string $title = 'گزارش اجرت و فاکتورها';
 
     protected string $view = 'filament.pages.reports.weight-sales-report';
 
@@ -36,7 +36,7 @@ class WeightSalesReport extends Page
 
     public static function getNavigationLabel(): string
     {
-        return 'وزنی و ریالی فروش';
+        return 'گزارش اجرت و فاکتورها';
     }
 
     public static function getNavigationGroup(): string|\UnitEnum|null

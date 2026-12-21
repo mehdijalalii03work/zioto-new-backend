@@ -13,7 +13,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\Collection;
 use Modules\Order\Models\Order;
 
-class DuelReport extends WeightSalesReport
+class DuelReport extends LaborInvoicesReport
 {
     protected static ?string $slug = 'reports/duel';
 

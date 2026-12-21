@@ -3,7 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\Role;
-use App\Filament\Pages\Reports\WeightSalesReport;
+use App\Filament\Pages\Reports\LaborInvoicesReport;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
@@ -13,7 +13,7 @@ use Modules\Order\Models\Order;
 use Modules\Product\Models\Product;
 use Tests\TestCase;
 
-class WeightSalesReportTest extends TestCase
+class LaborInvoicesReportTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -27,6 +27,8 @@ class WeightSalesReportTest extends TestCase
 
     public function test_report_includes_item_labor_cost_in_daily_total_and_green_column(): void
     {
+        $this->assertSame('گزارش اجرت و فاکتورها', LaborInvoicesReport::getNavigationLabel());
+
         $user = User::factory()->create()->assignRole(Role::Admin->value);
         $product = Product::create([
             'name' => 'شمش طلا',
@@ -51,7 +53,7 @@ class WeightSalesReportTest extends TestCase
         ]);
 
         $component = Livewire::actingAs($user, 'web')
-            ->test(WeightSalesReport::class)
+            ->test(LaborInvoicesReport::class)
             ->call('loadReport')
             ->assertSee('اجرت (ریال)')
             ->assertSee('200,000')
@@ -83,7 +85,7 @@ class WeightSalesReportTest extends TestCase
         ]);
 
         $component = Livewire::actingAs(User::factory()->create()->assignRole(Role::Admin->value), 'web')
-            ->test(WeightSalesReport::class)
+            ->test(LaborInvoicesReport::class)
             ->call('loadReport')
             ->assertSee('مبلغ نهایی سفارش‌ها (ریال)');
 
