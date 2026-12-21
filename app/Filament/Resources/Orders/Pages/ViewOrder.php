@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Orders\Pages;
 
 use App\Enums\Permission;
 use App\Filament\Resources\Orders\OrderResource;
+use App\Filament\Resources\Users\UserResource;
 use App\Models\OrderShipping;
 use App\Models\RahkaranInvoice;
 use App\Models\ShippingMethod;
@@ -74,7 +75,11 @@ class ViewOrder extends ViewRecord
                                                     ->label('مشتری')
                                                     ->placeholder('—')
                                                     ->state(fn (Order $record): ?string => $record->user?->name
-                                                        ?: $this->orderNoteValue($record, 'customer_name')),
+                                                        ?: $this->orderNoteValue($record, 'customer_name'))
+                                                    ->url(fn (Order $record): ?string => $record->user
+                                                        ? UserResource::getUrl('view', ['record' => $record->user])
+                                                        : null)
+                                                    ->openUrlInNewTab(),
 
                                                 TextEntry::make('status')
                                                     ->label('وضعیت')
