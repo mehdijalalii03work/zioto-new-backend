@@ -152,7 +152,14 @@ class RahkaranService
         $url = $this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/UpdateCustomer');
         $response = $this->post($url, [
             'ID' => $customerId,
-            'SalesOfficeIDs' => array_values(array_unique($salesOfficeIds)),
+            'SalesOfficeIDs' => array_map(
+                fn (int $salesOfficeId): array => [
+                    'Action' => 1,
+                    'NewValue' => $salesOfficeId,
+                    'OldValue' => null,
+                ],
+                array_values(array_unique($salesOfficeIds)),
+            ),
         ]);
 
         Log::channel('rahkaran')->info('Rahkaran customer sales offices update response', [

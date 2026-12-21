@@ -77,6 +77,25 @@ class RahkaranServiceTest extends TestCase
             && $request['MasterEntityID'] === 30567);
     }
 
+    public function test_customer_sales_offices_are_sent_as_modifiable_values(): void
+    {
+        Http::preventStrayRequests();
+        Cache::put('rahkaran:session-cookies', ['sg-auth-sg' => 'test-session']);
+        $url = self::BASE_URL.'/Sales/PartyManagement/Services/PartyManagementService.svc/UpdateCustomer';
+        Http::fake([$url => Http::response([], 200)]);
+
+        app(RahkaranService::class)->updateCustomerSalesOffices(171538, [4, 5]);
+
+        Http::assertSent(fn (Request $request): bool => $request->url() === $url
+            && $request->data() === [
+                'ID' => 171538,
+                'SalesOfficeIDs' => [
+                    ['Action' => 1, 'NewValue' => 4, 'OldValue' => null],
+                    ['Action' => 1, 'NewValue' => 5, 'OldValue' => null],
+                ],
+            ]);
+    }
+
     public function test_first_customer_address_is_created_as_default_for_shipping_and_billing(): void
     {
         Http::preventStrayRequests();
