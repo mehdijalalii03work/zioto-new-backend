@@ -3,9 +3,11 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Enums\Permission;
+use App\Support\Platform as PlatformSupport;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -30,6 +32,8 @@ class ProductSalesReport extends Page
     public ?string $dateFrom = null;
 
     public ?string $dateTo = null;
+
+    public ?string $platform = null;
 
     public int $periodOffset = 0;
 
@@ -105,8 +109,8 @@ class ProductSalesReport extends Page
     {
         return $schema
             ->components([
-                Section::make('بازه زمانی')
-                    ->icon('heroicon-o-calendar-days')
+                Section::make('فیلترها')
+                    ->icon('heroicon-o-funnel')
                     ->schema([
                         Radio::make('dateRange')
                             ->label('بازه زمانی')
@@ -135,6 +139,16 @@ class ProductSalesReport extends Page
                                     ->jalali()
                                     ->displayFormat('Y/m/d'),
                             ] : []),
+
+                        Select::make('platform')
+                            ->label('پلتفرم')
+                            ->options([
+                                PlatformSupport::MAIN => 'زیوتو',
+                                PlatformSupport::TAPSI => 'تپسی‌شاپ',
+                                PlatformSupport::NOPAY => 'نوپی',
+                            ])
+                            ->placeholder('همه پلتفرم‌ها')
+                            ->native(false),
                     ]),
             ]);
     }
@@ -436,6 +450,10 @@ class ProductSalesReport extends Page
     {
         $query->whereIn('status', ['completed', 'confirmed'])
             ->whereDoesntHave('items.product', static fn (Builder $query): Builder => $query->where('slug', 'test'));
+
+        if (filled($this->platform)) {
+            $query->where('platform', $this->platform);
+        }
 
         if ($from !== null) {
             $query->whereDate('created_at', '>=', $from);
