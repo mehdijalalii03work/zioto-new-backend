@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\RahkaranService;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Modules\Order\Models\Order;
+use Throwable;
+
+#[Signature('rahkaran:add-sales-office-one {--apply : افزودن مرکز فروش ۱ به مشتریان} {--limit= : محدود کردن تعداد برای اجرای آزمایشی}')]
+#[Description('افزودن مرکز فروش ۱ به مشتریان ثبت‌شده در سفارش‌های سایت')]
+class RahkaranAddSalesOfficeOne extends Command
+{
+    public function handle(RahkaranService $rahkaran): int
+    {
+        $customerIds = Order::withoutTenantScope()
+            ->whereNotNull('rahkaran_customer_id')
+            ->distinct()
+            ->orderBy('rahkaran_customer_id')
+            ->pluck('rahkaran_customer_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+        $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($limit !== false) {
+            $customerIds = array_slice($customerIds, 0, $limit);
+        }
+
+        if (! $this->option('apply')) {
+            $this->info('پیش‌نمایش: '.count($customerIds).' مشتری دارای سفارش راهکاران پیدا شد.');
+            $this->info('برای اعمال تغییر، گزینهٔ --apply را اضافه کنید.');
+
+            return self::SUCCESS;
+        }
+
+        $updated = 0;
+        $failed = 0;
+        foreach ($customerIds as $customerId) {
+            try {
+                $rahkaran->updateCustomerSalesOffices($customerId, [1]);
+                $updated++;
+                $this->line("مشتری {$customerId}: بررسی شد.");
+            } catch (Throwable $exception) {
+                $failed++;
+                $this->warn("مشتری {$customerId}: ناموفق — {$exception->getMessage()}");
+            }
+        }
+
+        $this->info("موفق: {$updated}، ناموفق: {$failed}");
+
+        return $failed === 0 ? self::SUCCESS : self::FAILURE;
+    }
+}
