@@ -95,4 +95,49 @@ class LaborInvoicesReportTest extends TestCase
         $this->assertSame(1140000, (int) $row['total_rial']);
         $this->assertSame(1000000, (int) $row['bar_rial']);
     }
+
+    public function test_labor_invoice_report_filters_by_platform_and_defaults_to_all_platforms(): void
+    {
+        $this->createOrder('main', 'پلتفرم زیوتو', 100000);
+        $this->createOrder('tapsi', 'پلتفرم تپسی', 250000);
+
+        $component = Livewire::actingAs(User::factory()->create()->assignRole(Role::Admin->value), 'web')
+            ->test(LaborInvoicesReport::class)
+            ->assertSee('پلتفرم')
+            ->assertSet('platform', 'all')
+            ->call('loadReport');
+
+        $this->assertSame(350000, (int) $component->get('report')->sum('total_rial'));
+
+        $component->set('platform', 'tapsi')->call('loadReport');
+
+        $this->assertSame(250000, (int) $component->get('report')->sum('total_rial'));
+    }
+
+    private function createOrder(string $platform, string $productName, int $amount): void
+    {
+        $order = Order::factory()->create([
+            'platform' => $platform,
+            'status' => 'completed',
+            'total_amount' => $amount,
+        ]);
+
+        $product = Product::create([
+            'name' => $productName,
+            'slug' => 'labor-platform-'.uniqid(),
+            'price' => $amount,
+            'stock_quantity' => 1,
+            'metal_type' => 'gold',
+            'form' => 'shammesh',
+            'weight' => 1,
+        ]);
+
+        $order->items()->create([
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'product_price' => $amount,
+            'quantity' => 1,
+            'subtotal' => $amount,
+        ]);
+    }
 }

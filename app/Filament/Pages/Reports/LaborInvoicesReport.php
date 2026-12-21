@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Enums\Permission;
 use App\Services\Pricing\DynamicPriceService;
+use App\Support\Platform as PlatformSupport;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
 use Filament\Pages\Page;
@@ -55,6 +56,8 @@ class LaborInvoicesReport extends Page
 
     public ?string $dateTo = null;
 
+    public string $platform = 'all';
+
     /** @var Collection<int, array{date: string, total_rial: float, total_items: int, labor_rial: float, bar_count: int, bar_weight: float, bar_avg_weight: float, bar_rial: float, bar_price: float, gold750_count: int, gold750_weight: float, gold750_avg_weight: float, gold750_rial: float, gold750_price: float, silver_count: int, silver_weight: float, silver_avg_weight: float, silver_rial: float, silver_price: float}> */
     public $report;
 
@@ -67,42 +70,58 @@ class LaborInvoicesReport extends Page
 
     public function form(Schema $schema): Schema
     {
+        $filters = [
+            Radio::make('dateRange')
+                ->label('بازه زمانی')
+                ->hiddenLabel()
+                ->options([
+                    'all' => 'همه',
+                    'today' => 'امروز',
+                    'week' => 'هفته جاری',
+                    'month' => 'ماه جاری',
+                    'year' => 'سال جاری',
+                    'custom' => 'سفارشی',
+                ])
+                ->live()
+                ->default('all')
+                ->inline(),
+
+            Grid::make(2)
+                ->schema(fn (Get $get): array => $get('dateRange') === 'custom' ? [
+                    DatePicker::make('dateFrom')
+                        ->label('از تاریخ')
+                        ->native(false)
+                        ->jalali()
+                        ->displayFormat('Y/m/d'),
+                    DatePicker::make('dateTo')
+                        ->label('تا تاریخ')
+                        ->native(false)
+                        ->jalali()
+                        ->displayFormat('Y/m/d'),
+                ] : []),
+        ];
+
+        if ($this::class === self::class) {
+            $filters[] = Radio::make('platform')
+                ->label('پلتفرم')
+                ->hiddenLabel()
+                ->options([
+                    'all' => 'همه پلتفرم‌ها',
+                    PlatformSupport::MAIN => 'زیوتو',
+                    PlatformSupport::TAPSI => 'تپسی‌شاپ',
+                    PlatformSupport::NOPAY => 'نوپی',
+                ])
+                ->inline()
+                ->default('all');
+        }
+
         return $schema
             ->components([
                 Section::make('فیلترها')
                     ->icon('heroicon-o-calendar-days')
                     ->compact()
                     ->dense()
-                    ->schema([
-                        Radio::make('dateRange')
-                            ->label('بازه زمانی')
-                            ->hiddenLabel()
-                            ->options([
-                                'all' => 'همه',
-                                'today' => 'امروز',
-                                'week' => 'هفته جاری',
-                                'month' => 'ماه جاری',
-                                'year' => 'سال جاری',
-                                'custom' => 'سفارشی',
-                            ])
-                            ->live()
-                            ->default('all')
-                            ->inline(),
-
-                        Grid::make(2)
-                            ->schema(fn (Get $get): array => $get('dateRange') === 'custom' ? [
-                                DatePicker::make('dateFrom')
-                                    ->label('از تاریخ')
-                                    ->native(false)
-                                    ->jalali()
-                                    ->displayFormat('Y/m/d'),
-                                DatePicker::make('dateTo')
-                                    ->label('تا تاریخ')
-                                    ->native(false)
-                                    ->jalali()
-                                    ->displayFormat('Y/m/d'),
-                            ] : []),
-                    ]),
+                    ->schema($filters),
             ]);
     }
 
@@ -112,11 +131,14 @@ class LaborInvoicesReport extends Page
 
         [$gregorianFrom, $gregorianTo] = $this->resolveDateRange();
 
-        $query = Order::query()
-            ->where('platform', 'main')
+        $query = Order::withoutTenantScope()
             ->whereIn('status', ['completed', 'confirmed'])
             ->whereDoesntHave('items.product', static fn ($q) => $q->where('slug', 'test'))
             ->with(['items.product']);
+
+        if ($this->platform !== 'all') {
+            $query->where('platform', $this->platform);
+        }
 
         if ($gregorianFrom) {
             $query->whereDate('created_at', '>=', $gregorianFrom);
