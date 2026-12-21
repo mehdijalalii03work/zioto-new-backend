@@ -154,8 +154,8 @@
             .dws-tab { border: 1px solid #dfccaa; border-radius: 8px; background: #fff; padding: .4rem .8rem; color: #514a3e; }
             .dws-tab.is-active { border-color: #87672c; background: #87672c; color: #fff; }
             .dws-table-wrap { width: 100%; overflow-x: auto; }
-            .dws-table { width: 100%; min-width: 860px; border-collapse: collapse; text-align: center; }
-            .dws-table th, .dws-table td { padding: .65rem .55rem; border-bottom: 1px solid #f0e9de; }
+            .dws-table { width: 100%; min-width: 860px; border-collapse: collapse; text-align: center; font-size: .92rem; }
+            .dws-table th, .dws-table td { padding: .45rem .45rem; border-bottom: 1px solid #f0e9de; }
             .dws-table thead th { background: #f5f0e6; color: #202a28; font-weight: 700; }
             .dws-table th small { display: block; color: #756b5b; font-size: .75rem; font-weight: 400; }
             .dws-day-cell { width: 190px; min-width: 170px; border-inline-start: 1px solid #e8dfcf; background: #faf8f3; }
@@ -165,7 +165,7 @@
             .dws-day-amount { margin-top: .15rem; color: #17613e; }
             .dws-day-count { margin-top: .4rem; color: #756b5b; font-weight: 400; }
             .dws-group-cell { width: 160px; }
-            .dws-group-tag { display: block; border-radius: 7px; padding: .45rem .65rem; font-weight: 700; }
+            .dws-group-tag { display: block; border-radius: 7px; padding: .32rem .55rem; font-size: .92rem; font-weight: 700; }
             .dws-gold { background: #ff9f00; color: #202a28; }
             .dws-jewelry { background: #fff200; color: #202a28; }
             .dws-plaque { background: #f5f0e6; color: #202a28; }
