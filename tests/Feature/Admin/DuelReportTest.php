@@ -32,7 +32,7 @@ class DuelReportTest extends TestCase
         $this->assertSame('heroicon-o-arrows-right-left', DuelReport::getNavigationIcon());
     }
 
-    public function test_duel_report_separates_parsian_sadad_site_tapsi_and_installment_orders(): void
+    public function test_duel_report_separates_main_platform_orders_and_tapsi_shop_orders(): void
     {
         $this->createOrder('main', 'parsian', 100000);
         $this->createOrder('main', 'sadad', 150000);
@@ -123,18 +123,19 @@ class DuelReportTest extends TestCase
         $this->assertSame(1000000, (int) $row['bar_rial']);
     }
 
-    public function test_pending_tapsi_orders_are_included_but_pending_site_orders_are_not(): void
+    public function test_duel_report_includes_pending_tapsi_but_excludes_pending_and_other_platform_site_orders(): void
     {
         $this->createOrder('tapsi', 'parsian', 600000, 'pending', '4');
         $this->createOrder('main', 'parsian', 700000, 'pending');
+        $this->createOrder('partner', 'parsian', 800000);
 
         $reports = Livewire::actingAs(User::factory()->create()->assignRole(Role::Admin->value), 'web')
             ->test(DuelReport::class)
             ->call('loadReport')
             ->get('reports');
 
-        $this->assertSame(600000, (int) $reports['tapsi']->first()['total_rial']);
         $this->assertCount(0, $reports['site']);
+        $this->assertSame(600000, (int) $reports['tapsi']->first()['total_rial']);
     }
 
     private function createOrder(string $platform, string $gateway, int $amount, string $status = 'completed', ?string $tapsiStatus = null): Order

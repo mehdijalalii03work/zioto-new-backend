@@ -101,11 +101,13 @@ class DuelReport extends WeightSalesReport
 
         $query = Order::withoutTenantScope()
             ->where(static function ($query): void {
-                $query->whereIn('status', ['completed', 'confirmed'])
-                    ->orWhere(static function ($query): void {
-                        $query->where('platform', Platform::TAPSI)
-                            ->where('status', 'pending');
-                    });
+                $query->where(static function ($query): void {
+                    $query->where('platform', Platform::MAIN)
+                        ->whereIn('status', ['completed', 'confirmed']);
+                })->orWhere(static function ($query): void {
+                    $query->where('platform', Platform::TAPSI)
+                        ->whereIn('status', ['completed', 'confirmed', 'pending']);
+                });
             })
             ->whereDoesntHave('items.product', static fn ($query) => $query->where('slug', 'test'))
             ->with(['items.product', 'payments']);
@@ -123,7 +125,6 @@ class DuelReport extends WeightSalesReport
             ?: (Setting::getValue('tapsi_duel_backfill_complete') === '1'
                 ? 'آخرین همگام‌سازی: '.(Setting::getValue('tapsi_duel_last_success_at') ?: 'نامشخص')
                 : 'واردسازی سوابق تپسی‌شاپ هنوز کامل نشده است.');
-
         $cashOrders = $orders->filter(
             static fn (Order $order): bool => $order->platform === Platform::MAIN
                 && ($order->payments->contains('gateway', 'parsian')
@@ -141,11 +142,11 @@ class DuelReport extends WeightSalesReport
             )),
             'site' => $this->buildReportRows($cashOrders),
             'digipay' => $this->buildReportRows($orders->filter(
-                static fn (Order $order): bool => $order->platform !== Platform::TAPSI
+                static fn (Order $order): bool => $order->platform === Platform::MAIN
                     && $order->payments->contains('gateway', 'digipay'),
             )),
             'smartis' => $this->buildReportRows($orders->filter(
-                static fn (Order $order): bool => $order->platform !== Platform::TAPSI
+                static fn (Order $order): bool => $order->platform === Platform::MAIN
                     && $order->payments->contains('gateway', 'smartis'),
             )),
             'tapsi' => $this->buildReportRows($orders->filter(

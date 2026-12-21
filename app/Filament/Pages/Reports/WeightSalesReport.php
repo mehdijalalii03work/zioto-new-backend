@@ -110,7 +110,7 @@ class WeightSalesReport extends Page
         [$gregorianFrom, $gregorianTo] = $this->resolveDateRange();
 
         $query = Order::query()
-            ->where('platform', '!=', 'tapsi')
+            ->where('platform', 'main')
             ->whereIn('status', ['completed', 'confirmed'])
             ->whereDoesntHave('items.product', static fn ($q) => $q->where('slug', 'test'))
             ->with(['items.product']);
