@@ -43,6 +43,8 @@ class DailyWeightSalesReportTest extends TestCase
         $component = Livewire::actingAs(User::factory()->create()->assignRole(Role::Admin->value), 'web')
             ->test(DailyWeightSalesReport::class)
             ->assertSee('فیلترها')
+            ->assertSee('پلتفرم')
+            ->assertSet('platform', 'all')
             ->call('loadReport');
 
         $component->assertSee('گزارش روزانه؛ شمش طلا، زیورآلات، پلاک و نقره');
@@ -56,6 +58,14 @@ class DailyWeightSalesReportTest extends TestCase
         $this->assertSame(2, $report[0]['categories']['plaque']['quantity']);
         $this->assertSame(3, $report[0]['categories']['silver']['quantity']);
         $this->assertSame(1000000.0, $component->get('dailySummary')['total_rial']);
+
+        $component->call('togglePresentation')
+            ->assertSee('گزارش شمش طلا')
+            ->assertSee('جمع این گروه');
+
+        $component->call('selectCategory', 'silver')
+            ->assertSee('گزارش نقره')
+            ->assertSee('300,000');
     }
 
     public function test_daily_report_exports_an_excel_file(): void
@@ -68,15 +78,31 @@ class DailyWeightSalesReportTest extends TestCase
             ->assertFileDownloaded();
     }
 
-    private function createSimpleOrder(): void
+    public function test_daily_report_filters_sales_by_platform(): void
+    {
+        $this->createSimpleOrder('main', 100000);
+        $this->createSimpleOrder('tapsi', 250000);
+
+        $component = Livewire::actingAs(User::factory()->create()->assignRole(Role::Admin->value), 'web')
+            ->test(DailyWeightSalesReport::class)
+            ->call('loadReport');
+
+        $this->assertSame(350000, (int) $component->get('report')->sum('total_rial'));
+
+        $component->set('platform', 'tapsi')->call('loadReport');
+
+        $this->assertSame(250000, (int) $component->get('report')->sum('total_rial'));
+    }
+
+    private function createSimpleOrder(string $platform = 'main', int $amount = 100000): void
     {
         $order = Order::factory()->create([
-            'platform' => 'main',
+            'platform' => $platform,
             'status' => 'completed',
-            'total_amount' => 100000,
+            'total_amount' => $amount,
         ]);
 
-        $this->addProductItem($order, 'شمش', 'gold', 'shammesh', 1, 1, 100000);
+        $this->addProductItem($order, 'شمش', 'gold', 'shammesh', 1, 1, $amount);
     }
 
     private function addProductItem(Order $order, string $name, string $metalType, ?string $form, int $quantity, float $weight, int $amount): void

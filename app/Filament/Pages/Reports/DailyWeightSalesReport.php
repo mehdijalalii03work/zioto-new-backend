@@ -4,7 +4,6 @@ namespace App\Filament\Pages\Reports;
 
 use App\Enums\Product\MetalType;
 use App\Enums\Product\ProductShape;
-use App\Support\Platform;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Response;
@@ -49,18 +48,17 @@ class DailyWeightSalesReport extends LaborInvoicesReport
 
     public bool $tabbed = false;
 
-    public ?string $selectedDate = null;
+    public string $selectedCategory = 'gold_bar';
 
     public function togglePresentation(): void
     {
         $this->tabbed = ! $this->tabbed;
-        $this->selectedDate = $this->report->first()['date'] ?? null;
     }
 
-    public function selectDate(string $date): void
+    public function selectCategory(string $category): void
     {
-        if ($this->report->contains(static fn (array $row): bool => $row['date'] === $date)) {
-            $this->selectedDate = $date;
+        if (array_key_exists($category, self::categoryDefinitions())) {
+            $this->selectedCategory = $category;
         }
     }
 
@@ -113,11 +111,14 @@ class DailyWeightSalesReport extends LaborInvoicesReport
 
         [$gregorianFrom, $gregorianTo] = $this->resolveDateRange();
 
-        $query = Order::query()
-            ->where('platform', Platform::MAIN)
+        $query = Order::withoutTenantScope()
             ->whereIn('status', ['completed', 'confirmed'])
             ->whereDoesntHave('items.product', static fn ($query) => $query->where('slug', 'test'))
             ->with(['items.product']);
+
+        if ($this->platform !== 'all') {
+            $query->where('platform', $this->platform);
+        }
 
         if ($gregorianFrom) {
             $query->whereDate('created_at', '>=', $gregorianFrom);
@@ -166,7 +167,6 @@ class DailyWeightSalesReport extends LaborInvoicesReport
             'total_items' => (int) $this->report->sum('total_items'),
             'day_count' => $this->report->count(),
         ];
-        $this->selectedDate = $this->report->first()['date'] ?? null;
     }
 
     /**

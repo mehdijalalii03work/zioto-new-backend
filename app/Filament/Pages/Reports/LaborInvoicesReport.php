@@ -101,7 +101,7 @@ class LaborInvoicesReport extends Page
                 ] : []),
         ];
 
-        if ($this::class === self::class) {
+        if (in_array($this::class, [self::class, DailyWeightSalesReport::class], true)) {
             $filters[] = Radio::make('platform')
                 ->label('پلتفرم')
                 ->hiddenLabel()
