@@ -9,17 +9,29 @@ use Illuminate\Console\Command;
 use Modules\Order\Models\Order;
 use Throwable;
 
-#[Signature('rahkaran:add-sales-office-one {--apply : افزودن مرکز فروش ۱ به مشتریان} {--limit= : محدود کردن تعداد برای اجرای آزمایشی}')]
+#[Signature('rahkaran:add-sales-office-one {--apply : افزودن مرکز فروش ۱ به مشتریان} {--national-code= : محدود کردن اجرا به کد ملی مشخص} {--limit= : محدود کردن تعداد برای اجرای آزمایشی}')]
 #[Description('افزودن مرکز فروش ۱ به مشتریان ثبت‌شده در سفارش‌های سایت')]
 class RahkaranAddSalesOfficeOne extends Command
 {
     public function handle(RahkaranService $rahkaran): int
     {
-        $customerIds = Order::withoutTenantScope()
+        $orders = Order::withoutTenantScope()
             ->whereNotNull('rahkaran_customer_id')
-            ->distinct()
-            ->orderBy('rahkaran_customer_id')
+            ->with('user:id,national_code')
+            ->get(['id', 'rahkaran_customer_id', 'user_id', 'notes']);
+        $nationalCode = trim((string) $this->option('national-code'));
+        if ($nationalCode !== '') {
+            $orders = $orders->filter(function (Order $order) use ($nationalCode): bool {
+                $notes = json_decode((string) $order->notes, true);
+
+                return (string) $order->user?->national_code === $nationalCode
+                    || (string) data_get($notes, 'customer_national_code') === $nationalCode;
+            });
+        }
+        $customerIds = $orders
             ->pluck('rahkaran_customer_id')
+            ->unique()
+            ->sort()
             ->map(fn ($id): int => (int) $id)
             ->all();
         $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
