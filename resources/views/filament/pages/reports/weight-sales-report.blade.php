@@ -98,13 +98,141 @@
                 font-weight: 700;
             }
             table.wsr-table > tfoot.wsr-tfoot-secondary > tr > td.text-start { text-align: left; }
+            .wsr-mobile-report { display: none; }
             @media (max-width: 1280px) {
                 table.wsr-table {
                     min-width: 1450px;
                 }
             }
+            @media (max-width: 767px) {
+                .wsr-desktop-report { display: none; }
+                .wsr-mobile-report {
+                    display: grid;
+                    gap: .85rem;
+                    margin-top: 1.5rem;
+                    color: #212529;
+                }
+                .wsr-mobile-day,
+                .wsr-mobile-total {
+                    overflow: hidden;
+                    border: 1px solid #e8dfcf;
+                    border-radius: .8rem;
+                    background: #fff;
+                    box-shadow: 0 .125rem .25rem rgba(0, 0, 0, .075);
+                }
+                .wsr-mobile-day-header {
+                    display: flex;
+                    align-items: flex-start;
+                    justify-content: space-between;
+                    gap: .75rem;
+                    padding: .8rem;
+                    background: #f7f3eb;
+                }
+                .wsr-mobile-day-header strong,
+                .wsr-mobile-day-header span { display: block; }
+                .wsr-mobile-day-header strong { font-size: .95rem; }
+                .wsr-mobile-day-header span { margin-top: .2rem; color: #756b5b; font-size: .75rem; }
+                .wsr-mobile-total-amount { color: #17613e !important; text-align: left; overflow-wrap: anywhere; }
+                .wsr-mobile-total-amount strong { font-size: .88rem; }
+                .wsr-mobile-section { padding: .7rem .8rem; border-top: 1px solid #eee8dd; }
+                .wsr-mobile-section h3 { margin: 0 0 .55rem; font-size: .84rem; font-weight: 800; }
+                .wsr-mobile-section.gold h3 { color: #9a5b00; }
+                .wsr-mobile-section.gold750 h3 { color: #8a4c10; }
+                .wsr-mobile-section.silver h3 { color: #625e55; }
+                .wsr-mobile-metrics {
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    gap: .55rem .8rem;
+                    margin: 0;
+                }
+                .wsr-mobile-metrics div { min-width: 0; }
+                .wsr-mobile-metrics dt { color: #756b5b; font-size: .7rem; }
+                .wsr-mobile-metrics dd { margin: .12rem 0 0; font-size: .78rem; font-weight: 700; overflow-wrap: anywhere; }
+                .wsr-mobile-total { padding: .8rem; border-top: 3px solid #198754; background: #f0f7f3; }
+                .wsr-mobile-total h3 { margin: 0 0 .65rem; font-size: .9rem; }
+            }
         </style>
-        <div class="table-responsive mt-4 wsr-responsive">
+        <div class="wsr-mobile-report" aria-label="گزارش اجرت و فاکتورها برای موبایل">
+            @foreach($report as $row)
+                <article class="wsr-mobile-day">
+                    <header class="wsr-mobile-day-header">
+                        <div>
+                            <strong>{{ \Morilog\Jalali\Jalalian::fromCarbon(\Illuminate\Support\Carbon::parse($row['date']))->format('Y/m/d') }}</strong>
+                            <span>{{ number_format($row['total_items']) }} قلم</span>
+                        </div>
+                        <div class="wsr-mobile-total-amount">
+                            <span>مبلغ نهایی سفارش‌ها</span>
+                            <strong>{{ number_format($row['total_rial']) }} ریال</strong>
+                        </div>
+                    </header>
+                    <section class="wsr-mobile-section gold">
+                        <h3>شمش طلا</h3>
+                        <dl class="wsr-mobile-metrics">
+                            <div><dt>تعداد</dt><dd>{{ number_format($row['bar_count']) }}</dd></div>
+                            <div><dt>وزن (گرم)</dt><dd>{{ rtrim(rtrim(number_format($row['bar_weight'], 2), '0'), '.') }}</dd></div>
+                            <div><dt>میانگین وزن/قلم</dt><dd>{{ rtrim(rtrim(number_format($row['bar_avg_weight'], 2), '0'), '.') }} گرم</dd></div>
+                            <div><dt>مبلغ فاکتورها</dt><dd>{{ number_format($row['bar_rial']) }} ریال</dd></div>
+                            <div><dt>قیمت روز</dt><dd>{{ number_format($row['bar_price']) }} ریال/گرم</dd></div>
+                        </dl>
+                    </section>
+                    <section class="wsr-mobile-section gold750">
+                        <h3>طلا ۷۵۰</h3>
+                        <dl class="wsr-mobile-metrics">
+                            <div><dt>تعداد</dt><dd>{{ number_format($row['gold750_count']) }}</dd></div>
+                            <div><dt>وزن (گرم)</dt><dd>{{ rtrim(rtrim(number_format($row['gold750_weight'], 2), '0'), '.') }}</dd></div>
+                            <div><dt>میانگین وزن/قلم</dt><dd>{{ rtrim(rtrim(number_format($row['gold750_avg_weight'], 2), '0'), '.') }} گرم</dd></div>
+                            <div><dt>مبلغ فاکتورها</dt><dd>{{ number_format($row['gold750_rial']) }} ریال</dd></div>
+                            <div><dt>قیمت روز</dt><dd>{{ number_format($row['gold750_price']) }} ریال/گرم</dd></div>
+                        </dl>
+                    </section>
+                    <section class="wsr-mobile-section silver">
+                        <h3>نقره</h3>
+                        <dl class="wsr-mobile-metrics">
+                            <div><dt>تعداد</dt><dd>{{ number_format($row['silver_count']) }}</dd></div>
+                            <div><dt>وزن (گرم)</dt><dd>{{ rtrim(rtrim(number_format($row['silver_weight'], 2), '0'), '.') }}</dd></div>
+                            <div><dt>میانگین وزن/قلم</dt><dd>{{ rtrim(rtrim(number_format($row['silver_avg_weight'], 2), '0'), '.') }} گرم</dd></div>
+                            <div><dt>مبلغ فاکتورها</dt><dd>{{ number_format($row['silver_rial']) }} ریال</dd></div>
+                            <div><dt>قیمت روز</dt><dd>{{ number_format($row['silver_price']) }} ریال/گرم</dd></div>
+                        </dl>
+                    </section>
+                    <section class="wsr-mobile-section">
+                        <dl class="wsr-mobile-metrics">
+                            <div><dt>اجرت</dt><dd>{{ number_format($row['labor_rial']) }} ریال</dd></div>
+                        </dl>
+                    </section>
+                </article>
+            @endforeach
+
+            @php
+                $totalBarWeight = $report->sum('bar_weight');
+                $totalBarCount = $report->sum('bar_count');
+                $totalGold750Weight = $report->sum('gold750_weight');
+                $totalGold750Count = $report->sum('gold750_count');
+                $totalSilverWeight = $report->sum('silver_weight');
+                $totalSilverCount = $report->sum('silver_count');
+                $totalBarRial = $report->sum('bar_rial');
+                $totalGold750Rial = $report->sum('gold750_rial');
+                $totalSilverRial = $report->sum('silver_rial');
+            @endphp
+            <section class="wsr-mobile-total">
+                <h3>جمع کل بازه</h3>
+                <dl class="wsr-mobile-metrics">
+                    <div><dt>مبلغ نهایی سفارش‌ها</dt><dd>{{ number_format($report->sum('total_rial')) }} ریال</dd></div>
+                    <div><dt>تعداد اقلام</dt><dd>{{ number_format($report->sum('total_items')) }}</dd></div>
+                    <div><dt>شمش طلا · تعداد / وزن</dt><dd>{{ number_format($totalBarCount) }} / {{ rtrim(rtrim(number_format($totalBarWeight, 2), '0'), '.') }} گرم</dd></div>
+                    <div><dt>شمش طلا · میانگین / مبلغ</dt><dd>{{ $totalBarCount > 0 ? rtrim(rtrim(number_format($totalBarWeight / $totalBarCount, 2), '0'), '.') : '—' }} گرم · {{ number_format($totalBarRial) }} ریال</dd></div>
+                    <div><dt>شمش طلا · قیمت روز</dt><dd>{{ $totalBarWeight > 0 ? number_format($totalBarRial / $totalBarWeight) : '—' }} ریال/گرم</dd></div>
+                    <div><dt>طلا ۷۵۰ · تعداد / وزن</dt><dd>{{ number_format($totalGold750Count) }} / {{ rtrim(rtrim(number_format($totalGold750Weight, 2), '0'), '.') }} گرم</dd></div>
+                    <div><dt>طلا ۷۵۰ · میانگین / مبلغ</dt><dd>{{ $totalGold750Count > 0 ? rtrim(rtrim(number_format($totalGold750Weight / $totalGold750Count, 2), '0'), '.') : '—' }} گرم · {{ number_format($totalGold750Rial) }} ریال</dd></div>
+                    <div><dt>طلا ۷۵۰ · قیمت روز</dt><dd>{{ $totalGold750Weight > 0 ? number_format($totalGold750Rial / $totalGold750Weight) : '—' }} ریال/گرم</dd></div>
+                    <div><dt>نقره · تعداد / وزن</dt><dd>{{ number_format($totalSilverCount) }} / {{ rtrim(rtrim(number_format($totalSilverWeight, 2), '0'), '.') }} گرم</dd></div>
+                    <div><dt>نقره · میانگین / مبلغ</dt><dd>{{ $totalSilverCount > 0 ? rtrim(rtrim(number_format($totalSilverWeight / $totalSilverCount, 2), '0'), '.') : '—' }} گرم · {{ number_format($totalSilverRial) }} ریال</dd></div>
+                    <div><dt>نقره · قیمت روز</dt><dd>{{ $totalSilverWeight > 0 ? number_format($totalSilverRial / $totalSilverWeight) : '—' }} ریال/گرم</dd></div>
+                    <div><dt>اجرت</dt><dd>{{ number_format($report->sum('labor_rial')) }} ریال</dd></div>
+                </dl>
+            </section>
+        </div>
+        <div class="table-responsive mt-4 wsr-responsive wsr-desktop-report">
             <table class="table table-hover table-bordered align-middle text-center shadow-sm rounded-3 overflow-hidden wsr-table">
                 <colgroup>
                     <col style="width: 5%">
