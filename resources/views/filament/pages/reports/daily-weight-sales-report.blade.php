@@ -14,7 +14,6 @@
         @php
             $categories = [
                 'gold_bar' => ['label' => 'شمش طلا', 'class' => 'dws-gold'],
-                'gold_750' => ['label' => 'زیورآلات ۷۵۰', 'class' => 'dws-jewelry'],
                 'plaque' => ['label' => 'پلاک', 'class' => 'dws-plaque'],
                 'silver' => ['label' => 'نقره', 'class' => 'dws-silver'],
             ];
@@ -38,7 +37,7 @@
 
         <section class="dws-report" aria-label="گزارش وزنی و ریالی فروش">
             <header class="dws-header">
-                <h2>⚖️ گزارش روزانه؛ شمش طلا، زیورآلات، پلاک و نقره</h2>
+                <h2>⚖️ گزارش روزانه؛ شمش طلا، پلاک و نقره</h2>
                 <div class="dws-actions">
                     <x-filament::button type="button" color="success" icon="heroicon-o-arrow-down-tray" wire:click="exportExcel" wire:loading.attr="disabled">
                         خروجی اکسل
@@ -148,7 +147,7 @@
                                     @endphp
                                     <tr @class(['dws-day-end' => $isLast])>
                                         @if($isFirst)
-                                            <th rowspan="4" scope="rowgroup" class="dws-day-cell">
+                                            <th rowspan="3" scope="rowgroup" class="dws-day-cell">
                                                 <span class="dws-day-date">{{ \Morilog\Jalali\Jalalian::fromCarbon(\Illuminate\Support\Carbon::parse($day['date']))->format('Y/m/d') }}</span>
                                                 <span class="dws-day-caption">جمع فروش (ریال)</span>
                                                 <strong class="dws-day-amount">{{ number_format($day['total_rial']) }}</strong>
@@ -176,7 +175,7 @@
                                 @endphp
                                 <tr>
                                     @if($loop->first)
-                                        <th rowspan="4" scope="rowgroup" class="dws-day-cell dws-period-cell">
+                                        <th rowspan="3" scope="rowgroup" class="dws-day-cell dws-period-cell">
                                             <span class="dws-day-date">جمع کل بازه</span>
                                             <strong class="dws-day-amount">{{ number_format($dailySummary['total_rial']) }} ریال</strong>
                                             <span class="dws-day-count">{{ number_format($dailySummary['total_items']) }} قلم</span>
@@ -206,20 +205,17 @@
             .dws-units { margin-inline-start: auto; color: #756b5b; }
             .dws-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid #e8dfcf; background: #faf8f3; }
             .dws-tabs .dws-tab { display: flex; flex: 1 1 180px; align-items: center; justify-content: center; gap: .5rem; border: 0; border-bottom: 3px solid transparent; background: transparent; padding: .85rem .75rem; color: #756b5b; }
-            .dws-tabs .dws-tab.dws-gold, .dws-tabs .dws-tab.dws-jewelry, .dws-tabs .dws-tab.dws-plaque, .dws-tabs .dws-tab.dws-silver { background: transparent; }
+            .dws-tabs .dws-tab.dws-gold, .dws-tabs .dws-tab.dws-plaque, .dws-tabs .dws-tab.dws-silver { background: transparent; }
             .dws-tabs .dws-tab.is-active { background: #fff6e8; color: #202a28; font-weight: 700; }
             .dws-tabs .dws-tab.is-active.dws-gold { border-bottom-color: #ff9f00; }
-            .dws-tabs .dws-tab.is-active.dws-jewelry { border-bottom-color: #e8d900; }
             .dws-tabs .dws-tab.is-active.dws-plaque { border-bottom-color: #dfccaa; }
             .dws-tabs .dws-tab.is-active.dws-silver { border-bottom-color: #bda77c; }
             .dws-dot { width: .65rem; height: .65rem; flex: 0 0 .65rem; border-radius: 3px; }
             .dws-dot.dws-gold { background: #ff9f00; }
-            .dws-dot.dws-jewelry { background: #e8d900; }
             .dws-dot.dws-plaque { background: #dfccaa; }
             .dws-dot.dws-silver { background: #bda77c; }
             .dws-current-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem 1rem; color: #514a3e; background: #fff8ec; }
             .dws-current-title.dws-gold { border-inline-start: 4px solid #ff9f00; }
-            .dws-current-title.dws-jewelry { border-inline-start: 4px solid #e8d900; }
             .dws-current-title.dws-plaque { border-inline-start: 4px solid #dfccaa; }
             .dws-current-title.dws-silver { border-inline-start: 4px solid #bda77c; }
             .dws-tab-date { width: 150px; background: #faf8f3; }
@@ -237,7 +233,6 @@
             .dws-group-cell { width: 160px; }
             .dws-group-tag { display: block; border-radius: 7px; padding: .32rem .55rem; font-size: .92rem; font-weight: 700; }
             .dws-gold { background: #ff9f00; color: #202a28; }
-            .dws-jewelry { background: #fff200; color: #202a28; }
             .dws-plaque { background: #f5f0e6; color: #202a28; }
             .dws-silver { background: #dfccaa; color: #202a28; }
             .dws-money { font-weight: 700; }

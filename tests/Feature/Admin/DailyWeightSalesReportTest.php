@@ -47,14 +47,15 @@ class DailyWeightSalesReportTest extends TestCase
             ->assertSet('platform', 'all')
             ->call('loadReport');
 
-        $component->assertSee('گزارش روزانه؛ شمش طلا، زیورآلات، پلاک و نقره');
+        $component->assertSee('گزارش روزانه؛ شمش طلا، پلاک و نقره')
+            ->assertDontSee('زیورآلات ۷۵۰');
 
         $report = $component->get('report');
 
         $this->assertCount(1, $report);
         $this->assertSame(8, $report[0]['total_items']);
         $this->assertSame(2, $report[0]['categories']['gold_bar']['quantity']);
-        $this->assertSame(1, $report[0]['categories']['gold_750']['quantity']);
+        $this->assertArrayNotHasKey('gold_750', $report[0]['categories']);
         $this->assertSame(2, $report[0]['categories']['plaque']['quantity']);
         $this->assertSame(3, $report[0]['categories']['silver']['quantity']);
         $this->assertSame(1000000.0, $component->get('dailySummary')['total_rial']);

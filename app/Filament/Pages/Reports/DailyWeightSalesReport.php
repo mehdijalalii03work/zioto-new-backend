@@ -180,11 +180,6 @@ class DailyWeightSalesReport extends LaborInvoicesReport
                 'matches' => static fn (OrderItem $item): bool => $item->product?->metal_type === MetalType::Gold
                     && $item->product?->form === ProductShape::Shammesh,
             ],
-            'gold_750' => [
-                'label' => 'زیورآلات ۷۵۰',
-                'matches' => static fn (OrderItem $item): bool => $item->product?->metal_type === MetalType::Gold
-                    && ! in_array($item->product?->form, [ProductShape::Shammesh, ProductShape::Pelak], true),
-            ],
             'plaque' => [
                 'label' => 'پلاک',
                 'matches' => static fn (OrderItem $item): bool => $item->product?->metal_type === MetalType::Gold
