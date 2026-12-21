@@ -38,6 +38,8 @@ class DuelReportTest extends TestCase
         $this->createOrder('main', 'sadad', 150000);
         $this->createOrder('main', 'digipay', 200000);
         $this->createOrder('main', 'smartis', 500000);
+        $this->createOrder('main', 'kamanlend', 600000);
+        $this->createOrder('main', 'nopay', 700000);
         $this->createOrder('tapsi', 'parsian', 300000, 'completed', '9');
         $this->createOrder('tapsi', 'digipay', 400000, 'completed', '9');
 
@@ -49,6 +51,8 @@ class DuelReportTest extends TestCase
             ->assertSee('فروش نقدی از سایت زیوتو')
             ->assertSee('فروش اقساطی دیجی‌پی از سایت زیوتو')
             ->assertSee('فروش اقساطی اسمارتیز از سایت زیوتو')
+            ->assertSee('فروش اقساطی کمان‌لند از سایت زیوتو')
+            ->assertSee('فروش نوپی از سایت زیوتو')
             ->assertSee('فروش تپسی‌شاپ');
 
         $reports = $component->get('reports');
@@ -59,6 +63,8 @@ class DuelReportTest extends TestCase
         $this->assertSame(700000, (int) $reports['tapsi']->first()['total_rial']);
         $this->assertSame(200000, (int) $reports['digipay']->first()['total_rial']);
         $this->assertSame(500000, (int) $reports['smartis']->first()['total_rial']);
+        $this->assertSame(600000, (int) $reports['kamanlend']->first()['total_rial']);
+        $this->assertSame(700000, (int) $reports['nopay']->first()['total_rial']);
     }
 
     public function test_digipay_order_with_multiple_payments_is_excluded_from_the_site_table(): void

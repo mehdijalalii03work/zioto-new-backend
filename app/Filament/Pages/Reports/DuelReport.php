@@ -52,6 +52,8 @@ class DuelReport extends WeightSalesReport
             'tapsi' => collect(),
             'digipay' => collect(),
             'smartis' => collect(),
+            'kamanlend' => collect(),
+            'nopay' => collect(),
         ]);
     }
 
@@ -130,7 +132,9 @@ class DuelReport extends WeightSalesReport
                 && ($order->payments->contains('gateway', 'parsian')
                     || $order->payments->contains('gateway', 'sadad'))
                 && ! $order->payments->contains('gateway', 'digipay')
-                && ! $order->payments->contains('gateway', 'smartis'),
+                && ! $order->payments->contains('gateway', 'smartis')
+                && ! $order->payments->contains('gateway', 'kamanlend')
+                && ! $order->payments->contains('gateway', 'nopay'),
         );
 
         $this->reports = collect([
@@ -148,6 +152,14 @@ class DuelReport extends WeightSalesReport
             'smartis' => $this->buildReportRows($orders->filter(
                 static fn (Order $order): bool => $order->platform === Platform::MAIN
                     && $order->payments->contains('gateway', 'smartis'),
+            )),
+            'kamanlend' => $this->buildReportRows($orders->filter(
+                static fn (Order $order): bool => $order->platform === Platform::MAIN
+                    && $order->payments->contains('gateway', 'kamanlend'),
+            )),
+            'nopay' => $this->buildReportRows($orders->filter(
+                static fn (Order $order): bool => $order->platform === Platform::MAIN
+                    && $order->payments->contains('gateway', 'nopay'),
             )),
             'tapsi' => $this->buildReportRows($orders->filter(
                 static fn (Order $order): bool => $order->platform === Platform::TAPSI
