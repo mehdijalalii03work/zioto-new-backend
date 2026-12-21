@@ -46,6 +46,9 @@ class RahkaranInvoiceService
             if (! $this->rahkaran->isConfigured()) {
                 throw new RuntimeException('تنظیمات اتصال راهکاران کامل نیست');
             }
+            if ($order->rahkaran_customer_id) {
+                $this->updateExistingCustomerSalesOffices((int) $order->rahkaran_customer_id);
+            }
             $order->forceFill(['rahkaran_sync_status' => 'processing', 'rahkaran_sync_error' => null])->saveQuietly();
             $order->load(['items.product.baseProduct', 'items.rahkaranSerials', 'user', 'address', 'shipping']);
 
