@@ -78,7 +78,7 @@ class DuelReportTest extends TestCase
             'amount' => 100000,
             'payment_method' => 'online',
             'gateway' => 'digipay',
-            'status' => 'success',
+            'status' => 'paid',
         ]);
 
         $reports = Livewire::actingAs(User::factory()->create()->assignRole(Role::Admin->value), 'web')
@@ -101,7 +101,7 @@ class DuelReportTest extends TestCase
             'amount' => 100000,
             'payment_method' => 'online',
             'gateway' => 'smartis',
-            'status' => 'success',
+            'status' => 'paid',
         ]);
 
         $reports = Livewire::actingAs(User::factory()->create()->assignRole(Role::Admin->value), 'web')
@@ -111,6 +111,34 @@ class DuelReportTest extends TestCase
 
         $this->assertCount(0, $reports['site']);
         $this->assertSame(100000, (int) $reports['smartis']->first()['total_rial']);
+    }
+
+    public function test_failed_gateway_retry_does_not_duplicate_order_across_cash_gateway_tables(): void
+    {
+        $order = $this->createOrder('main', 'parsian', 100000);
+
+        Payment::create([
+            'user_id' => $order->user_id,
+            'order_id' => $order->id,
+            'transaction_id' => 'duel-sadad-'.uniqid(),
+            'amount' => 100000,
+            'payment_method' => 'online',
+            'gateway' => 'sadad',
+            'status' => 'failed',
+        ]);
+
+        $reports = Livewire::actingAs(User::factory()->create()->assignRole(Role::Admin->value), 'web')
+            ->test(DuelReport::class)
+            ->call('loadReport')
+            ->get('reports');
+
+        $parsianTotal = (int) $reports['parsian']->sum('total_rial');
+        $sadadTotal = (int) $reports['sadad']->sum('total_rial');
+        $siteTotal = (int) $reports['site']->sum('total_rial');
+
+        $this->assertSame($siteTotal, $parsianTotal + $sadadTotal);
+        $this->assertSame(100000, $parsianTotal);
+        $this->assertSame(0, $sadadTotal);
     }
 
     public function test_smartis_total_uses_final_order_amount_including_charges(): void
@@ -160,7 +188,7 @@ class DuelReportTest extends TestCase
             'amount' => $amount,
             'payment_method' => 'online',
             'gateway' => $gateway,
-            'status' => 'success',
+            'status' => 'paid',
         ]);
 
         $product = Product::create([

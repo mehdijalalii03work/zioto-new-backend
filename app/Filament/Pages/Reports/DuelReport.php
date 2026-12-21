@@ -127,39 +127,41 @@ class DuelReport extends WeightSalesReport
             ?: (Setting::getValue('tapsi_duel_backfill_complete') === '1'
                 ? 'آخرین همگام‌سازی: '.(Setting::getValue('tapsi_duel_last_success_at') ?: 'نامشخص')
                 : 'واردسازی سوابق تپسی‌شاپ هنوز کامل نشده است.');
+        $getPaidGateway = static fn (Order $order): ?string => $order->payments
+            ->where('status', 'paid')
+            ->sortByDesc('id')
+            ->first()?->gateway;
+
         $cashOrders = $orders->filter(
-            static fn (Order $order): bool => $order->platform === Platform::MAIN
-                && ($order->payments->contains('gateway', 'parsian')
-                    || $order->payments->contains('gateway', 'sadad'))
-                && ! $order->payments->contains('gateway', 'digipay')
-                && ! $order->payments->contains('gateway', 'smartis')
-                && ! $order->payments->contains('gateway', 'kamanlend')
-                && ! $order->payments->contains('gateway', 'nopay'),
+            static function (Order $order) use ($getPaidGateway): bool {
+                return $order->platform === Platform::MAIN
+                    && in_array($getPaidGateway($order), ['parsian', 'sadad'], true);
+            },
         );
 
         $this->reports = collect([
             'parsian' => $this->buildReportRows($cashOrders->filter(
-                static fn (Order $order): bool => $order->payments->contains('gateway', 'parsian'),
+                static fn (Order $order): bool => $getPaidGateway($order) === 'parsian',
             )),
             'sadad' => $this->buildReportRows($cashOrders->filter(
-                static fn (Order $order): bool => $order->payments->contains('gateway', 'sadad'),
+                static fn (Order $order): bool => $getPaidGateway($order) === 'sadad',
             )),
             'site' => $this->buildReportRows($cashOrders),
             'digipay' => $this->buildReportRows($orders->filter(
                 static fn (Order $order): bool => $order->platform === Platform::MAIN
-                    && $order->payments->contains('gateway', 'digipay'),
+                    && $getPaidGateway($order) === 'digipay',
             )),
             'smartis' => $this->buildReportRows($orders->filter(
                 static fn (Order $order): bool => $order->platform === Platform::MAIN
-                    && $order->payments->contains('gateway', 'smartis'),
+                    && $getPaidGateway($order) === 'smartis',
             )),
             'kamanlend' => $this->buildReportRows($orders->filter(
                 static fn (Order $order): bool => $order->platform === Platform::MAIN
-                    && $order->payments->contains('gateway', 'kamanlend'),
+                    && $getPaidGateway($order) === 'kamanlend',
             )),
             'nopay' => $this->buildReportRows($orders->filter(
                 static fn (Order $order): bool => $order->platform === Platform::MAIN
-                    && $order->payments->contains('gateway', 'nopay'),
+                    && $getPaidGateway($order) === 'nopay',
             )),
             'tapsi' => $this->buildReportRows($orders->filter(
                 static fn (Order $order): bool => $order->platform === Platform::TAPSI
