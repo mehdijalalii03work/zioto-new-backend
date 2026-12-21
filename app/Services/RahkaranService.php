@@ -149,6 +149,33 @@ class RahkaranService
     /** @param list<int> $salesOfficeIds */
     public function updateCustomerSalesOffices(int $customerId, array $salesOfficeIds): void
     {
+        $serviceUrl = $this->url('/Sales/PartyManagement/Services/PartyManagementService.svc');
+        $existingSalesOfficeIds = [];
+
+        foreach (array_values(array_unique($salesOfficeIds)) as $salesOfficeId) {
+            $response = $this->post($serviceUrl.'/GetCustomerSalesOffices', [
+                'CustomerID' => $customerId,
+                'RelatedEntityID' => $salesOfficeId,
+            ]);
+            $relatedOffices = $this->decode($response->throw()->json());
+
+            foreach (is_array($relatedOffices) ? $relatedOffices : [] as $relatedOffice) {
+                $relatedOfficeId = $relatedOffice['RelatedEntityRef'] ?? null;
+                if (is_numeric($relatedOfficeId)) {
+                    $existingSalesOfficeIds[] = (int) $relatedOfficeId;
+                }
+            }
+        }
+
+        $salesOfficeIds = array_values(array_diff(array_unique($salesOfficeIds), array_unique($existingSalesOfficeIds)));
+        if ($salesOfficeIds === []) {
+            Log::channel('rahkaran')->info('Rahkaran customer sales offices already up to date', [
+                'customer_id' => $customerId,
+            ]);
+
+            return;
+        }
+
         $url = $this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/UpdateCustomer');
         $response = $this->post($url, [
             'ID' => $customerId,
