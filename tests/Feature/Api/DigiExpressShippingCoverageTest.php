@@ -81,4 +81,73 @@ class DigiExpressShippingCoverageTest extends TestCase
 
         $response->assertOk()->assertJsonMissing(['id' => $shipping->id]);
     }
+
+    public function test_tipax_is_shown_only_as_fallback_when_digiexpress_is_unavailable(): void
+    {
+        $user = User::factory()->create();
+        $province = Province::factory()->create(['id' => 31]);
+        $city = City::factory()->create(['province_id' => $province->id]);
+        $tipax = ShippingMethod::factory()->create([
+            'code' => 'tipax',
+            'is_active' => true,
+            'exclude_cities' => [],
+            'exclude_provinces' => [],
+        ]);
+        $digiexpress = ShippingMethod::query()->where('code', 'digiexpress_address')->firstOrFail();
+        $digiexpress->update(['is_active' => true, 'exclude_cities' => [], 'exclude_provinces' => []]);
+        ShippingRate::factory()->create(['shipping_method_id' => $tipax->id]);
+        ShippingRate::factory()->create(['shipping_method_id' => $digiexpress->id]);
+
+        $url = '/api/shipping/methods?city_id='.$city->id.'&province_id='.$province->id;
+        $headers = ['Authorization' => 'Bearer '.$user->api_token];
+
+        $withoutDigiExpressCoverage = $this->withHeaders($headers)->getJson($url);
+        $withoutDigiExpressCoverage->assertOk()
+            ->assertJsonFragment(['id' => $tipax->id])
+            ->assertJsonMissing(['id' => $digiexpress->id]);
+
+        DigiExpressCity::query()->create([
+            'external_id' => 'dx-fallback-test',
+            'name' => 'شهر آزمایشی',
+            'state_id' => (string) $province->id,
+            'state_name' => $province->name,
+        ]);
+        DigiExpressCityMapping::query()->create([
+            'city_id' => $city->id,
+            'digiexpress_city_id' => 'dx-fallback-test',
+            'is_verified' => true,
+            'is_destination_enabled' => true,
+        ]);
+
+        $withDigiExpressCoverage = $this->withHeaders($headers)->getJson($url);
+        $withDigiExpressCoverage->assertOk()
+            ->assertJsonFragment(['id' => $digiexpress->id])
+            ->assertJsonMissing(['id' => $tipax->id]);
+    }
+
+    public function test_tipax_fallback_respects_its_city_and_province_exclusions(): void
+    {
+        $user = User::factory()->create();
+        $province = Province::factory()->create();
+        $city = City::factory()->create(['province_id' => $province->id]);
+        $tipax = ShippingMethod::factory()->create([
+            'code' => 'tipax',
+            'is_active' => true,
+            'exclude_cities' => [$city->id],
+            'exclude_provinces' => [],
+        ]);
+        ShippingRate::factory()->create(['shipping_method_id' => $tipax->id]);
+
+        $response = $this->withHeaders(['Authorization' => 'Bearer '.$user->api_token])
+            ->getJson('/api/shipping/methods?city_id='.$city->id.'&province_id='.$province->id);
+
+        $response->assertOk()->assertJsonMissing(['id' => $tipax->id]);
+
+        $tipax->update(['exclude_cities' => [], 'exclude_provinces' => [$province->id]]);
+
+        $provinceExcludedResponse = $this->withHeaders(['Authorization' => 'Bearer '.$user->api_token])
+            ->getJson('/api/shipping/methods?city_id='.$city->id.'&province_id='.$province->id);
+
+        $provinceExcludedResponse->assertOk()->assertJsonMissing(['id' => $tipax->id]);
+    }
 }

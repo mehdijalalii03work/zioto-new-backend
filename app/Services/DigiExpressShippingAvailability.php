@@ -29,16 +29,24 @@ class DigiExpressShippingAvailability
             return false;
         }
 
+        $city = $cityId ? City::with('province')->find($cityId) : null;
+        $province = $city?->province ?? ($provinceId ? Province::find($provinceId) : null);
+        $resolvedCityId = $city?->id ?? $cityId;
+        $resolvedProvinceId = $province?->id ?? $provinceId;
+
         if ($method->code === 'in_store_pickup') {
             return true;
         }
 
-        if (in_array($method->code, ['tipax', 'post_precious'], true)) {
+        if ($method->code === 'post_precious') {
             return false;
         }
 
-        $city = $cityId ? City::with('province')->find($cityId) : null;
-        $province = $city?->province ?? ($provinceId ? Province::find($provinceId) : null);
+        if ($method->code === 'tipax') {
+            return ! $this->isExcludedFromDestination($method, $resolvedCityId, $resolvedProvinceId)
+                && ! $this->isDigiExpressAvailableForDestination($resolvedCityId, $resolvedProvinceId);
+        }
+
         $isTehranProvince = $province?->slug === 'tehran';
 
         if ($method->code === 'peyk') {
@@ -46,18 +54,30 @@ class DigiExpressShippingAvailability
         }
 
         if ($method->code === 'digiexpress_address') {
-            if (! $city) {
-                return false;
-            }
-
-            return DigiExpressCityMapping::query()
-                ->where('city_id', $city->id)
-                ->where('is_verified', true)
-                ->where('is_destination_enabled', true)
-                ->whereHas('digiexpressCity')
-                ->exists();
+            return $this->isDigiExpressAvailableForDestination($resolvedCityId, $resolvedProvinceId);
         }
 
         return true;
+    }
+
+    private function isDigiExpressAvailableForDestination(?int $cityId, ?int $provinceId): bool
+    {
+        if ($cityId === null) {
+            return false;
+        }
+
+        $method = ShippingMethod::query()->where('code', 'digiexpress_address')->first();
+
+        if (! $method?->is_active || $this->isExcludedFromDestination($method, $cityId, $provinceId)) {
+            return false;
+        }
+
+        return $this->verifiedMapping($cityId, requireCheckoutEnabled: true) !== null;
+    }
+
+    private function isExcludedFromDestination(ShippingMethod $method, ?int $cityId, ?int $provinceId): bool
+    {
+        return ($cityId !== null && in_array($cityId, array_map('intval', $method->exclude_cities ?? []), true))
+            || ($provinceId !== null && in_array($provinceId, array_map('intval', $method->exclude_provinces ?? []), true));
     }
 }
