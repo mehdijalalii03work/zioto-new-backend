@@ -149,6 +149,20 @@ class ProductSalesReport extends Page
 
                         Grid::make(['default' => 1, '@lg' => 12])
                             ->schema([
+                                Select::make('platform')
+                                    ->label('پلتفرم')
+                                    ->options([
+                                        '' => 'همه پلتفرم‌ها',
+                                        PlatformSupport::MAIN => 'زیوتو',
+                                        PlatformSupport::TAPSI => 'تپسی‌شاپ',
+                                        PlatformSupport::NOPAY => 'نوپی',
+                                    ])
+                                    ->live()
+                                    ->default('')
+                                    ->native(false)
+                                    ->selectablePlaceholder(false)
+                                    ->columnSpan(['default' => 1, '@lg' => 2]),
+
                                 Select::make('gateway')
                                     ->label('درگاه پرداخت')
                                     ->options([
@@ -166,19 +180,6 @@ class ProductSalesReport extends Page
                                     ->columnSpan(['default' => 1, '@lg' => 2])
                                     ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN),
 
-                                Radio::make('platform')
-                                    ->label('پلتفرم')
-                                    ->hiddenLabel()
-                                    ->options([
-                                        '' => 'همه پلتفرم‌ها',
-                                        PlatformSupport::MAIN => 'زیوتو',
-                                        PlatformSupport::TAPSI => 'تپسی‌شاپ',
-                                        PlatformSupport::NOPAY => 'نوپی',
-                                    ])
-                                    ->live()
-                                    ->inline()
-                                    ->default('')
-                                    ->columnSpan(['default' => 1, '@lg' => 10]),
                             ]),
                     ]),
             ]);
