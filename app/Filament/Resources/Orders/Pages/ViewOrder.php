@@ -449,7 +449,7 @@ class ViewOrder extends ViewRecord
                             ->schema([
                                 Section::make('لجستیک')
                                     ->icon('heroicon-o-truck')
-                                    ->visible(fn (Order $record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address'
+                                    ->visible(fn (Order $record): bool => $this->isDigiExpressShipping($record)
                                         || $this->canChangeShippingMethod($record))
                                     ->schema([
                                         SchemaActions::make($this->getLogisticsActions())
@@ -908,7 +908,7 @@ class ViewOrder extends ViewRecord
                 ->icon('heroicon-o-pencil-square')
                 ->color('gray')
                 ->authorize(Permission::ShippingEdit->value)
-                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address')
+                ->visible(fn (Order $record): bool => $this->isDigiExpressShipping($record))
                 ->form([
                     TextInput::make('carrier_code')->label('شرکت حمل')->required()->maxLength(50),
                     TextInput::make('tracking_number')->label('شماره رهگیری')->maxLength(100),
@@ -926,7 +926,7 @@ class ViewOrder extends ViewRecord
                 ->icon('heroicon-o-arrow-path-rounded-square')
                 ->color('gray')
                 ->authorize(Permission::ShippingEdit->value)
-                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address')
+                ->visible(fn (Order $record): bool => $this->isDigiExpressShipping($record))
                 ->action(function ($record): void {
                     $shipping = $record->shipping;
                     if (filled($shipping?->provider_reference_id)) {
@@ -947,7 +947,7 @@ class ViewOrder extends ViewRecord
                 ->label('افزودن بسته‌های آماده‌شده')
                 ->icon('heroicon-o-archive-box')
                 ->authorize(Permission::ShippingEdit->value)
-                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address'
+                ->visible(fn (Order $record): bool => $this->isDigiExpressShipping($record)
                     && filled($record->shipping?->provider_shipment_id)
                     && ! in_array($record->shipping?->shipping_status, ['cancelled', 'delivered'], true)
                     && filled($record->shipping?->estimated_capacity_dimensions_cm))
@@ -1036,7 +1036,7 @@ class ViewOrder extends ViewRecord
                 ->icon('heroicon-o-x-circle')
                 ->color('danger')
                 ->authorize(Permission::ShippingEdit->value)
-                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address' && filled($record->shipping?->provider_shipment_id) && ! in_array($record->shipping?->shipping_status, ['cancelled', 'delivered'], true))
+                ->visible(fn (Order $record): bool => $this->isDigiExpressShipping($record) && filled($record->shipping?->provider_shipment_id) && ! in_array($record->shipping?->shipping_status, ['cancelled', 'delivered'], true))
                 ->requiresConfirmation()
                 ->action(function ($record): void {
                     try {
@@ -1106,6 +1106,21 @@ class ViewOrder extends ViewRecord
         return $shipping !== null
             && $shipping->shippingMethod?->code !== 'digiexpress_address'
             && $this->canChangeShippingMethodData($shipping);
+    }
+
+    private function isDigiExpressShipping(Order $record): bool
+    {
+        $shipping = $record->shipping;
+
+        if ($shipping === null) {
+            return false;
+        }
+
+        return $shipping->shippingMethod?->code === 'digiexpress_address'
+            || $shipping->carrier_code === 'digiexpress'
+            || filled($shipping->provider_shipment_id)
+            || filled($shipping->provider_reference_id)
+            || $shipping->digiExpressParcels()->exists();
     }
 
     private function canChangeShippingMethodData(OrderShipping $shipping): bool

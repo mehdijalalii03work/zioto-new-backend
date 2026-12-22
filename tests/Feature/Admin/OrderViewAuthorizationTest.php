@@ -65,6 +65,30 @@ class OrderViewAuthorizationTest extends TestCase
             ->assertActionVisible('edit');
     }
 
+    public function test_digiexpress_logistics_actions_are_visible_when_provider_data_identifies_the_shipment(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $order = $this->order();
+        $legacyMethod = ShippingMethod::factory()->create([
+            'code' => 'legacy_tipax',
+            'name' => 'تیپاکس',
+        ]);
+        OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'shipping_method_id' => $legacyMethod->id,
+            'shipping_method_name' => $legacyMethod->name,
+            'shipping_cost' => 1650000,
+            'carrier_code' => 'digiexpress',
+            'provider_shipment_id' => 'dx-shipment-test',
+            'provider_reference_id' => 'dx-reference-test',
+        ]);
+
+        Livewire::actingAs($admin, 'web')
+            ->test(ViewOrder::class, ['record' => $order->getKey()])
+            ->assertSee('لجستیک')
+            ->assertActionVisible(TestAction::make('recoverDigiExpressEvents')->schemaComponent('orderLogisticsActions', 'infolist'));
+    }
+
     public function test_admin_can_change_unregistered_shipping_method_to_digiexpress_without_changing_shipping_cost(): void
     {
         $admin = User::factory()->create()->assignRole(Role::Admin->value);
