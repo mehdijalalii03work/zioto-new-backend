@@ -147,7 +147,7 @@ class ProductSalesReport extends Page
                                     ->displayFormat('Y/m/d'),
                             ] : []),
 
-                        Grid::make(['default' => 1, 'xl' => 12])
+                        Grid::make(['default' => 1, '@lg' => 12])
                             ->schema([
                                 Select::make('gateway')
                                     ->label('درگاه پرداخت')
@@ -163,7 +163,7 @@ class ProductSalesReport extends Page
                                     ->default('all')
                                     ->native(false)
                                     ->selectablePlaceholder(false)
-                                    ->columnSpan(['default' => 1, 'xl' => 2])
+                                    ->columnSpan(['default' => 1, '@lg' => 2])
                                     ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN),
 
                                 Radio::make('platform')
@@ -178,7 +178,7 @@ class ProductSalesReport extends Page
                                     ->live()
                                     ->inline()
                                     ->default('')
-                                    ->columnSpan(['default' => 1, 'xl' => 10]),
+                                    ->columnSpan(['default' => 1, '@lg' => 10]),
                             ]),
                     ]),
             ]);

@@ -111,7 +111,7 @@ class TotalInvoiceReport extends Page
                                     ->displayFormat('Y/m/d'),
                             ] : []),
 
-                        Grid::make(['default' => 1, 'xl' => 12])
+                        Grid::make(['default' => 1, '@lg' => 12])
                             ->schema([
                                 Select::make('gateway')
                                     ->label('درگاه پرداخت')
@@ -127,7 +127,7 @@ class TotalInvoiceReport extends Page
                                     ->default('all')
                                     ->native(false)
                                     ->selectablePlaceholder(false)
-                                    ->columnSpan(['default' => 1, 'xl' => 2])
+                                    ->columnSpan(['default' => 1, '@lg' => 2])
                                     ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN),
 
                                 Radio::make('platform')
@@ -142,7 +142,7 @@ class TotalInvoiceReport extends Page
                                     ->live()
                                     ->inline()
                                     ->default('all')
-                                    ->columnSpan(['default' => 1, 'xl' => 10]),
+                                    ->columnSpan(['default' => 1, '@lg' => 10]),
                             ]),
                     ]),
             ]);

@@ -108,7 +108,7 @@ class LaborInvoicesReport extends Page
         ];
 
         if (in_array($this::class, [self::class, DailyWeightSalesReport::class], true)) {
-            $filters[] = Grid::make(['default' => 1, 'xl' => 12])
+            $filters[] = Grid::make(['default' => 1, '@lg' => 12])
                 ->schema([
                     Select::make('gateway')
                         ->label('درگاه پرداخت')
@@ -124,7 +124,7 @@ class LaborInvoicesReport extends Page
                         ->default('all')
                         ->native(false)
                         ->selectablePlaceholder(false)
-                        ->columnSpan(['default' => 1, 'xl' => 2])
+                        ->columnSpan(['default' => 1, '@lg' => 2])
                         ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN),
 
                     Radio::make('platform')
@@ -139,7 +139,7 @@ class LaborInvoicesReport extends Page
                         ->live()
                         ->inline()
                         ->default('all')
-                        ->columnSpan(['default' => 1, 'xl' => 10]),
+                        ->columnSpan(['default' => 1, '@lg' => 10]),
                 ]);
         }
 
