@@ -7,6 +7,7 @@ use App\Services\Pricing\DynamicPriceService;
 use App\Support\Platform as PlatformSupport;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -120,9 +121,8 @@ class LaborInvoicesReport extends Page
                 ->inline()
                 ->default('all');
 
-            $filters[] = Radio::make('gateway')
+            $filters[] = Select::make('gateway')
                 ->label('درگاه پرداخت')
-                ->hiddenLabel()
                 ->options([
                     'all' => 'همه درگاه‌ها',
                     'parsian' => 'پارسیان',
@@ -132,9 +132,9 @@ class LaborInvoicesReport extends Page
                     'kamanlend' => 'کمان‌لند',
                     'nopay' => 'نوپی',
                 ])
-                ->live()
-                ->inline()
                 ->default('all')
+                ->native(false)
+                ->selectablePlaceholder(false)
                 ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN);
         }
 

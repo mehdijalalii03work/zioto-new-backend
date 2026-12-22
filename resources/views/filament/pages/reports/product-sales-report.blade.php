@@ -2,14 +2,7 @@
     <form wire:submit="loadReport" class="space-y-5">
         {{ $this->form }}
 
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            @include('filament.pages.reports.partials.active-filters', [
-                'dateRange' => $dateRange,
-                'dateFrom' => $dateFrom,
-                'dateTo' => $dateTo,
-                'platform' => $platform,
-                'gateway' => $gateway,
-            ])
+        <div class="flex justify-end">
             <x-filament::button type="submit" icon="heroicon-o-chart-bar" wire:loading.attr="disabled">
                 <span wire:loading.remove wire:target="loadReport">نمایش گزارش</span>
                 <span wire:loading wire:target="loadReport">در حال بارگذاری...</span>

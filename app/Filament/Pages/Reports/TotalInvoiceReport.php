@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Support\Platform as PlatformSupport;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -123,9 +124,8 @@ class TotalInvoiceReport extends Page
                             ->inline()
                             ->default('all'),
 
-                        Radio::make('gateway')
+                        Select::make('gateway')
                             ->label('درگاه پرداخت')
-                            ->hiddenLabel()
                             ->options([
                                 'all' => 'همه درگاه‌ها',
                                 'parsian' => 'پارسیان',
@@ -135,9 +135,9 @@ class TotalInvoiceReport extends Page
                                 'kamanlend' => 'کمان‌لند',
                                 'nopay' => 'نوپی',
                             ])
-                            ->live()
-                            ->inline()
                             ->default('all')
+                            ->native(false)
+                            ->selectablePlaceholder(false)
                             ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN),
                     ]),
             ]);
