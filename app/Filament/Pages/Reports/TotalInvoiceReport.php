@@ -11,6 +11,8 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Modules\Order\Models\Order;
@@ -56,6 +58,8 @@ class TotalInvoiceReport extends Page
     public ?string $dateTo = null;
 
     public string $platform = 'all';
+
+    public string $gateway = 'all';
 
     /** @var Collection<int, array{date: string, invoice_count: int, items_amount: float, adjustments_amount: float, net_amount: float, gold_count: int, gold_amount: float, silver_count: int, silver_amount: float, plaque_count: int, plaque_amount: float}> */
     public $report;
@@ -115,8 +119,25 @@ class TotalInvoiceReport extends Page
                                 PlatformSupport::TAPSI => 'تپسی‌شاپ',
                                 PlatformSupport::NOPAY => 'نوپی',
                             ])
+                            ->live()
                             ->inline()
                             ->default('all'),
+
+                        Radio::make('gateway')
+                            ->label('درگاه پرداخت')
+                            ->hiddenLabel()
+                            ->options([
+                                'all' => 'همه درگاه‌ها',
+                                'parsian' => 'پارسیان',
+                                'sadad' => 'سداد',
+                                'digipay' => 'دیجی‌پی',
+                                'smartis' => 'اسمارتیز',
+                                'kamanlend' => 'کمان‌لند',
+                                'nopay' => 'نوپی',
+                            ])
+                            ->inline()
+                            ->default('all')
+                            ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN),
                     ]),
             ]);
     }
@@ -134,6 +155,23 @@ class TotalInvoiceReport extends Page
 
         if ($this->platform !== 'all') {
             $query->where('platform', $this->platform);
+        }
+
+        if ($this->platform === PlatformSupport::MAIN && $this->gateway !== 'all') {
+            $query->whereHas('payments', function (Builder $paymentsQuery): void {
+                $paymentsQuery
+                    ->where('status', 'paid')
+                    ->where('gateway', $this->gateway)
+                    ->whereNotExists(static function (QueryBuilder $newerPaymentsQuery): void {
+                        $newerPaymentsQuery
+                            ->selectRaw('1')
+                            ->from('payments as newer_payments')
+                            ->whereColumn('newer_payments.order_id', 'payments.order_id')
+                            ->where('newer_payments.status', 'paid')
+                            ->whereColumn('newer_payments.id', '>', 'payments.id')
+                            ->whereNull('newer_payments.deleted_at');
+                    });
+            });
         }
 
         if ($gregorianFrom) {

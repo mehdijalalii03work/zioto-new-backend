@@ -12,6 +12,8 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Modules\Order\Models\Order;
@@ -57,6 +59,8 @@ class LaborInvoicesReport extends Page
     public ?string $dateTo = null;
 
     public string $platform = 'all';
+
+    public string $gateway = 'all';
 
     /** @var Collection<int, array{date: string, total_rial: float, total_items: int, labor_rial: float, bar_count: int, bar_weight: float, bar_avg_weight: float, bar_rial: float, bar_price: float, gold750_count: int, gold750_weight: float, gold750_avg_weight: float, gold750_rial: float, gold750_price: float, silver_count: int, silver_weight: float, silver_avg_weight: float, silver_rial: float, silver_price: float}> */
     public $report;
@@ -112,8 +116,25 @@ class LaborInvoicesReport extends Page
                     PlatformSupport::TAPSI => 'تپسی‌شاپ',
                     PlatformSupport::NOPAY => 'نوپی',
                 ])
+                ->live()
                 ->inline()
                 ->default('all');
+
+            $filters[] = Radio::make('gateway')
+                ->label('درگاه پرداخت')
+                ->hiddenLabel()
+                ->options([
+                    'all' => 'همه درگاه‌ها',
+                    'parsian' => 'پارسیان',
+                    'sadad' => 'سداد',
+                    'digipay' => 'دیجی‌پی',
+                    'smartis' => 'اسمارتیز',
+                    'kamanlend' => 'کمان‌لند',
+                    'nopay' => 'نوپی',
+                ])
+                ->inline()
+                ->default('all')
+                ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN);
         }
 
         return $schema
@@ -139,6 +160,23 @@ class LaborInvoicesReport extends Page
 
         if ($this->platform !== 'all') {
             $query->where('platform', $this->platform);
+        }
+
+        if ($this->platform === PlatformSupport::MAIN && $this->gateway !== 'all') {
+            $query->whereHas('payments', function (Builder $paymentsQuery): void {
+                $paymentsQuery
+                    ->where('status', 'paid')
+                    ->where('gateway', $this->gateway)
+                    ->whereNotExists(static function (QueryBuilder $newerPaymentsQuery): void {
+                        $newerPaymentsQuery
+                            ->selectRaw('1')
+                            ->from('payments as newer_payments')
+                            ->whereColumn('newer_payments.order_id', 'payments.order_id')
+                            ->where('newer_payments.status', 'paid')
+                            ->whereColumn('newer_payments.id', '>', 'payments.id')
+                            ->whereNull('newer_payments.deleted_at');
+                    });
+            });
         }
 
         if ($gregorianFrom) {
