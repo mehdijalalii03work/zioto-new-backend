@@ -53,7 +53,7 @@ class LaborInvoicesReport extends Page
         return 2;
     }
 
-    public ?string $dateRange = 'all';
+    public ?string $dateRange = 'month';
 
     public ?string $dateFrom = null;
 
@@ -89,7 +89,7 @@ class LaborInvoicesReport extends Page
                     'custom' => 'سفارشی',
                 ])
                 ->live()
-                ->default('all')
+                ->default('month')
                 ->inline(),
 
             Grid::make(2)
@@ -108,7 +108,7 @@ class LaborInvoicesReport extends Page
         ];
 
         if (in_array($this::class, [self::class, DailyWeightSalesReport::class], true)) {
-            $filters[] = Grid::make(['default' => 1, '@lg' => 12])
+            $filters[] = Grid::make(12)
                 ->schema([
                     Select::make('platform')
                         ->label('پلتفرم')
@@ -122,7 +122,7 @@ class LaborInvoicesReport extends Page
                         ->default('all')
                         ->native(false)
                         ->selectablePlaceholder(false)
-                        ->columnSpan(['default' => 1, '@lg' => 2]),
+                        ->columnSpan(2),
 
                     Select::make('gateway')
                         ->label('درگاه پرداخت')
@@ -138,8 +138,8 @@ class LaborInvoicesReport extends Page
                         ->default('all')
                         ->native(false)
                         ->selectablePlaceholder(false)
-                        ->columnSpan(['default' => 1, '@lg' => 2])
-                        ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN),
+                        ->columnSpan(2)
+                        ->disabled(fn (Get $get): bool => ! in_array($get('platform'), ['all', PlatformSupport::MAIN], true)),
 
                 ]);
         }
@@ -169,7 +169,7 @@ class LaborInvoicesReport extends Page
             $query->where('platform', $this->platform);
         }
 
-        if ($this->platform === PlatformSupport::MAIN && $this->gateway !== 'all') {
+        if (in_array($this->platform, ['all', PlatformSupport::MAIN], true) && $this->gateway !== 'all') {
             $query->whereHas('payments', function (Builder $paymentsQuery): void {
                 $paymentsQuery
                     ->where('status', 'paid')

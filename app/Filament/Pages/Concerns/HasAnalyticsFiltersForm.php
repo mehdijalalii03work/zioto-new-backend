@@ -26,7 +26,7 @@ trait HasAnalyticsFiltersForm
                 Select::make('period')
                     ->label('بازه گزارش')
                     ->options(AnalyticsPeriod::options())
-                    ->default(AnalyticsPeriod::Last30Days->value)
+                    ->default(AnalyticsPeriod::ThisMonth->value)
                     ->selectablePlaceholder(false)
                     ->live(),
 

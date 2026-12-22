@@ -28,7 +28,7 @@ class ProductSalesReport extends Page
 
     protected string $view = 'filament.pages.reports.product-sales-report';
 
-    public ?string $dateRange = 'all';
+    public ?string $dateRange = 'month';
 
     public ?string $dateFrom = null;
 
@@ -130,7 +130,7 @@ class ProductSalesReport extends Page
                                 'custom' => 'سفارشی',
                             ])
                             ->live()
-                            ->default('all')
+                            ->default('month')
                             ->inline(),
 
                         Grid::make(2)
@@ -147,7 +147,7 @@ class ProductSalesReport extends Page
                                     ->displayFormat('Y/m/d'),
                             ] : []),
 
-                        Grid::make(['default' => 1, '@lg' => 12])
+                        Grid::make(12)
                             ->schema([
                                 Select::make('platform')
                                     ->label('پلتفرم')
@@ -161,7 +161,7 @@ class ProductSalesReport extends Page
                                     ->default('')
                                     ->native(false)
                                     ->selectablePlaceholder(false)
-                                    ->columnSpan(['default' => 1, '@lg' => 2]),
+                                    ->columnSpan(2),
 
                                 Select::make('gateway')
                                     ->label('درگاه پرداخت')
@@ -177,8 +177,8 @@ class ProductSalesReport extends Page
                                     ->default('all')
                                     ->native(false)
                                     ->selectablePlaceholder(false)
-                                    ->columnSpan(['default' => 1, '@lg' => 2])
-                                    ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN),
+                                    ->columnSpan(2)
+                                    ->disabled(fn (Get $get): bool => ! in_array($get('platform'), ['', PlatformSupport::MAIN], true)),
 
                             ]),
                     ]),
@@ -502,7 +502,7 @@ class ProductSalesReport extends Page
             $query->where('platform', $this->platform);
         }
 
-        if ($this->platform === PlatformSupport::MAIN && $this->gateway !== 'all') {
+        if (in_array($this->platform, ['', PlatformSupport::MAIN], true) && $this->gateway !== 'all') {
             $query->whereHas('payments', function (Builder $paymentsQuery): Builder {
                 return $paymentsQuery
                     ->where('status', 'paid')

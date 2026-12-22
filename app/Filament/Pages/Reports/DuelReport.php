@@ -79,7 +79,7 @@ class DuelReport extends LaborInvoicesReport
                                 'custom' => 'سفارشی',
                             ])
                             ->live()
-                            ->default('all')
+                            ->default('month')
                             ->inline(),
 
                         Grid::make(2)
