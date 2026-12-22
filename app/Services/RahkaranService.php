@@ -38,7 +38,12 @@ class RahkaranService
     /** @return list<array<string, mixed>> */
     public function getAllCustomers(): array
     {
-        $response = $this->get($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/GetCustomers'));
+        $url = $this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/GetCustomers');
+        $response = $this->request()->timeout(120)->get($url);
+        if (in_array($response->status(), [401, 403], true)) {
+            Cache::forget(self::SESSION_COOKIES_CACHE_KEY);
+            $response = $this->request()->timeout(120)->get($url);
+        }
         $customers = $this->decode($response->throw()->json());
 
         if (! is_array($customers) || ! array_is_list($customers)) {
