@@ -35,6 +35,19 @@ class RahkaranService
         return $products;
     }
 
+    /** @return list<array<string, mixed>> */
+    public function getAllCustomers(): array
+    {
+        $response = $this->get($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/GetCustomers'));
+        $customers = $this->decode($response->throw()->json());
+
+        if (! is_array($customers) || ! array_is_list($customers)) {
+            throw new RuntimeException('پاسخ فهرست مشتریان راهکاران معتبر نیست.');
+        }
+
+        return $customers;
+    }
+
     public function getSerialsForPart(int $partRef): array
     {
         return $this->getSerialsForParts([$partRef])[$partRef]
