@@ -66,35 +66,41 @@ class DuelReport extends LaborInvoicesReport
                     ->compact()
                     ->dense()
                     ->schema([
-                        Select::make('dateRange')
-                            ->label('بازه زمانی')
-                            ->options([
-                                'all' => 'همه',
-                                'today' => 'امروز',
-                                'week' => 'هفته جاری',
-                                'month' => 'ماه جاری',
-                                'previous_month' => 'ماه قبل',
-                                'year' => 'سال جاری',
-                                'custom' => 'سفارشی',
-                            ])
-                            ->live()
-                            ->default('month')
-                            ->native(false)
-                            ->selectablePlaceholder(false),
+                        Grid::make(12)
+                            ->schema([
+                                Select::make('dateRange')
+                                    ->label('بازه زمانی')
+                                    ->options([
+                                        'all' => 'همه',
+                                        'today' => 'امروز',
+                                        'week' => 'هفته جاری',
+                                        'month' => 'ماه جاری',
+                                        'previous_month' => 'ماه قبل',
+                                        'year' => 'سال جاری',
+                                        'custom' => 'سفارشی',
+                                    ])
+                                    ->live()
+                                    ->default('month')
+                                    ->native(false)
+                                    ->selectablePlaceholder(false)
+                                    ->columnSpan(2),
 
-                        Grid::make(2)
-                            ->schema(fn (Get $get): array => $get('dateRange') === 'custom' ? [
                                 DatePicker::make('dateFrom')
                                     ->label('از تاریخ')
                                     ->native(false)
                                     ->jalali()
-                                    ->displayFormat('Y/m/d'),
+                                    ->displayFormat('Y/m/d')
+                                    ->visible(fn (Get $get): bool => $get('dateRange') === 'custom')
+                                    ->columnSpan(2),
+
                                 DatePicker::make('dateTo')
                                     ->label('تا تاریخ')
                                     ->native(false)
                                     ->jalali()
-                                    ->displayFormat('Y/m/d'),
-                            ] : []),
+                                    ->displayFormat('Y/m/d')
+                                    ->visible(fn (Get $get): bool => $get('dateRange') === 'custom')
+                                    ->columnSpan(2),
+                            ]),
                     ]),
             ]);
     }
