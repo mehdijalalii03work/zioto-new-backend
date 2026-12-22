@@ -38,7 +38,7 @@ class DuelReport extends LaborInvoicesReport
 
     public static function getNavigationSort(): ?int
     {
-        return 5;
+        return 4;
     }
 
     public function mount(): void
@@ -61,11 +61,14 @@ class DuelReport extends LaborInvoicesReport
     {
         return $schema
             ->components([
-                Section::make('بازه زمانی')
-                    ->icon('heroicon-o-calendar-days')
+                Section::make('فیلترها')
+                    ->icon('heroicon-o-funnel')
+                    ->compact()
+                    ->dense()
                     ->schema([
                         Radio::make('dateRange')
                             ->label('بازه زمانی')
+                            ->hiddenLabel()
                             ->options([
                                 'all' => 'همه',
                                 'today' => 'امروز',

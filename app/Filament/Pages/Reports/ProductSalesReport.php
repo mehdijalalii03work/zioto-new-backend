@@ -81,7 +81,7 @@ class ProductSalesReport extends Page
 
     public static function getNavigationLabel(): string
     {
-        return 'فروش محصولات';
+        return 'گزارش فروش محصولات';
     }
 
     public static function getNavigationGroup(): string|\UnitEnum|null
@@ -91,7 +91,7 @@ class ProductSalesReport extends Page
 
     public static function getNavigationSort(): ?int
     {
-        return 4;
+        return 3;
     }
 
     public function mount(): void
@@ -110,9 +110,12 @@ class ProductSalesReport extends Page
             ->components([
                 Section::make('فیلترها')
                     ->icon('heroicon-o-funnel')
+                    ->compact()
+                    ->dense()
                     ->schema([
                         Radio::make('dateRange')
                             ->label('بازه زمانی')
+                            ->hiddenLabel()
                             ->options([
                                 'all' => 'همه',
                                 'today' => 'امروز',
@@ -141,6 +144,7 @@ class ProductSalesReport extends Page
 
                         Radio::make('platform')
                             ->label('پلتفرم')
+                            ->hiddenLabel()
                             ->options([
                                 '' => 'همه پلتفرم‌ها',
                                 PlatformSupport::MAIN => 'زیوتو',
@@ -148,7 +152,7 @@ class ProductSalesReport extends Page
                                 PlatformSupport::NOPAY => 'نوپی',
                             ])
                             ->inline()
-                            ->extraFieldWrapperAttributes(['class' => '-mt-4']),
+                            ->default(''),
                     ]),
             ]);
     }

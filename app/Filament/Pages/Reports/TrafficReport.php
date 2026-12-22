@@ -53,7 +53,7 @@ class TrafficReport extends Page
 
     public static function getNavigationSort(): ?int
     {
-        return 4;
+        return 6;
     }
 
     public function content(Schema $schema): Schema
