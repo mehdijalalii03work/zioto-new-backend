@@ -13,6 +13,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Modules\Order\Models\Order;
 use Modules\Order\Models\OrderItem;
@@ -33,6 +34,8 @@ class ProductSalesReport extends Page
     public ?string $dateTo = null;
 
     public ?string $platform = null;
+
+    public string $gateway = 'all';
 
     public int $periodOffset = 0;
 
@@ -152,8 +155,25 @@ class ProductSalesReport extends Page
                                 PlatformSupport::TAPSI => 'تپسی‌شاپ',
                                 PlatformSupport::NOPAY => 'نوپی',
                             ])
+                            ->live()
                             ->inline()
                             ->default(''),
+
+                        Radio::make('gateway')
+                            ->label('درگاه پرداخت')
+                            ->hiddenLabel()
+                            ->options([
+                                'all' => 'همه درگاه‌ها',
+                                'parsian' => 'پارسیان',
+                                'sadad' => 'سداد',
+                                'digipay' => 'دیجی‌پی',
+                                'smartis' => 'اسمارتیز',
+                                'kamanlend' => 'کمان‌لند',
+                                'nopay' => 'نوپی',
+                            ])
+                            ->inline()
+                            ->default('all')
+                            ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN),
                     ]),
             ]);
     }
@@ -473,6 +493,23 @@ class ProductSalesReport extends Page
 
         if (filled($this->platform)) {
             $query->where('platform', $this->platform);
+        }
+
+        if ($this->platform === PlatformSupport::MAIN && $this->gateway !== 'all') {
+            $query->whereHas('payments', function (Builder $paymentsQuery): Builder {
+                return $paymentsQuery
+                    ->where('status', 'paid')
+                    ->where('gateway', $this->gateway)
+                    ->whereNotExists(static function (QueryBuilder $newerPaymentsQuery): void {
+                        $newerPaymentsQuery
+                            ->selectRaw('1')
+                            ->from('payments as newer_payments')
+                            ->whereColumn('newer_payments.order_id', 'payments.order_id')
+                            ->where('newer_payments.status', 'paid')
+                            ->whereColumn('newer_payments.id', '>', 'payments.id')
+                            ->whereNull('newer_payments.deleted_at');
+                    });
+            });
         }
 
         if ($from !== null) {
