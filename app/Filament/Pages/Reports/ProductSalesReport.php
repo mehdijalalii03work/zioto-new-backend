@@ -91,7 +91,7 @@ class ProductSalesReport extends Page
 
     public static function getNavigationSort(): ?int
     {
-        return 3;
+        return 4;
     }
 
     public function mount(): void
@@ -121,6 +121,7 @@ class ProductSalesReport extends Page
                                 'today' => 'امروز',
                                 'week' => 'هفته جاری',
                                 'month' => 'ماه جاری',
+                                'previous_month' => 'ماه قبل',
                                 'year' => 'سال جاری',
                                 'custom' => 'سفارشی',
                             ])
@@ -308,6 +309,10 @@ class ProductSalesReport extends Page
                 static fn (Jalalian $date): string => $date->toCarbon()->format('Y-m-d'),
                 $this->selectedPeriodDates(),
             ),
+            'previous_month' => array_map(
+                static fn (Jalalian $date): string => $date->toCarbon()->format('Y-m-d'),
+                $this->previousMonthDates(Jalalian::now()->getFirstDayOfMonth()),
+            ),
             'today' => [
                 Jalalian::now()->toCarbon()->startOfDay()->format('Y-m-d'),
                 Jalalian::now()->toCarbon()->endOfDay()->format('Y-m-d'),
@@ -373,6 +378,16 @@ class ProductSalesReport extends Page
      */
     private function resolvePreviousDateRange(): ?array
     {
+        if ($this->dateRange === 'previous_month') {
+            [$previousMonthStart] = $this->previousMonthDates(Jalalian::now()->getFirstDayOfMonth());
+            [$previousStart, $previousEnd] = $this->previousMonthDates($previousMonthStart);
+
+            return [
+                $previousStart->toCarbon()->format('Y-m-d'),
+                $previousEnd->toCarbon()->format('Y-m-d'),
+            ];
+        }
+
         if (in_array($this->dateRange, ['week', 'month', 'year'], true)) {
             [$start, $end] = $this->selectedPeriodDates();
 
@@ -437,6 +452,7 @@ class ProductSalesReport extends Page
             'today' => 'روز قبل',
             'week' => 'هفته قبل',
             'month' => 'ماه قبل',
+            'previous_month' => 'ماه قبل‌تر',
             'year' => 'سال قبل',
             'custom' => 'بازهٔ قبل',
             default => null,

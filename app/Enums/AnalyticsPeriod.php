@@ -26,6 +26,8 @@ enum AnalyticsPeriod: string
 
     case ThisMonth = 'this_month';
 
+    case PreviousMonth = 'previous_month';
+
     case Custom = 'custom';
 
     public function label(): string
@@ -38,6 +40,7 @@ enum AnalyticsPeriod: string
             self::Last90Days => '۹۰ روز اخیر',
             self::Last180Days => '۶ ماه اخیر',
             self::ThisMonth => 'ماه جاری',
+            self::PreviousMonth => 'ماه قبل',
             self::Custom => 'بازه دلخواه',
         };
     }
@@ -126,6 +129,18 @@ enum AnalyticsPeriod: string
     public function previousPeriod(): Period
     {
         $period = $this->toPeriod();
+
+        if ($this === self::PreviousMonth) {
+            $previousMonthStart = Carbon::parse($period->startDate->format('Y-m-d'))
+                ->subMonthNoOverflow()
+                ->startOfMonth();
+
+            return Period::create(
+                $previousMonthStart,
+                $previousMonthStart->copy()->endOfMonth(),
+            );
+        }
+
         $lengthInDays = $this->dayCount();
 
         return Period::create(
@@ -149,6 +164,10 @@ enum AnalyticsPeriod: string
             self::Last90Days => [$today->copy()->subDays(89), $today->copy()],
             self::Last180Days => [$today->copy()->subDays(179), $today->copy()],
             self::ThisMonth => [$today->copy()->startOfMonth(), $today->copy()],
+            self::PreviousMonth => [
+                $today->copy()->subMonthNoOverflow()->startOfMonth(),
+                $today->copy()->startOfMonth()->subDay(),
+            ],
             self::Custom => $this->resolveCustomBoundaries($from, $to),
         };
 

@@ -38,7 +38,7 @@ class DuelReport extends LaborInvoicesReport
 
     public static function getNavigationSort(): ?int
     {
-        return 4;
+        return 5;
     }
 
     public function mount(): void
@@ -74,6 +74,7 @@ class DuelReport extends LaborInvoicesReport
                                 'today' => 'امروز',
                                 'week' => 'هفته جاری',
                                 'month' => 'ماه جاری',
+                                'previous_month' => 'ماه قبل',
                                 'year' => 'سال جاری',
                                 'custom' => 'سفارشی',
                             ])

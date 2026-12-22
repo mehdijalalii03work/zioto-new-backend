@@ -84,6 +84,7 @@ class TotalInvoiceReport extends Page
                                 'today' => 'امروز',
                                 'week' => 'هفته جاری',
                                 'month' => 'ماه جاری',
+                                'previous_month' => 'ماه قبل',
                                 'year' => 'سال جاری',
                                 'custom' => 'سفارشی',
                             ])
@@ -224,6 +225,10 @@ class TotalInvoiceReport extends Page
             'month' => [
                 $now->getFirstDayOfMonth()->toCarbon()->format('Y-m-d'),
                 $now->getEndDayOfMonth()->toCarbon()->format('Y-m-d'),
+            ],
+            'previous_month' => [
+                $now->getFirstDayOfMonth()->subMonths(1)->toCarbon()->format('Y-m-d'),
+                $now->getFirstDayOfMonth()->subMonths(1)->getEndDayOfMonth()->toCarbon()->format('Y-m-d'),
             ],
             'year' => [
                 $now->getFirstDayOfYear()->toCarbon()->format('Y-m-d'),
