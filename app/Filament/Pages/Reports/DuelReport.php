@@ -5,7 +5,7 @@ namespace App\Filament\Pages\Reports;
 use App\Models\Setting;
 use App\Support\Platform;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -66,9 +66,8 @@ class DuelReport extends LaborInvoicesReport
                     ->compact()
                     ->dense()
                     ->schema([
-                        Radio::make('dateRange')
+                        Select::make('dateRange')
                             ->label('بازه زمانی')
-                            ->hiddenLabel()
                             ->options([
                                 'all' => 'همه',
                                 'today' => 'امروز',
@@ -80,7 +79,8 @@ class DuelReport extends LaborInvoicesReport
                             ])
                             ->live()
                             ->default('month')
-                            ->inline(),
+                            ->native(false)
+                            ->selectablePlaceholder(false),
 
                         Grid::make(2)
                             ->schema(fn (Get $get): array => $get('dateRange') === 'custom' ? [

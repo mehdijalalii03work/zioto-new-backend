@@ -6,7 +6,6 @@ use App\Enums\Permission;
 use App\Services\Pricing\DynamicPriceService;
 use App\Support\Platform as PlatformSupport;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
@@ -75,40 +74,8 @@ class LaborInvoicesReport extends Page
 
     public function form(Schema $schema): Schema
     {
-        $filters = [
-            Radio::make('dateRange')
-                ->label('بازه زمانی')
-                ->hiddenLabel()
-                ->options([
-                    'all' => 'همه',
-                    'today' => 'امروز',
-                    'week' => 'هفته جاری',
-                    'month' => 'ماه جاری',
-                    'previous_month' => 'ماه قبل',
-                    'year' => 'سال جاری',
-                    'custom' => 'سفارشی',
-                ])
-                ->live()
-                ->default('month')
-                ->inline(),
-
-            Grid::make(2)
-                ->schema(fn (Get $get): array => $get('dateRange') === 'custom' ? [
-                    DatePicker::make('dateFrom')
-                        ->label('از تاریخ')
-                        ->native(false)
-                        ->jalali()
-                        ->displayFormat('Y/m/d'),
-                    DatePicker::make('dateTo')
-                        ->label('تا تاریخ')
-                        ->native(false)
-                        ->jalali()
-                        ->displayFormat('Y/m/d'),
-                ] : []),
-        ];
-
         if (in_array($this::class, [self::class, DailyWeightSalesReport::class], true)) {
-            $filters[] = Grid::make(12)
+            $filters = [Grid::make(12)
                 ->schema([
                     Select::make('platform')
                         ->label('پلتفرم')
@@ -141,8 +108,54 @@ class LaborInvoicesReport extends Page
                         ->columnSpan(2)
                         ->disabled(fn (Get $get): bool => ! in_array($get('platform'), ['all', PlatformSupport::MAIN], true)),
 
-                ]);
+                    Select::make('dateRange')
+                        ->label('بازه زمانی')
+                        ->options([
+                            'all' => 'همه',
+                            'today' => 'امروز',
+                            'week' => 'هفته جاری',
+                            'month' => 'ماه جاری',
+                            'previous_month' => 'ماه قبل',
+                            'year' => 'سال جاری',
+                            'custom' => 'سفارشی',
+                        ])
+                        ->live()
+                        ->default('month')
+                        ->native(false)
+                        ->selectablePlaceholder(false)
+                        ->columnSpan(2),
+                ])];
+        } else {
+            $filters = [Select::make('dateRange')
+                ->label('بازه زمانی')
+                ->options([
+                    'all' => 'همه',
+                    'today' => 'امروز',
+                    'week' => 'هفته جاری',
+                    'month' => 'ماه جاری',
+                    'previous_month' => 'ماه قبل',
+                    'year' => 'سال جاری',
+                    'custom' => 'سفارشی',
+                ])
+                ->live()
+                ->default('month')
+                ->native(false)
+                ->selectablePlaceholder(false)];
         }
+
+        $filters[] = Grid::make(2)
+            ->schema(fn (Get $get): array => $get('dateRange') === 'custom' ? [
+                DatePicker::make('dateFrom')
+                    ->label('از تاریخ')
+                    ->native(false)
+                    ->jalali()
+                    ->displayFormat('Y/m/d'),
+                DatePicker::make('dateTo')
+                    ->label('تا تاریخ')
+                    ->native(false)
+                    ->jalali()
+                    ->displayFormat('Y/m/d'),
+            ] : []);
 
         return $schema
             ->components([
