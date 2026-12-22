@@ -108,34 +108,39 @@ class LaborInvoicesReport extends Page
         ];
 
         if (in_array($this::class, [self::class, DailyWeightSalesReport::class], true)) {
-            $filters[] = Radio::make('platform')
-                ->label('پلتفرم')
-                ->hiddenLabel()
-                ->options([
-                    'all' => 'همه پلتفرم‌ها',
-                    PlatformSupport::MAIN => 'زیوتو',
-                    PlatformSupport::TAPSI => 'تپسی‌شاپ',
-                    PlatformSupport::NOPAY => 'نوپی',
-                ])
-                ->live()
-                ->inline()
-                ->default('all');
+            $filters[] = Grid::make(['default' => 1, 'xl' => 12])
+                ->schema([
+                    Select::make('gateway')
+                        ->label('درگاه پرداخت')
+                        ->options([
+                            'all' => 'همه درگاه‌ها',
+                            'parsian' => 'پارسیان',
+                            'sadad' => 'سداد',
+                            'digipay' => 'دیجی‌پی',
+                            'smartis' => 'اسمارتیز',
+                            'kamanlend' => 'کمان‌لند',
+                            'nopay' => 'نوپی',
+                        ])
+                        ->default('all')
+                        ->native(false)
+                        ->selectablePlaceholder(false)
+                        ->columnSpan(['default' => 1, 'xl' => 2])
+                        ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN),
 
-            $filters[] = Select::make('gateway')
-                ->label('درگاه پرداخت')
-                ->options([
-                    'all' => 'همه درگاه‌ها',
-                    'parsian' => 'پارسیان',
-                    'sadad' => 'سداد',
-                    'digipay' => 'دیجی‌پی',
-                    'smartis' => 'اسمارتیز',
-                    'kamanlend' => 'کمان‌لند',
-                    'nopay' => 'نوپی',
-                ])
-                ->default('all')
-                ->native(false)
-                ->selectablePlaceholder(false)
-                ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN);
+                    Radio::make('platform')
+                        ->label('پلتفرم')
+                        ->hiddenLabel()
+                        ->options([
+                            'all' => 'همه پلتفرم‌ها',
+                            PlatformSupport::MAIN => 'زیوتو',
+                            PlatformSupport::TAPSI => 'تپسی‌شاپ',
+                            PlatformSupport::NOPAY => 'نوپی',
+                        ])
+                        ->live()
+                        ->inline()
+                        ->default('all')
+                        ->columnSpan(['default' => 1, 'xl' => 10]),
+                ]);
         }
 
         return $schema
