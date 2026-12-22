@@ -132,6 +132,7 @@ class LaborInvoicesReport extends Page
                     'kamanlend' => 'کمان‌لند',
                     'nopay' => 'نوپی',
                 ])
+                ->live()
                 ->inline()
                 ->default('all')
                 ->visible(fn (Get $get): bool => $get('platform') === PlatformSupport::MAIN);
