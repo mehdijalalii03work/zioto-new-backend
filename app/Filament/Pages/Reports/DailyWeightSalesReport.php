@@ -71,7 +71,7 @@ class DailyWeightSalesReport extends LaborInvoicesReport
         $sheet->setTitle('گزارش وزنی روزانه');
         $sheet->setRightToLeft(true);
         $sheet->fromArray([
-            ['تاریخ', 'گروه کالا', 'تعداد', 'وزن (گرم)', 'وزن / قلم (گرم)', 'مبلغ فروش (ریال)', 'فروش / گرم (ریال)'],
+            ['تاریخ', 'گروه کالا', 'تعداد اقلام', 'مجموع وزن (گرم)', 'وزن / قلم (گرم)', 'مبلغ فروش (ریال)', 'فروش / گرم (ریال)'],
         ]);
 
         $excelRow = 2;

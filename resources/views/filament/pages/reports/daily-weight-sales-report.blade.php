@@ -88,8 +88,8 @@
                                 <thead>
                                     <tr>
                                         <th>تاریخ شمسی</th>
-                                        <th>تعداد</th>
-                                        <th>وزن <small>گرم</small></th>
+                                        <th>تعداد اقلام</th>
+                                        <th>مجموع وزن <small>گرم</small></th>
                                         <th>وزن / قلم <small>گرم</small></th>
                                         <th>مبلغ فروش <small>ریال</small></th>
                                         <th>فروش / گرم <small>ریال</small></th>
@@ -103,8 +103,8 @@
                                         <tr>
                                             <th scope="row" class="dws-tab-date">{{ \Morilog\Jalali\Jalalian::fromCarbon(\Illuminate\Support\Carbon::parse($day['date']))->format('Y/m/d') }}</th>
                                             <td><bdi dir="ltr">{{ number_format($categoryData['quantity']) }}</bdi></td>
-                                            <td><bdi dir="ltr">{{ number_format($categoryData['weight'], 3) }}</bdi></td>
-                                            <td><bdi dir="ltr">{{ number_format($categoryData['average_weight'], 3) }}</bdi></td>
+                                            <td><bdi dir="ltr">{{ rtrim(rtrim(number_format($categoryData['weight'], 3), '0'), '.') }}</bdi></td>
+                                            <td><bdi dir="ltr">{{ rtrim(rtrim(number_format($categoryData['average_weight'], 3), '0'), '.') }}</bdi></td>
                                             <td class="dws-money"><bdi dir="ltr">{{ number_format($categoryData['amount']) }}</bdi></td>
                                             <td class="dws-price"><bdi dir="ltr">{{ number_format($categoryData['price_per_gram']) }}</bdi></td>
                                         </tr>
@@ -114,8 +114,8 @@
                                     <tr>
                                         <th scope="row" class="dws-tab-date">جمع بازه</th>
                                         <td><bdi dir="ltr">{{ number_format($selectedCategoryData['quantity']) }}</bdi></td>
-                                        <td><bdi dir="ltr">{{ number_format($selectedCategoryData['weight'], 3) }}</bdi></td>
-                                        <td><bdi dir="ltr">{{ number_format($selectedCategoryAverage, 3) }}</bdi></td>
+                                        <td><bdi dir="ltr">{{ rtrim(rtrim(number_format($selectedCategoryData['weight'], 3), '0'), '.') }}</bdi></td>
+                                        <td><bdi dir="ltr">{{ rtrim(rtrim(number_format($selectedCategoryAverage, 3), '0'), '.') }}</bdi></td>
                                         <td class="dws-money"><bdi dir="ltr">{{ number_format($selectedCategoryData['amount']) }}</bdi></td>
                                         <td class="dws-price"><bdi dir="ltr">{{ number_format($selectedCategoryPrice) }}</bdi></td>
                                     </tr>
@@ -130,8 +130,8 @@
                             <tr>
                                 <th>تاریخ / جمع روز</th>
                                 <th>گروه کالا</th>
-                                <th>تعداد</th>
-                                <th>وزن <small>گرم</small></th>
+                                <th>تعداد اقلام</th>
+                                <th>مجموع وزن <small>گرم</small></th>
                                 <th>وزن / قلم <small>گرم</small></th>
                                 <th>مبلغ فروش <small>ریال</small></th>
                                 <th>فروش / گرم <small>ریال</small></th>
@@ -157,9 +157,9 @@
                                         <th scope="row" class="dws-group-cell">
                                             <span @class(['dws-group-tag', $category['class']])>{{ $category['label'] }}</span>
                                         </th>
-                                        <td data-label="تعداد"><bdi dir="ltr">{{ number_format($categoryData['quantity']) }}</bdi></td>
-                                        <td data-label="وزن (گرم)"><bdi dir="ltr">{{ number_format($categoryData['weight'], 3) }}</bdi></td>
-                                        <td data-label="وزن / قلم"><bdi dir="ltr">{{ number_format($categoryData['average_weight'], 3) }}</bdi></td>
+                                        <td data-label="تعداد اقلام"><bdi dir="ltr">{{ number_format($categoryData['quantity']) }}</bdi></td>
+                                        <td data-label="مجموع وزن (گرم)"><bdi dir="ltr">{{ rtrim(rtrim(number_format($categoryData['weight'], 3), '0'), '.') }}</bdi></td>
+                                        <td data-label="وزن / قلم"><bdi dir="ltr">{{ rtrim(rtrim(number_format($categoryData['average_weight'], 3), '0'), '.') }}</bdi></td>
                                         <td data-label="مبلغ فروش (ریال)" class="dws-money"><bdi dir="ltr">{{ number_format($categoryData['amount']) }}</bdi></td>
                                         <td data-label="فروش / گرم (ریال)" class="dws-price"><bdi dir="ltr">{{ number_format($categoryData['price_per_gram']) }}</bdi></td>
                                     </tr>
@@ -183,8 +183,8 @@
                                     @endif
                                     <th scope="row" class="dws-group-cell"><span @class(['dws-group-tag', $category['class']])>{{ $category['label'] }}</span></th>
                                     <td><bdi dir="ltr">{{ number_format($categoryData['quantity']) }}</bdi></td>
-                                    <td><bdi dir="ltr">{{ number_format($categoryData['weight'], 3) }}</bdi></td>
-                                    <td><bdi dir="ltr">{{ number_format($averageWeight, 3) }}</bdi></td>
+                                    <td><bdi dir="ltr">{{ rtrim(rtrim(number_format($categoryData['weight'], 3), '0'), '.') }}</bdi></td>
+                                    <td><bdi dir="ltr">{{ rtrim(rtrim(number_format($averageWeight, 3), '0'), '.') }}</bdi></td>
                                     <td class="dws-money"><bdi dir="ltr">{{ number_format($categoryData['amount']) }}</bdi></td>
                                     <td class="dws-price"><bdi dir="ltr">{{ number_format($pricePerGram) }}</bdi></td>
                                 </tr>
