@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 use Modules\Order\Models\Order;
 use Throwable;
 
-#[Signature('rahkaran:add-sales-office-one {--apply : افزودن مرکز فروش ۱ به مشتریان} {--national-code= : محدود کردن اجرا به کد ملی مشخص} {--limit= : محدود کردن تعداد برای اجرای آزمایشی}')]
+#[Signature('rahkaran:add-sales-office-one {--apply : افزودن مرکز فروش ۱ به مشتریان} {--national-code= : محدود کردن اجرا به کد ملی مشخص} {--only-if-sales-office= : فقط مشتریان دارای این مرکز فروش} {--limit= : محدود کردن تعداد برای اجرای آزمایشی}')]
 #[Description('افزودن مرکز فروش ۱ به مشتریان ثبت‌شده در سفارش‌های سایت')]
 class RahkaranAddSalesOfficeOne extends Command
 {
@@ -48,8 +48,22 @@ class RahkaranAddSalesOfficeOne extends Command
 
         $updated = 0;
         $failed = 0;
+        $onlyIfSalesOffice = filter_var($this->option('only-if-sales-office'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         foreach ($customerIds as $customerId) {
             try {
+                if ($onlyIfSalesOffice !== false && (! $rahkaran->hasCustomerSalesOffice($customerId, $onlyIfSalesOffice)
+                    || $rahkaran->hasCustomerSalesOffice($customerId, 1))) {
+                    $this->line("مشتری {$customerId}: با شرط انتخابی مطابقت ندارد.");
+
+                    continue;
+                }
+
+                if (! $this->option('apply')) {
+                    $this->line("مشتری {$customerId}: واجد شرایط افزودن مرکز فروش ۱.");
+
+                    continue;
+                }
+
                 $rahkaran->updateCustomerSalesOffices($customerId, [1]);
                 $updated++;
                 $this->line("مشتری {$customerId}: بررسی شد.");
@@ -59,7 +73,9 @@ class RahkaranAddSalesOfficeOne extends Command
             }
         }
 
-        $this->info("موفق: {$updated}، ناموفق: {$failed}");
+        $this->info($this->option('apply')
+            ? "موفق: {$updated}، ناموفق: {$failed}"
+            : 'پیش‌نمایش کامل شد؛ برای اعمال گزینهٔ --apply را اضافه کنید.');
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }

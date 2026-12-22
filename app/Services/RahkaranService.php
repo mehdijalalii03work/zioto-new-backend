@@ -147,6 +147,23 @@ class RahkaranService
     }
 
     /** @param list<int> $salesOfficeIds */
+    public function hasCustomerSalesOffice(int $customerId, int $salesOfficeId): bool
+    {
+        $response = $this->post($this->url('/Sales/PartyManagement/Services/PartyManagementService.svc/GetCustomerSalesOffices'), [
+            'CustomerID' => $customerId,
+            'RelatedEntityID' => $salesOfficeId,
+        ]);
+        $relatedOffices = $this->decode($response->throw()->json());
+
+        foreach (is_array($relatedOffices) ? $relatedOffices : [] as $relatedOffice) {
+            if ((int) ($relatedOffice['RelatedEntityRef'] ?? 0) === $salesOfficeId) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function updateCustomerSalesOffices(int $customerId, array $salesOfficeIds): void
     {
         $serviceUrl = $this->url('/Sales/PartyManagement/Services/PartyManagementService.svc');
