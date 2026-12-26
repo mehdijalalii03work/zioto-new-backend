@@ -5,9 +5,12 @@ namespace App\Filament\Resources\Orders\Pages;
 use App\Enums\Permission;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Filament\Resources\Users\UserResource;
+use App\Models\City;
 use App\Models\OrderShipping;
+use App\Models\Province;
 use App\Models\RahkaranInvoice;
 use App\Models\ShippingMethod;
+use App\Models\UserAddress;
 use App\Observers\HesabfaObserver;
 use App\Services\DigiExpressService;
 use App\Services\DigiExpressShipmentService;
@@ -749,7 +752,9 @@ class ViewOrder extends ViewRecord
                 ->authorize(Permission::ShippingEdit->value)
                 ->visible(fn (Order $record): bool => $this->canChangeShippingMethod($record))
                 ->modalHeading('تغییر روش ارسال سفارش')
-                ->modalDescription('این تغییر فقط زمانی ممکن است که سفارش هنوز به شرکت حمل یا شماره رهگیری متصل نشده باشد. هزینهٔ ارسال و مبلغ پرداخت‌شده تغییر نمی‌کند.')
+                ->modalDescription(fn (Order $record): string => $this->canMigrateTapsiShipmentToDigiExpress($record)
+                    ? 'این سفارش از تپسی‌شاپ وارد شده و شماره رهگیری قبلی دارد. با انتقال به دیجی‌اکسپرس، رهگیری قبلی در یادداشت داخلی حفظ و از رهگیری فعال حذف می‌شود. قبل از ادامه مطمئن شوید مرسولهٔ قبلی تحویل شرکت حمل نشده است. هزینهٔ سفارش تغییر نمی‌کند.'
+                    : 'تغییر روش ارسال فقط پیش از اتصال سفارش به شرکت حمل یا ثبت رهگیری ممکن است. هزینهٔ ارسال و مبلغ پرداخت‌شده تغییر نمی‌کند.')
                 ->modalSubmitActionLabel('تغییر روش ارسال')
                 ->form([
                     Select::make('shipping_method_id')
@@ -773,23 +778,33 @@ class ViewOrder extends ViewRecord
                             ->whereKey($data['shipping_method_id'])
                             ->where('is_active', true)
                             ->firstOrFail();
-                        $address = $record->address;
+                        $canMigrateTapsiShipment = $newMethod->code === 'digiexpress_address'
+                            && $this->canMigrateTapsiShipmentToDigiExpress($record, $shipping);
 
                         if ($shipping->shippingMethod?->code === 'digiexpress_address'
-                            || ! $this->canChangeShippingMethodData($shipping)) {
+                            || (! $this->canChangeShippingMethodData($shipping) && ! $canMigrateTapsiShipment)) {
                             throw ValidationException::withMessages([
                                 'shipping_method_id' => 'این سفارش به شرکت حمل یا رهگیری متصل شده و روش ارسال آن قابل تغییر نیست.',
                             ]);
                         }
 
+                        $address = $record->address;
+                        $city = $address?->city ?? $this->resolveOrderCity($record);
+
                         if ($newMethod->code === 'digiexpress_address'
-                            && app(DigiExpressShippingAvailability::class)->verifiedMapping(
-                                $address?->city_id,
+                            && ($city === null || app(DigiExpressShippingAvailability::class)->verifiedMapping(
+                                (int) $city->id,
                                 requireCheckoutEnabled: false,
-                            ) === null) {
+                            ) === null)) {
                             throw ValidationException::withMessages([
                                 'shipping_method_id' => 'روش انتخاب‌شده برای مقصد این سفارش در دسترس نیست.',
                             ]);
+                        }
+
+                        if ($newMethod->code === 'digiexpress_address' && $address === null) {
+                            $address = $this->createTapsiSnapshotAddress($record, $city);
+                            $record->forceFill(['user_address_id' => $address->id])->save();
+                            $record->setRelation('address', $address);
                         }
 
                         if ((int) $shipping->shipping_method_id === (int) $newMethod->id) {
@@ -799,10 +814,24 @@ class ViewOrder extends ViewRecord
                         }
 
                         $oldMethodName = $shipping->shipping_method_name ?: $shipping->shippingMethod?->name ?: 'نامشخص';
+                        $previousTrackingNumber = $canMigrateTapsiShipment ? $shipping->tracking_number : null;
+                        $previousTrackingUrl = $canMigrateTapsiShipment ? $shipping->tracking_url : null;
                         $shipping->update([
                             'shipping_method_id' => $newMethod->id,
                             'shipping_method_name' => $newMethod->name,
+                            ...($canMigrateTapsiShipment ? [
+                                'tracking_number' => null,
+                                'tracking_url' => null,
+                            ] : []),
                         ]);
+
+                        if ($canMigrateTapsiShipment) {
+                            $record->addNote(
+                                'رهگیری قبلی تپسی‌شاپ پیش از انتقال سفارش به دیجی‌اکسپرس حفظ شد. شماره رهگیری: '.($previousTrackingNumber ?: '—').'. لینک رهگیری: '.($previousTrackingUrl ?: '—'),
+                                'shipping_method_changed',
+                                false,
+                            );
+                        }
 
                         $record->addNote(
                             "روش ارسال از «{$oldMethodName}» به «{$newMethod->name}» تغییر کرد. هزینهٔ ارسال تغییر نکرد. دلیل: {$data['reason']}",
@@ -1105,7 +1134,136 @@ class ViewOrder extends ViewRecord
 
         return $shipping !== null
             && $shipping->shippingMethod?->code !== 'digiexpress_address'
-            && $this->canChangeShippingMethodData($shipping);
+            && ($this->canChangeShippingMethodData($shipping)
+                || $this->canMigrateTapsiShipmentToDigiExpress($record, $shipping));
+    }
+
+    private function canMigrateTapsiShipmentToDigiExpress(Order $record, ?OrderShipping $shipping = null): bool
+    {
+        $shipping ??= $record->shipping;
+
+        if ($record->platform !== Platform::TAPSI
+            || $record->payment_status !== 'paid'
+            || in_array($record->status, ['completed', 'cancelled'], true)
+            || $shipping === null
+            || $shipping->shippingMethod?->code === 'digiexpress_address'
+            || (! filled($shipping->tracking_number) && ! filled($shipping->tracking_url))
+            || filled($shipping->carrier_code)
+            || filled($shipping->provider_shipment_id)
+            || filled($shipping->provider_reference_id)
+            || filled($shipping->provider_status)
+            || filled($shipping->shipping_status)
+            || filled($shipping->provider_error)
+            || filled($shipping->delivered_at)
+            || $shipping->digiExpressParcels()->exists()
+            || $record->user_id === null) {
+            return false;
+        }
+
+        $city = $record->address?->city ?? $this->resolveOrderCity($record);
+
+        return $city !== null
+            && app(DigiExpressShippingAvailability::class)->verifiedMapping(
+                (int) $city->id,
+                requireCheckoutEnabled: false,
+            ) !== null
+            && filled($this->tapsiShippingAddressData($record)['address_line']);
+    }
+
+    private function resolveOrderCity(Order $record): ?City
+    {
+        $addressData = $this->tapsiShippingAddressData($record);
+        $cityName = $this->normalizeLocalityName($addressData['city_name']);
+        $provinceName = $this->normalizeLocalityName($addressData['province_name']);
+
+        if ($cityName === '' || $provinceName === '') {
+            return null;
+        }
+
+        $provinces = Province::query()->get()->filter(
+            fn (Province $province): bool => $this->normalizeLocalityName($province->name) === $provinceName,
+        );
+
+        if ($provinces->count() !== 1) {
+            return null;
+        }
+
+        $cities = City::query()
+            ->where('province_id', $provinces->first()->id)
+            ->get()
+            ->filter(fn (City $city): bool => $this->normalizeLocalityName($city->name) === $cityName);
+
+        return $cities->count() === 1 ? $cities->first() : null;
+    }
+
+    private function normalizeLocalityName(string $value): string
+    {
+        $value = strtr(mb_strtolower(trim($value)), [
+            'ي' => 'ی',
+            'ك' => 'ک',
+            '‌' => ' ',
+            'ـ' => ' ',
+        ]);
+        $value = preg_replace('/\p{Mn}/u', '', $value) ?? $value;
+
+        return preg_replace('/\s+/u', ' ', $value) ?? $value;
+    }
+
+    /** @return array{address_line:string,city_name:string,province_name:string,receiver_name:?string,receiver_phone:?string,postal_code:?string,receiver_national_code:?string,latitude:mixed,longitude:mixed} */
+    private function tapsiShippingAddressData(Order $record): array
+    {
+        $snapshot = $this->orderSnapshotData($record);
+        $notes = $this->orderNotesData($record);
+
+        return [
+            'address_line' => trim((string) ($snapshot['address'] ?? $record->shipping_address ?? $notes['delivery_address'] ?? '')),
+            'city_name' => trim((string) ($snapshot['city'] ?? $notes['city'] ?? '')),
+            'province_name' => trim((string) ($snapshot['province'] ?? $notes['province'] ?? '')),
+            'receiver_name' => filled($snapshot['full_name'] ?? null)
+                ? (string) $snapshot['full_name']
+                : (filled($notes['receiver_name'] ?? null) ? (string) $notes['receiver_name'] : (filled($notes['customer_name'] ?? null) ? (string) $notes['customer_name'] : null)),
+            'receiver_phone' => filled($snapshot['phone'] ?? null)
+                ? (string) $snapshot['phone']
+                : (filled($notes['receiver_phone'] ?? null) ? (string) $notes['receiver_phone'] : (filled($notes['customer_phone'] ?? null) ? (string) $notes['customer_phone'] : null)),
+            'postal_code' => filled($snapshot['postal_code'] ?? null)
+                ? (string) $snapshot['postal_code']
+                : (filled($notes['postal_code'] ?? null) ? (string) $notes['postal_code'] : null),
+            'receiver_national_code' => filled($notes['receiver_national_code'] ?? null)
+                ? (string) $notes['receiver_national_code']
+                : (filled($notes['customer_national_code'] ?? null) ? (string) $notes['customer_national_code'] : null),
+            'latitude' => $notes['latitude'] ?? null,
+            'longitude' => $notes['longitude'] ?? null,
+        ];
+    }
+
+    private function createTapsiSnapshotAddress(Order $record, City $city): UserAddress
+    {
+        $addressData = $this->tapsiShippingAddressData($record);
+        $userPhone = $record->user?->phone;
+        $receiverPhone = $addressData['receiver_phone'] ?: $userPhone;
+
+        if ($record->user_id === null || blank($addressData['address_line']) || blank($receiverPhone)) {
+            throw ValidationException::withMessages([
+                'shipping_method_id' => 'اطلاعات گیرنده یا نشانی تپسی‌شاپ برای انتقال به دیجی‌اکسپرس کامل نیست.',
+            ]);
+        }
+
+        return UserAddress::query()->create([
+            'user_id' => $record->user_id,
+            'platform' => Platform::TAPSI,
+            'label' => 'نشانی سفارش تپسی‌شاپ '.$record->order_number,
+            'province_id' => $city->province_id,
+            'city_id' => $city->id,
+            'postal_code' => $addressData['postal_code'],
+            'address_line' => $addressData['address_line'],
+            'receiver_name' => $addressData['receiver_name'],
+            'receiver_phone' => $receiverPhone,
+            'receiver_national_code' => $addressData['receiver_national_code'],
+            'latitude' => $addressData['latitude'],
+            'longitude' => $addressData['longitude'],
+            'is_default' => false,
+            'is_billing' => false,
+        ]);
     }
 
     private function isDigiExpressShipping(Order $record): bool
@@ -1141,10 +1299,13 @@ class ViewOrder extends ViewRecord
     private function availableShippingMethodOptions(Order $record): array
     {
         $address = $record->address;
+        $city = $address?->city ?? $this->resolveOrderCity($record);
+        $cityId = $city?->id;
+        $provinceId = $address?->province_id ?? $city?->province_id;
 
         return ShippingMethod::active()
             ->get()
-            ->filter(function (ShippingMethod $method) use ($record, $address): bool {
+            ->filter(function (ShippingMethod $method) use ($record, $cityId, $provinceId): bool {
                 if ((int) $method->id === (int) $record->shipping?->shipping_method_id) {
                     return false;
                 }
@@ -1154,16 +1315,20 @@ class ViewOrder extends ViewRecord
                 }
 
                 if ($method->code === 'digiexpress_address') {
+                    if ($cityId === null) {
+                        return false;
+                    }
+
                     return app(DigiExpressShippingAvailability::class)->verifiedMapping(
-                        $address?->city_id,
+                        (int) $cityId,
                         requireCheckoutEnabled: false,
                     ) !== null;
                 }
 
                 return app(DigiExpressShippingAvailability::class)->isAvailable(
                     $method,
-                    $address?->city_id ? (int) $address->city_id : null,
-                    $address?->province_id ? (int) $address->province_id : null,
+                    $cityId ? (int) $cityId : null,
+                    $provinceId ? (int) $provinceId : null,
                 );
             })
             ->pluck('name', 'id')
