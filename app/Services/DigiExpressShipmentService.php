@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\DigiExpressCityMapping;
 use App\Models\DigiExpressParcel;
 use App\Models\OrderNote;
 use App\Models\OrderShipping;
@@ -25,7 +24,9 @@ class DigiExpressShipmentService
     {
         $shipping = DB::transaction(function () use ($order, $preparation, $manual): OrderShipping {
             $shipping = OrderShipping::query()->where('order_id', $order->id)->lockForUpdate()->firstOrFail();
-            if ($shipping->shippingMethod?->code !== 'digiexpress_address') {
+            $tapsiDestination = app(DigiExpressTapsiDestinationService::class);
+            $usesTapsiSnapshot = $manual && $tapsiDestination->appliesTo($order);
+            if ($shipping->shippingMethod?->code !== 'digiexpress_address' && ! $usesTapsiSnapshot) {
                 throw ValidationException::withMessages(['shipping' => 'این سفارش با روش ارسال به آدرس ثبت نشده است.']);
             }
             if ($order->payment_status !== 'paid') {
@@ -46,13 +47,18 @@ class DigiExpressShipmentService
                 );
             }
 
-            $address = $order->address()->first();
-            $mapping = app(DigiExpressShippingAvailability::class)->verifiedMapping(
-                $address?->city_id,
-                requireCheckoutEnabled: ! $manual,
-            );
-            if (! $address || ! $mapping) {
-                throw ValidationException::withMessages(['shipping' => 'برای شهر نشانی سفارش، نگاشت دیجی‌اکسپرس را در بخش «شهرهای دیجی‌اکسپرس» بررسی و تأیید کنید.']);
+            if ($usesTapsiSnapshot) {
+                $address = $tapsiDestination->resolve($order, $preparation);
+                $mapping = (object) ['digiexpress_city_id' => $address->digi_city_id];
+            } else {
+                $address = $order->address()->first();
+                $mapping = app(DigiExpressShippingAvailability::class)->verifiedMapping(
+                    $address?->city_id,
+                    requireCheckoutEnabled: ! $manual,
+                );
+                if (! $address || ! $mapping) {
+                    throw ValidationException::withMessages(['shipping' => 'برای شهر نشانی سفارش، نگاشت دیجی‌اکسپرس را در بخش «شهرهای دیجی‌اکسپرس» بررسی و تأیید کنید.']);
+                }
             }
 
             $reference = $isRetryAfterCancellation
@@ -60,6 +66,12 @@ class DigiExpressShipmentService
                 : str_pad((string) $order->id, 15, '0', STR_PAD_LEFT);
             $parcelDefaults = $this->configuredParcel();
             $estimatedMode = $parcelDefaults === null;
+            if ($usesTapsiSnapshot && $estimatedMode
+                && (! $this->positiveInteger($preparation['weight_grams'] ?? null)
+                    || count($preparation['dimensions_cm'] ?? []) !== 3
+                    || count(array_filter($preparation['dimensions_cm'] ?? [], fn ($dimension): bool => $this->positiveInteger($dimension) !== null)) !== 3)) {
+                throw ValidationException::withMessages(['preparation' => 'وزن و ابعاد معتبر بسته را وارد کنید.']);
+            }
             if ($parcelDefaults !== null) {
                 $packagingType = config('services.digiexpress.parcel_packaging_type') ?: 'box';
                 $characteristic = config('services.digiexpress.parcel_characteristic') ?: 'normal';
@@ -262,7 +274,7 @@ class DigiExpressShipmentService
     }
 
     /** @param array<string, mixed> $preparation @return array<string, mixed> */
-    private function shipmentPayload(Order $order, object $address, DigiExpressCityMapping $mapping, string $reference, array $preparation, bool $estimatedMode): array
+    private function shipmentPayload(Order $order, object $address, object $mapping, string $reference, array $preparation, bool $estimatedMode): array
     {
         if (filled($address->receiver_name)) {
             $recipientNameParts = preg_split('/\s+/u', trim((string) $address->receiver_name), 2) ?: [];

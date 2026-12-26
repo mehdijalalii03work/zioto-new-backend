@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\City;
+use App\Models\DigiExpressCity;
 use App\Models\OrderShipping;
 use App\Models\Province;
 use App\Models\RahkaranInvoice;
@@ -15,6 +16,7 @@ use App\Observers\HesabfaObserver;
 use App\Services\DigiExpressService;
 use App\Services\DigiExpressShipmentService;
 use App\Services\DigiExpressShippingAvailability;
+use App\Services\DigiExpressTapsiDestinationService;
 use App\Services\DigiExpressWebhookService;
 use App\Services\RahkaranInvoiceService;
 use App\Support\Platform;
@@ -36,6 +38,7 @@ use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -453,6 +456,7 @@ class ViewOrder extends ViewRecord
                                 Section::make('لجستیک')
                                     ->icon('heroicon-o-truck')
                                     ->visible(fn (Order $record): bool => $this->isDigiExpressShipping($record)
+                                        || ($record->platform === Platform::TAPSI && $record->shipping !== null)
                                         || $this->canChangeShippingMethod($record))
                                     ->schema([
                                         SchemaActions::make($this->getLogisticsActions())
@@ -856,23 +860,53 @@ class ViewOrder extends ViewRecord
                 ->icon('heroicon-o-truck')
                 ->color('primary')
                 ->authorize(Permission::ShippingEdit->value)
-                ->visible(fn ($record): bool => $record->shipping?->shippingMethod?->code === 'digiexpress_address'
+                ->visible(fn ($record): bool => ($record->shipping?->shippingMethod?->code === 'digiexpress_address'
+                    || ($record->platform === Platform::TAPSI && $record->shipping !== null && $record->payment_status === 'paid'))
                     && ($record->shipping?->shipping_status === 'cancelled'
                         || (blank($record->shipping?->provider_shipment_id) && $record->shipping?->shipping_status !== 'manual_review')))
                 ->modalHeading('ثبت مرسوله')
-                ->modal(fn (): bool => app(DigiExpressShipmentService::class)->configuredParcel() === null
-                    && ! $this->hasDigiExpressEstimatedCapacityDefaults())
-                ->fillForm(fn (): array => $this->digiExpressEstimatedCapacityDefaults())
+                ->modal(fn (Order $record): bool => $record->platform === Platform::TAPSI
+                    ? (app(DigiExpressTapsiDestinationService::class)->matchingCity($record) === null
+                        || blank(app(DigiExpressTapsiDestinationService::class)->snapshot($record)['address'] ?? null)
+                        || app(DigiExpressShipmentService::class)->configuredParcel() === null)
+                    : (app(DigiExpressShipmentService::class)->configuredParcel() === null
+                        && ! $this->hasDigiExpressEstimatedCapacityDefaults()))
+                ->fillForm(function (Order $record): array {
+                    if ($record->platform !== Platform::TAPSI) {
+                        return $this->digiExpressEstimatedCapacityDefaults();
+                    }
+
+                    $destination = app(DigiExpressTapsiDestinationService::class);
+                    $city = $destination->matchingCity($record);
+
+                    return [
+                        ...$this->digiExpressEstimatedCapacityDefaults(),
+                        'digi_state_id' => $city?->state_id ?? $destination->matchingStateId($record),
+                        'digi_city_id' => $city?->external_id,
+                        'address_line' => $destination->snapshot($record)['address'] ?? '',
+                    ];
+                })
                 ->form([
-                    TextInput::make('weight_grams')->label('وزن تخمینی (گرم)')->integer()->minValue(1)->required(),
-                    TextInput::make('length_cm')->label('طول (سانتی‌متر)')->integer()->minValue(1)->required(),
-                    TextInput::make('width_cm')->label('عرض (سانتی‌متر)')->integer()->minValue(1)->required(),
-                    TextInput::make('height_cm')->label('ارتفاع (سانتی‌متر)')->integer()->minValue(1)->required(),
+                    Select::make('digi_state_id')->label('استان')
+                        ->options(fn (): array => DigiExpressCity::query()->whereNotNull('state_id')->orderBy('state_name')->pluck('state_name', 'state_id')->all())
+                        ->live()->afterStateUpdated(fn ($set) => $set('digi_city_id', null))
+                        ->visible(fn (Order $record): bool => $record->platform === Platform::TAPSI)->required(),
+                    Select::make('digi_city_id')->label('شهر')
+                        ->options(fn ($get): array => DigiExpressCity::query()->where('state_id', $get('digi_state_id'))->orderBy('name')->pluck('name', 'external_id')->all())
+                        ->searchable()->visible(fn (Order $record): bool => $record->platform === Platform::TAPSI)->required(),
+                    TextInput::make('address_line')->label('آدرس')
+                        ->visible(fn (Order $record): bool => $record->platform === Platform::TAPSI)->required(),
+                    TextInput::make('weight_grams')->label('وزن (گرم)')->integer()->minValue(1)->required()->visible(fn (Order $record): bool => $record->platform !== Platform::TAPSI || app(DigiExpressShipmentService::class)->configuredParcel() === null),
+                    TextInput::make('length_cm')->label('طول (سانتی‌متر)')->integer()->minValue(1)->required()->visible(fn (Order $record): bool => $record->platform !== Platform::TAPSI || app(DigiExpressShipmentService::class)->configuredParcel() === null),
+                    TextInput::make('width_cm')->label('عرض (سانتی‌متر)')->integer()->minValue(1)->required()->visible(fn (Order $record): bool => $record->platform !== Platform::TAPSI || app(DigiExpressShipmentService::class)->configuredParcel() === null),
+                    TextInput::make('height_cm')->label('ارتفاع (سانتی‌متر)')->integer()->minValue(1)->required()->visible(fn (Order $record): bool => $record->platform !== Platform::TAPSI || app(DigiExpressShipmentService::class)->configuredParcel() === null),
                 ])
                 ->action(function ($record, array $data): void {
-                    $preparation = [];
+                    $preparation = $record->platform === Platform::TAPSI
+                        ? Arr::only($data, ['digi_state_id', 'digi_city_id', 'address_line'])
+                        : [];
                     if (isset($data['weight_grams'], $data['length_cm'], $data['width_cm'], $data['height_cm'])) {
-                        $preparation = [
+                        $preparation = [...$preparation,
                             'weight_grams' => (int) $data['weight_grams'],
                             'dimensions_cm' => [(int) $data['length_cm'], (int) $data['width_cm'], (int) $data['height_cm']],
                         ];
