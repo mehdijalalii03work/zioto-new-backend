@@ -21,10 +21,12 @@ class ApiToken
     {
         $issuedAt = $user->token_created_at;
         $now = now();
+        $maxAgeHours = $user->token_ttl_hours ?? self::MAX_AGE_HOURS;
 
         return $issuedAt === null
+            || $maxAgeHours <= 0
             || $issuedAt->gt($now)
-            || $issuedAt->lte($now->copy()->subHours(self::MAX_AGE_HOURS));
+            || $issuedAt->lte($now->copy()->subHours($maxAgeHours));
     }
 
     public static function authenticatedUser(Request $request): ?User

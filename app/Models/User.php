@@ -16,9 +16,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Modules\Product\Models\Product;
 use Modules\Order\Models\Order;
 use Modules\Payment\Models\Payment;
+use Modules\Product\Models\Product;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'first_name', 'last_name', 'father_name', 'gender', 'birth_place', 'email', 'password', 'phone', 'phone_verified_at', 'national_code', 'labor_role', 'shahkar_verified', 'identity_verification_status', 'identity_verified_at', 'birth_date', 'api_token', 'api_token_hash', 'token_created_at', 'platform'])]
@@ -62,6 +62,7 @@ class User extends Authenticatable implements FilamentUser
         return [
             'email_verified_at' => 'datetime',
             'token_created_at' => 'datetime',
+            'token_ttl_hours' => 'integer',
             'identity_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
