@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 
 class ApiToken
 {
-    private const MAX_AGE_HOURS = 72;
+    private const MAX_AGE_HOURS = 720;
 
     public static function findUser(Request $request, string $token): ?User
     {

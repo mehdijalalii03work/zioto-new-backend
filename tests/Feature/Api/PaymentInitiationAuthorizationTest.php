@@ -190,7 +190,7 @@ class PaymentInitiationAuthorizationTest extends TestCase
 
     public function test_expired_bearer_is_rejected_before_an_attempt_is_created(): void
     {
-        $user = User::factory()->create(['token_created_at' => now()->subHours(73)]);
+        $user = User::factory()->create(['token_created_at' => now()->subHours(721)]);
         $order = Order::factory()->create(['user_id' => $user->id]);
 
         $this->withHeaders(['Authorization' => 'Bearer '.$user->api_token])

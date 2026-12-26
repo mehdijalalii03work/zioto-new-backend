@@ -16,7 +16,7 @@ class ProductControllerTest extends TestCase
     public function test_catalog_and_protected_routes_use_the_same_token_lifetime(): void
     {
         $this->freezeSecond();
-        $user = User::factory()->create(['token_created_at' => now()->subHours(71)]);
+        $user = User::factory()->create(['token_created_at' => now()->subHours(719)]);
         $product = Product::create([
             'name' => 'Personalized product',
             'slug' => 'personalized-product',
@@ -39,7 +39,7 @@ class ProductControllerTest extends TestCase
             ->assertUnauthorized()->assertJsonPath('error_code', 'TOKEN_INVALID');
         $this->withHeader('X-Platform', 'main');
 
-        foreach ([now()->subHours(72), null, now()->addMinute()] as $issuedAt) {
+        foreach ([now()->subHours(720), null, now()->addMinute()] as $issuedAt) {
             $user->update(['token_created_at' => $issuedAt]);
             $this->getJson('/api/products')->assertOk()->assertJsonPath('data.0.is_wishlist', false);
             $this->getJson('/api/products/'.$product->slug)->assertOk()->assertJsonPath('data.is_wishlist', false);
