@@ -22,7 +22,6 @@ class RahkaranSyncUsersSalesOfficeOne extends Command
             return self::FAILURE;
         }
 
-        $salesOfficeLabel = "مرکز فروش {$salesOfficeId}";
         $nationalCodes = User::query()
             ->whereNotNull('national_code')
             ->where('national_code', '!=', '')
@@ -37,45 +36,63 @@ class RahkaranSyncUsersSalesOfficeOne extends Command
             $nationalCodes = $nationalCodes->take($limit);
         }
 
-        $found = 0;
+        $applied = [];
         $alreadyAssigned = 0;
         $notFound = 0;
-        $failed = 0;
+        $eligible = 0;
+        $errors = [];
+        $progress = $this->output->createProgressBar($nationalCodes->count());
+        $progress->setFormat(' %current%/%max% [%bar%] %percent:3s%%');
+        $progress->start();
+
         foreach ($nationalCodes as $nationalCode) {
             try {
                 $customerId = $rahkaran->findCustomerIdByNationalId($nationalCode);
                 if ($customerId === null) {
                     $notFound++;
-                    $this->line("کد ملی {$nationalCode}: مشتری در راهکاران پیدا نشد.");
 
                     continue;
                 }
 
-                $found++;
                 if ($rahkaran->hasCustomerSalesOffice($customerId, $salesOfficeId)) {
                     $alreadyAssigned++;
-                    $this->line("مشتری {$customerId}: {$salesOfficeLabel} را دارد.");
 
                     continue;
                 }
 
                 if ($this->option('apply')) {
                     $rahkaran->updateCustomerSalesOffices($customerId, [$salesOfficeId]);
-                    $this->line("مشتری {$customerId}: {$salesOfficeLabel} اضافه شد.");
+                    $applied[] = $nationalCode;
                 } else {
-                    $this->line("مشتری {$customerId}: واجد شرایط افزودن {$salesOfficeLabel} است.");
+                    $eligible++;
                 }
             } catch (Throwable $exception) {
-                $failed++;
-                $this->warn("کد ملی {$nationalCode}: {$exception->getMessage()}");
+                $errors[] = "{$nationalCode}: {$exception->getMessage()}";
+            } finally {
+                $progress->advance();
             }
         }
 
-        $this->info("کدهای بررسی‌شده: {$nationalCodes->count()}، مشتری پیدا‌شده: {$found}، ازقبل‌متصل: {$alreadyAssigned}، پیدا‌نشده: {$notFound}، خطا: {$failed}");
+        $progress->finish();
+        $this->newLine(2);
+        $this->info('بررسی‌شده: '.$nationalCodes->count().' | اعمال‌شده: '.count($applied)." | از قبل موجود: {$alreadyAssigned} | مشتری پیدا‌نشده: {$notFound} | خطا: ".count($errors));
+
         if (! $this->option('apply')) {
+            $this->info("واجد شرایط افزودن: {$eligible}");
             $this->info('پیش‌نمایش بود؛ برای افزودن مرکز فروش، گزینهٔ --apply را اضافه کنید.');
         }
 
-        return $failed === 0 ? self::SUCCESS : self::FAILURE;
+        if ($applied !== []) {
+            $this->info('کدهای ملی که مرکز فروش برای آن‌ها اضافه شد:');
+            foreach ($applied as $nationalCode) {
+                $this->line($nationalCode);
+            }
+        }
+
+        foreach ($errors as $error) {
+            $this->warn($error);
+        }
+
+        return $errors === [] ? self::SUCCESS : self::FAILURE;
     }
 }
