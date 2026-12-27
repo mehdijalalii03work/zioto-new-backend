@@ -20,12 +20,17 @@ class InstallmentService
         return in_array($gateway, self::FEE_GATEWAYS);
     }
 
-    public static function calculateFee(int $baseAmount): int
+    public static function feePercent(string $gateway): int
+    {
+        return $gateway === 'digipay' ? 13 : self::FEE_PERCENT;
+    }
+
+    public static function calculateFee(int $baseAmount, string $gateway): int
     {
         if ($baseAmount <= 0) {
             return 0;
         }
 
-        return (int) round($baseAmount * self::FEE_PERCENT / 100);
+        return (int) round($baseAmount * self::feePercent($gateway) / 100);
     }
 }

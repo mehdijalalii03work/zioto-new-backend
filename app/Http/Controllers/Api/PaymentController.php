@@ -87,7 +87,7 @@ class PaymentController extends Controller
         $feeAmount = 0;
 
         if ($isFeeGateway) {
-            $feeAmount = InstallmentService::calculateFee((int) $baseTotal);
+            $feeAmount = InstallmentService::calculateFee((int) $baseTotal, $validated['gateway']);
         }
 
         return response()->json([
@@ -458,7 +458,7 @@ class PaymentController extends Controller
             return redirect($frontendUrl.'/checkout');
         }
 
-        $claimed = DB::transaction(function () use ($order, $attempt, $gateway): bool {
+        $claimed = DB::transaction(function () use ($order, $attempt): bool {
             $currentOrder = Order::withoutTenantScope()->lockForUpdate()->findOrFail($order->id);
             $isLateExpiredAttempt = $attempt->status === Payment::EXPIRED
                 && in_array($currentOrder->status, ['cancelled', 'expired'], true);
@@ -494,7 +494,7 @@ class PaymentController extends Controller
                 $verifier->detail([
                     'merchantAttemptId' => $payment->merchant_attempt_id,
                     'trackingCode' => $trackingCode,
-                        'ticketType' => $this->callbackIdentifier($request, 'type'),
+                    'ticketType' => $this->callbackIdentifier($request, 'type'),
                 ]);
             }
 

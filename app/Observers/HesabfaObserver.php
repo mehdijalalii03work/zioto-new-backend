@@ -569,7 +569,9 @@ class HesabfaObserver
         }
 
         $baseAmount = max(0, $order->items->sum('subtotal') + ($order->shipping?->shipping_cost ?? 0) - (int) $order->discount_amount);
-        $totalIncludingTax = InstallmentService::calculateFee((int) $baseAmount);
+        $notes = json_decode($order->notes ?? '{}', true);
+        $gateway = $order->payments()->where('status', 'paid')->latest('id')->value('gateway') ?? '';
+        $totalIncludingTax = (int) ($notes['installment_fee'] ?? InstallmentService::calculateFee((int) $baseAmount, $gateway));
 
         if ($totalIncludingTax <= 0) {
             return null;
@@ -580,7 +582,7 @@ class HesabfaObserver
 
         return [
             'rowNumber' => $rowNumber,
-            'description' => 'کارمزد خرید اقساطی ('.InstallmentService::FEE_PERCENT.'٪)',
+            'description' => 'کارمزد خرید اقساطی',
             'itemCode' => $installmentFeeCode,
             'unit' => config('hesabfa.default_unit', 'عدد'),
             'quantity' => 1,

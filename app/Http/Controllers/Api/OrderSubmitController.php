@@ -542,7 +542,7 @@ class OrderSubmitController extends Controller
         $installmentFee = 0;
 
         if (InstallmentService::isFeeGateway($gateway)) {
-            $installmentFee = InstallmentService::calculateFee((int) $totalAmount);
+            $installmentFee = InstallmentService::calculateFee((int) $totalAmount, $gateway);
             $totalAmount += $installmentFee;
         }
 
