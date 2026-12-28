@@ -128,7 +128,7 @@ class PaymentLinkTest extends TestCase
         $handler = new TestHandler;
         Log::channel('payment_links')->getLogger()->setHandlers([$handler]);
         Http::fake(['*/GeneratePurchaseLink' => Http::response(['ResCode' => 0, 'Result' => 'privateToken']),
-            '*/LinkInquiry*' => Http::response(['ResCode' => 42, 'Message' => 'privateMessage'], 503)]);
+            '*/LinkInquiry*' => Http::response(['ResCode' => 42, 'Message' => 'privateMessage https://secret.example/token 09120000000'], 503)]);
         $service = app(PaymentLinkService::class);
         $link = $service->issue('Sara', 'Test', '09120000000', 1000, 1);
         $service->sync($link);
@@ -138,6 +138,7 @@ class PaymentLinkTest extends TestCase
         $this->assertSame($link->id, $failure->context['payment_link_id']);
         $this->assertSame(503, $failure->context['http_status']);
         $this->assertSame('42', $failure->context['provider_code']);
+        $this->assertSame('[redacted] [redacted] [redacted]', $failure->context['provider_message']);
         $this->assertTrue($handler->hasInfo('sms.accepted'));
         $this->assertTrue($handler->hasWarning('inquiry.result'));
         foreach (['09120000000', 'privateToken', 'privateMessage', 'Sara', config('payment.drivers.sadad.key')] as $secret) {

@@ -25,7 +25,22 @@ final class PaymentLinkLog
             'provider_code' => self::code($response->json($field)),
             'duration_ms' => round(($response->handlerStats()['total_time'] ?? 0) * 1000),
             'valid_json' => is_array($response->json()),
+            'provider_message' => ! $ok && str_starts_with($event, 'sadad.')
+                ? self::providerMessage($response->json('Message'))
+                : null,
         ], $ok ? 'info' : 'warning');
+    }
+
+    private static function providerMessage(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $message = strip_tags($value);
+        $message = preg_replace('~https?://\S+|[A-Za-z0-9_+/=-]{12,}|[\p{N}]{5,}~u', '[redacted]', $message) ?? '';
+
+        return mb_substr(trim(preg_replace('/[\p{C}\s]+/u', ' ', $message) ?? ''), 0, 300);
     }
 
     public static function code(mixed $value): ?string
