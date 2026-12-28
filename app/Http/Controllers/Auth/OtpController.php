@@ -9,8 +9,9 @@ use App\Http\Requests\Auth\VerifyOtpRequest;
 use App\Http\Resources\UserResource;
 use App\Jobs\SendWelcomeSms;
 use App\Models\User;
+use App\Services\BaleService;
+use App\Services\MessageDeliveryService;
 use App\Services\ShahkarService;
-use App\Services\SmsIrService;
 use App\Support\OtpChallenge;
 use App\Support\Platform;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +27,8 @@ class OtpController extends Controller
     private const SHAHKAR_TOKEN_TTL = 1800;
 
     public function __construct(
-        private readonly SmsIrService $sms,
+        private readonly MessageDeliveryService $delivery,
+        private readonly BaleService $bale,
         private readonly ShahkarService $shahkar
     ) {}
 
@@ -36,7 +38,20 @@ class OtpController extends Controller
         $platform = Platform::fromRequest($request);
         $key = "otp:login:{$platform}:{$phone}";
 
-        $code = OtpChallenge::issue($key);
+        $channel = $request->input('channel', 'sms');
+        if ($channel === 'bale' && ! $this->bale->enabled()) {
+            return response()->json(['message' => 'ارسال بله غیرفعال است', 'error_code' => 'BALE_DISABLED'], 422);
+        }
+
+        $switch = $request->boolean('switch_channel');
+        $code = $switch ? OtpChallenge::switchChannel($key, $channel) : OtpChallenge::issue($key, $channel);
+
+        if ($code === null && $switch) {
+            return response()->json([
+                'message' => 'امکان تغییر مسیر کد وجود ندارد. دوباره درخواست کد کنید',
+                'error_code' => 'OTP_SWITCH_UNAVAILABLE',
+            ], 422);
+        }
 
         if ($code === null) {
             return response()->json([
@@ -46,7 +61,8 @@ class OtpController extends Controller
         }
 
         try {
-            $sent = $this->sms->sendVerificationCode($phone, $code);
+            $result = $this->delivery->sendOtp($phone, $code, $channel, (string) Str::uuid());
+            $sent = $result === 'accepted';
         } catch (Throwable $exception) {
             try {
                 Log::warning('OTP SMS delivery outcome is unknown', [
@@ -63,6 +79,14 @@ class OtpController extends Controller
             ], 503);
         }
 
+        if ($channel === 'bale' && ! $sent) {
+            return response()->json([
+                'message' => 'دریافت کد با پیامک امکان‌پذیر است',
+                'error_code' => 'BALE_FALLBACK_AVAILABLE',
+                'expires_in' => 180,
+            ], 503);
+        }
+
         if (! $sent) {
             OtpChallenge::discard($key, $code);
 
@@ -74,6 +98,7 @@ class OtpController extends Controller
 
         return response()->json([
             'message' => 'کد تایید با موفقیت ارسال شد',
+            'expires_in' => 180,
         ]);
     }
 

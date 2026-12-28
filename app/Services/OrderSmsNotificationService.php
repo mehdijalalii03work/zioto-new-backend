@@ -10,7 +10,7 @@ use Throwable;
 
 class OrderSmsNotificationService
 {
-    public function __construct(private readonly SmsIrService $sms) {}
+    public function __construct(private readonly SmsIrService $sms, private readonly MessageDeliveryService $delivery) {}
 
     public function queueConfirmation(Order $order): void
     {
@@ -53,27 +53,23 @@ class OrderSmsNotificationService
         $trackingCode = (string) $order->order_number;
 
         if ($type === OrderSmsType::ReceivedHealth) {
-            $sent = $this->sms->sendOrderReceivedHealthMessage($mobile, $firstName);
+            $text = "سلام {$firstName}، سفارش شما دریافت شد.";
+            $sendSms = fn (): bool => $this->sms->sendOrderReceivedHealthMessage($mobile, $firstName);
             $sentAtColumn = 'received_health_sms_sent_at';
         } elseif ($shipping->shippingMethod?->is_pickup) {
-            $sent = $this->sms->sendPickupOrderConfirmation(
-                $mobile,
-                $firstName,
-                $trackingCode,
-                (int) $order->total_amount,
-                $date,
-            );
+            $text = "سلام {$firstName}، سفارش {$trackingCode} به مبلغ {$order->total_amount} در تاریخ {$date} ثبت شد.";
+            $sendSms = fn (): bool => $this->sms->sendPickupOrderConfirmation($mobile, $firstName, $trackingCode, (int) $order->total_amount, $date);
             $sentAtColumn = 'order_confirmation_sms_sent_at';
         } else {
-            $sent = $this->sms->sendShippingOrderConfirmation(
-                $mobile,
-                $firstName,
-                $trackingCode,
-                (int) $order->total_amount,
-                $date,
-            );
+            $text = "سلام {$firstName}، سفارش {$trackingCode} به مبلغ {$order->total_amount} در تاریخ {$date} ثبت شد.";
+            $sendSms = fn (): bool => $this->sms->sendShippingOrderConfirmation($mobile, $firstName, $trackingCode, (int) $order->total_amount, $date);
             $sentAtColumn = 'order_confirmation_sms_sent_at';
         }
+
+        $sent = $this->delivery->sendService(
+            $mobile, $text, $user->service_message_channel ?? 'sms',
+            'order:'.$orderId.':'.$type->value, $sendSms,
+        );
 
         if (! $sent) {
             return false;

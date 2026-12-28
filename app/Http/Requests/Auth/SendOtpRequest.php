@@ -14,6 +14,8 @@ class SendOtpRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'channel' => ['sometimes', 'string', 'in:sms,bale'],
+            'switch_channel' => ['sometimes', 'boolean'],
             'phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
         ];
     }

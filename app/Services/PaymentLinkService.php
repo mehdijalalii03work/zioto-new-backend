@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 class PaymentLinkService
 {
-    public function __construct(private SadadLinks $gateway, private SmsIrService $sms) {}
+    public function __construct(private SadadLinks $gateway, private SmsIrService $sms, private MessageDeliveryService $delivery) {}
 
     public function issue(string $firstName, string $lastName, string $mobile, int $amount, int $seller, bool $test = false): PaymentLink
     {
@@ -60,7 +60,14 @@ class PaymentLinkService
                 return;
             }
             PaymentLinkLog::write('sms.started', $link->id);
-            if ($this->sms->sendPaymentLink($link->mobile, config('payment.links.prefix').$link->link, $link->amount, $link->expires_at->timezone('Asia/Tehran')->format('H:i:s'), $link->id)) {
+            $url = config('payment.links.prefix').$link->link;
+            $expiry = $link->expires_at->timezone('Asia/Tehran')->format('H:i:s');
+            $eventId = 'payment-link:'.$link->id.':'.($link->sent_at?->timestamp ?? 'initial');
+            if ($this->delivery->sendService(
+                $link->mobile, "لینک پرداخت مبلغ {$link->amount} تا ساعت {$expiry}: {$url}",
+                $this->delivery->channelForPhone($link->mobile), $eventId,
+                fn (): bool => $this->sms->sendPaymentLink($link->mobile, $url, $link->amount, $expiry, $link->id),
+            )) {
                 $link->update(['sent_at' => now()]);
                 PaymentLinkLog::write('sms.accepted', $link->id);
             } else {

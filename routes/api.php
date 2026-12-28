@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\DigiExpressWebhookController;
 use App\Http\Controllers\Api\DiscountCodeController;
 use App\Http\Controllers\Api\HesabfaWebhookController;
 use App\Http\Controllers\Api\LocationController;
+use App\Http\Controllers\Api\MessagingCapabilitiesController;
 use App\Http\Controllers\Api\OrderSubmitController;
 use App\Http\Controllers\Api\ParspackGmailPushController;
 use App\Http\Controllers\Api\PaymentController;
@@ -156,3 +157,5 @@ Route::prefix('rige')->group(function () {
     Route::get('/categories', [RigeController::class, 'categories'])->middleware('throttle:60,1');
     Route::get('/variants/{identifier}', [RigeController::class, 'variants'])->middleware('throttle:60,1');
 });
+
+Route::get('/messaging/capabilities', MessagingCapabilitiesController::class);

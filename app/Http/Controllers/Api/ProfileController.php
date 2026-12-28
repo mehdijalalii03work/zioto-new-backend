@@ -5,9 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
-use App\Support\OtpChallenge;
+use App\Services\BaleService;
+use App\Services\MessageDeliveryService;
 use App\Services\ShahkarService;
-use App\Services\SmsIrService;
+use App\Support\OtpChallenge;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,7 +21,7 @@ use Throwable;
 class ProfileController extends Controller
 {
     public function __construct(
-        private readonly SmsIrService $sms,
+        private readonly MessageDeliveryService $delivery,
         private readonly ShahkarService $shahkar
     ) {}
 
@@ -38,11 +39,16 @@ class ProfileController extends Controller
         $user = Auth::user();
 
         $validated = $request->validate([
+            'service_message_channel' => ['sometimes', 'string', Rule::in(['sms', 'bale'])],
             'first_name' => ['sometimes', 'string', 'min:2', 'max:50'],
             'last_name' => ['sometimes', 'string', 'min:2', 'max:50'],
             'email' => ['sometimes', 'nullable', 'email', Rule::unique('users')->ignore($user->id)],
             'birth_date' => ['sometimes', 'nullable', 'date', 'before:today'],
         ]);
+
+        if (($validated['service_message_channel'] ?? null) === 'bale' && ! app(BaleService::class)->serviceMessagesEnabled()) {
+            return response()->json(['message' => 'بله غیرفعال است', 'error_code' => 'BALE_DISABLED'], 422);
+        }
 
         $identityFields = array_intersect(array_keys($validated), ['first_name', 'last_name', 'birth_date']);
         $identityLock = null;
@@ -69,6 +75,9 @@ class ProfileController extends Controller
             }
 
             $data = [];
+            if (isset($validated['service_message_channel'])) {
+                $data['service_message_channel'] = $validated['service_message_channel'];
+            }
             $birthDateChanged = false;
 
             if ($request->has('first_name')) {
@@ -114,6 +123,8 @@ class ProfileController extends Controller
     {
         $validated = $request->validate([
             'phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
+            'channel' => ['sometimes', 'string', Rule::in(['sms', 'bale'])],
+            'switch_token' => ['sometimes', 'string', 'size:64'],
         ]);
 
         $newPhone = $validated['phone'];
@@ -138,8 +149,29 @@ class ProfileController extends Controller
             ], 422);
         }
 
+        $channel = $validated['channel'] ?? 'sms';
+        if ($channel === 'bale' && ! app(BaleService::class)->enabled()) {
+            return response()->json(['message' => 'ارسال بله غیرفعال است', 'error_code' => 'BALE_DISABLED'], 422);
+        }
+
         $key = "otp:change-phone:{$user->platform}:{$user->id}:{$newPhone}";
-        $code = OtpChallenge::issue($key);
+        $switchToken = $validated['switch_token'] ?? null;
+        if ($switchToken !== null) {
+            $previous = Cache::get("change_phone_token:{$switchToken}");
+            if (! is_array($previous) || $previous['phone'] !== $newPhone
+                || $previous['user_id'] !== $user->id || $previous['platform'] !== $user->platform
+                || $previous['token_hash'] !== $user->api_token_hash) {
+                return response()->json(['message' => 'درخواست نامعتبر است', 'error_code' => 'TOKEN_EXPIRED'], 422);
+            }
+        }
+        $code = $switchToken !== null ? OtpChallenge::switchChannel($key, $channel) : OtpChallenge::issue($key, $channel);
+
+        if ($code === null && $switchToken !== null) {
+            return response()->json([
+                'message' => 'امکان تغییر مسیر کد وجود ندارد. دوباره درخواست کد کنید',
+                'error_code' => 'OTP_SWITCH_UNAVAILABLE',
+            ], 422);
+        }
 
         if ($code === null) {
             return response()->json([
@@ -148,7 +180,7 @@ class ProfileController extends Controller
             ], 429);
         }
 
-        $token = Str::random(64);
+        $token = $switchToken ?? Str::random(64);
         $tokenKey = "change_phone_token:{$token}";
         Cache::put($tokenKey, [
             'phone' => $newPhone,
@@ -158,7 +190,8 @@ class ProfileController extends Controller
         ], 180);
 
         try {
-            $sent = $this->sms->sendVerificationCode($newPhone, $code);
+            $result = $this->delivery->sendOtp($newPhone, $code, $channel, (string) Str::uuid());
+            $sent = $result === 'accepted';
         } catch (Throwable $exception) {
             try {
                 Log::warning('Change-phone OTP SMS delivery outcome is unknown', [
@@ -174,6 +207,15 @@ class ProfileController extends Controller
                 'error_code' => 'SMS_OUTCOME_UNKNOWN',
                 'token' => $token,
             ], 503);
+        }
+
+        if ($channel === 'bale' && ! $sent) {
+            return response()->json([
+                'message' => 'دریافت کد با پیامک امکان‌پذیر است',
+                'fallback_available' => true,
+                'token' => $token,
+                'expires_in' => 180,
+            ]);
         }
 
         if (! $sent) {
