@@ -143,6 +143,7 @@ Route::middleware('auth.token', 'throttle:60,1')->prefix('cart')->group(function
 Route::post('/payment/calculate-fee', [PaymentController::class, 'calculateFee'])->middleware('auth.token');
 
 Route::prefix('payment')->group(function () {
+    Route::match(['get', 'post'], '/link/return', static fn () => response('به سایت برگشتید. نتیجهٔ پرداخت پس از استعلام سداد مشخص می‌شود.', 200, ['Content-Type' => 'text/plain; charset=UTF-8']))->name('payment.link.return');
     Route::post('/init', [PaymentController::class, 'init'])->middleware('auth.token');
     Route::match(['get', 'post'], '/callback/sadad', [PaymentController::class, 'callbackSadad'])->name('payment.callback.sadad');
     Route::match(['get', 'post'], '/callback', [PaymentController::class, 'callbackByToken'])->name('payment.callback.bare');

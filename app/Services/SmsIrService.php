@@ -116,10 +116,23 @@ class SmsIrService
     /**
      * @param  array<int, array{name: string, value: string}>  $parameters
      */
-    private function sendOrderTemplate(string $mobile, int $templateId, array $parameters): bool
+    public function sendPaymentLink(string $mobile, string $url, int $amount, string $expiry, ?int $paymentLinkId = null): bool
+    {
+        return $this->sendOrderTemplate($mobile, (int) config('payment.links.template'), [
+            ['name' => 'LINK', 'value' => $url],
+            ['name' => 'PRICE', 'value' => number_format($amount)],
+            ['name' => 'TIME', 'value' => $expiry],
+        ], $paymentLinkId);
+    }
+
+    private function sendOrderTemplate(string $mobile, int $templateId, array $parameters, ?int $paymentLinkId = null): bool
     {
         $endpoint = '/send/verify';
-        $requestBody = ['mobile' => $mobile, 'templateId' => $templateId, 'parameters' => $parameters];
+        $payload = ['mobile' => $mobile, 'templateId' => $templateId, 'parameters' => $parameters];
+        $requestBody = $payload;
+        if ($templateId === (int) config('payment.links.template')) {
+            $requestBody['parameters'] = [];
+        }
         $start = microtime(true);
 
         try {
@@ -127,8 +140,13 @@ class SmsIrService
                 'x-api-key' => $this->apiKey,
                 'Content-Type' => 'application/json',
                 'Accept' => 'text/plain',
-            ])->post(self::BASE_URL.$endpoint, $requestBody);
+            ])->post(self::BASE_URL.$endpoint, $payload);
         } catch (Throwable $exception) {
+            if ($paymentLinkId !== null) {
+                PaymentLinkLog::write('sms.connection_failed', $paymentLinkId, ['exception_class' => $exception::class], 'error');
+
+                return false;
+            }
             try {
                 $this->logConnectionError($endpoint, $mobile, $requestBody, $exception, (int) ((microtime(true) - $start) * 1000));
             } catch (Throwable) {
@@ -142,6 +160,11 @@ class SmsIrService
         $success = $response->successful()
             && (! is_array($body) || ! array_key_exists('status', $body) || (int) $body['status'] === 1);
 
+        if ($paymentLinkId !== null) {
+            PaymentLinkLog::response('sms.response', $paymentLinkId, $response, $success, 'status');
+
+            return $success;
+        }
         try {
             $this->logApiCall($endpoint, $mobile, $requestBody, $response, (int) ((microtime(true) - $start) * 1000), $success);
         } catch (Throwable) {

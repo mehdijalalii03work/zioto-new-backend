@@ -10,6 +10,17 @@ use Shetabit\Multipay\Drivers\Sadad\Sadad;
 $packageConfig = require dirname(__DIR__).'/vendor/shetabit/multipay/config/payment.php';
 
 $customConfig = [
+    'links' => [
+        'test_enabled' => env('SADAD_LINK_TEST_ENABLED', false),
+        'enabled' => env('SADAD_LINKS_ENABLED', false),
+        'api' => env('SADAD_LINK_API'),
+        'prefix' => env('SADAD_LINK_PREFIX'),
+        'return_url' => env('SADAD_LINK_RETURN_URL'),
+        'date_format' => env('SADAD_LINK_DATE_FORMAT'),
+        'expired_status' => env('SADAD_LINK_EXPIRED_STATUS'),
+        'paid_status' => env('SADAD_LINK_PAID_STATUS'),
+        'template' => env('SMSIR_PAYMENT_LINK_TEMPLATE_ID'),
+    ],
     'default' => env('PAYMENT_DEFAULT_GATEWAY', 'parsian'),
 
     'drivers' => [

@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\PaymentLink;
+use App\Services\PaymentLinkService;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('priceboard:sync')
@@ -30,3 +32,14 @@ Schedule::command('tapsi:sync-duel --mode=reconcile')->cron('10,25,40,55 * * * *
 
 Schedule::command('parspack:sync-invoices')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground();
 Schedule::command('parspack:renew-gmail-watch')->dailyAt('02:00')->withoutOverlapping(10)->runInBackground();
+
+Schedule::call(function (): void {
+    if (! config('payment.links.enabled')) {
+        return;
+    }
+    $service = app(PaymentLinkService::class);
+    PaymentLink::where('is_test', false)->whereIn('status', ['active', 'pending'])->whereNotNull('link')
+        ->eachById(function (PaymentLink $link) use ($service): void {
+            $service->sync($link);
+        });
+})->name('sadad:sync-links')->everyMinute()->withoutOverlapping();

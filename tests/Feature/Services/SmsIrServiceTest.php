@@ -6,6 +6,7 @@ use App\Services\SmsIrService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Monolog\Handler\TestHandler;
 use Tests\TestCase;
 
 class SmsIrServiceTest extends TestCase
@@ -239,6 +240,36 @@ class SmsIrServiceTest extends TestCase
 
         $this->assertFalse($service->sendVerificationCode('09120000000', '12345'));
         $this->assertFalse($service->recordedLogs[0]['success']);
+    }
+
+    public function test_payment_link_sms_preserves_rial_amount_and_deadline(): void
+    {
+        config(['payment.links.template' => 777]);
+        Http::preventStrayRequests();
+        Http::fake(['api.sms.ir/v1/send/verify' => Http::response(['status' => 1])]);
+        $service = $this->smsServiceWithoutMongoLogs();
+        $this->assertTrue($service->sendPaymentLink('09120000000', 'https://test.example/p/abc', 12345000, '10:20:00'));
+        Http::assertSent(fn (Request $request): bool => $request['templateId'] === 777 && $request['parameters'] === [
+            ['name' => 'LINK', 'value' => 'https://test.example/p/abc'],
+            ['name' => 'PRICE', 'value' => '12,345,000'],
+            ['name' => 'TIME', 'value' => '10:20:00'],
+        ]);
+    }
+
+    public function test_link_sms_failure_logs_only_provider_status_and_request_id(): void
+    {
+        $handler = new TestHandler;
+        Log::channel('payment_links')->getLogger()->setHandlers([$handler]);
+        config(['payment.links.template' => 777]);
+        Http::preventStrayRequests();
+        Http::fake(['api.sms.ir/v1/send/verify' => Http::response(['status' => 12, 'message' => 'privateToken'], 422)]);
+        $this->assertFalse($this->smsServiceWithoutMongoLogs()->sendPaymentLink('09120000000', 'https://test.example/privateToken', 1000, '10:00:00', 51));
+        $record = $handler->getRecords()[0];
+        $this->assertSame(51, $record->context['payment_link_id']);
+        $this->assertSame('12', $record->context['provider_code']);
+        $this->assertSame(422, $record->context['http_status']);
+        $this->assertStringNotContainsString('privateToken', json_encode($record, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString('09120000000', json_encode($record, JSON_THROW_ON_ERROR));
     }
 
     private function smsServiceWithoutMongoLogs(): SmsIrService

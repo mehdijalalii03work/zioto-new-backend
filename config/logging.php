@@ -51,6 +51,13 @@ return [
     */
 
     'channels' => [
+        'payment_links' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/payment-links.log'),
+            'level' => 'info',
+            'days' => 14,
+            'permission' => 0640,
+        ],
 
         'stack' => [
             'driver' => 'stack',
