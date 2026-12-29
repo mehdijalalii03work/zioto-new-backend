@@ -64,6 +64,9 @@ class SadadLinks
         }
         if (! $response->successful() || ! in_array($response->json('ResCode'), [0, '0'], true) || ! is_string($token) || ! preg_match('/^[a-zA-Z0-9_+=\/-]+$/D', $token)) {
             PaymentLinkLog::write('sadad.generate.result_shape', $request->id, [
+                'link_host' => is_string($token) && str_starts_with($token, 'https://') && filter_var($token, FILTER_VALIDATE_URL)
+                    ? parse_url($token, PHP_URL_HOST)
+                    : null,
                 'link_type' => get_debug_type($token),
                 'link_length' => is_string($token) ? strlen($token) : null,
                 'link_is_https_url' => is_string($token) && str_starts_with($token, 'https://') && filter_var($token, FILTER_VALIDATE_URL) !== false,
