@@ -141,6 +141,18 @@ class HesabfaObserver
 
         $result = $this->hesabfa->saveContact($contactData);
 
+        if (! $result['success'] && str_contains((string) ($result['error'] ?? ''), 'Address-Must-Be-Less-Than-250-Chars')) {
+            $snapshot = json_decode((string) $order->shipping_address_snapshot, true);
+
+            if (is_array($snapshot) && ! empty($snapshot['address'])) {
+                $contactData['Address'] = $snapshot['address'];
+                $contactData['State'] = $snapshot['province'] ?? '';
+                $contactData['City'] = $snapshot['city'] ?? '';
+                $contactData['PostalCode'] = $snapshot['postal_code'] ?? '';
+                $result = $this->hesabfa->saveContact($contactData);
+            }
+        }
+
         if (! $result['success']) {
             Log::channel('hesabfa')->error('Hesabfa saveContact API error', [
                 'order_id' => $order->id,
