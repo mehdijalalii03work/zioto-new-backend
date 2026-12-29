@@ -58,13 +58,16 @@ class BaleDeliveryTest extends TestCase
             ->assertStatus(503)->assertJsonPath('error_code', 'BALE_FALLBACK_AVAILABLE');
         $key = 'otp:login:main:09121234567';
         $original = Cache::get($key);
-        $this->travel(60)->seconds();
+        $this->travel(20)->seconds();
         $this->postJson('/api/auth/send-otp', [
             'phone' => '09121234567', 'channel' => 'sms', 'switch_channel' => true,
-        ])->assertOk()->assertJsonPath('expires_in', 180);
+        ])->assertOk()->assertJsonPath('expires_in', 120);
         $this->assertSame($original['code'], $sentCode);
-        $this->assertTrue(Cache::get($key)['expires_at']->greaterThan($original['expires_at']));
-        $this->assertNull(OtpChallenge::switchChannel($key, 'bale'));
+        $this->assertGreaterThan($original['expires_at'], Cache::get($key)['expires_at']);
+        $extendedExpiry = Cache::get($key)['expires_at'];
+        $this->travel(10)->seconds();
+        $this->assertSame($original['code'], OtpChallenge::switchChannel($key, 'bale'));
+        $this->assertSame($extendedExpiry, Cache::get($key)['expires_at']);
         Http::assertSentCount(1);
     }
 
@@ -147,6 +150,31 @@ class BaleDeliveryTest extends TestCase
             },
         ));
         $this->assertSame(1, $smsCalls);
+        Http::assertSentCount(1);
+    }
+
+    public function test_login_can_switch_in_both_directions_without_renewing_twice(): void
+    {
+        Http::fake(['safir.bale.ai/*' => Http::response(['message_id' => 'accepted', 'error_data' => null])]);
+        $this->mock(SmsIrService::class, function ($mock) {
+            $mock->shouldReceive('sendVerificationCode')->twice()->andReturn(true);
+        });
+
+        $phone = '09121234567';
+        $key = 'otp:login:main:'.$phone;
+        $this->postJson('/api/auth/send-otp', ['phone' => $phone, 'channel' => 'sms'])->assertOk();
+        $original = Cache::get($key);
+        $this->travel(20)->seconds();
+        $this->postJson('/api/auth/send-otp', [
+            'phone' => $phone, 'channel' => 'bale', 'switch_channel' => true,
+        ])->assertOk()->assertJsonPath('expires_in', 120);
+        $expiry = Cache::get($key)['expires_at'];
+        $this->travel(10)->seconds();
+        $this->postJson('/api/auth/send-otp', [
+            'phone' => $phone, 'channel' => 'sms', 'switch_channel' => true,
+        ])->assertOk()->assertJsonPath('expires_in', 110);
+        $this->assertSame($original['code'], Cache::get($key)['code']);
+        $this->assertSame($expiry, Cache::get($key)['expires_at']);
         Http::assertSentCount(1);
     }
 }

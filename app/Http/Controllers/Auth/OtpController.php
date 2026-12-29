@@ -55,7 +55,7 @@ class OtpController extends Controller
 
         if ($code === null) {
             return response()->json([
-                'message' => 'کد تایید قبلی هنوز معتبر است، لطفاً پس از ۳ دقیقه دوباره تلاش کنید',
+                'message' => 'کد تایید قبلی هنوز معتبر است، لطفاً پس از ۱۲۰ ثانیه دوباره تلاش کنید',
                 'error_code' => 'OTP_STILL_VALID',
             ], 429);
         }
@@ -64,6 +64,9 @@ class OtpController extends Controller
             $result = $this->delivery->sendOtp($phone, $code, $channel, (string) Str::uuid());
             $sent = $result === 'accepted';
         } catch (Throwable $exception) {
+            if ($switch) {
+                OtpChallenge::restoreChannel($key, $code, $channel);
+            }
             try {
                 Log::warning('OTP SMS delivery outcome is unknown', [
                     'phone_hash' => hash('sha256', $phone),
@@ -74,7 +77,7 @@ class OtpController extends Controller
             }
 
             return response()->json([
-                'message' => 'نتیجه ارسال پیامک نامشخص است. اگر کد را دریافت کردید از همان استفاده کنید؛ در غیر این صورت پس از ۳ دقیقه دوباره تلاش کنید.',
+                'message' => 'نتیجه ارسال پیامک نامشخص است. اگر کد را دریافت کردید از همان استفاده کنید؛ در غیر این صورت پس از ۱۲۰ ثانیه دوباره تلاش کنید.',
                 'error_code' => 'SMS_OUTCOME_UNKNOWN',
             ], 503);
         }
@@ -83,12 +86,16 @@ class OtpController extends Controller
             return response()->json([
                 'message' => 'دریافت کد با پیامک امکان‌پذیر است',
                 'error_code' => 'BALE_FALLBACK_AVAILABLE',
-                'expires_in' => 180,
+                'expires_in' => OtpChallenge::remainingSeconds($key),
             ], 503);
         }
 
         if (! $sent) {
-            OtpChallenge::discard($key, $code);
+            if ($switch) {
+                OtpChallenge::restoreChannel($key, $code, $channel);
+            } else {
+                OtpChallenge::discard($key, $code);
+            }
 
             return response()->json([
                 'message' => 'ارسال پیامک با مشکل مواجه شد، لطفا دقایقی دیگر تلاش کنید',
@@ -98,7 +105,7 @@ class OtpController extends Controller
 
         return response()->json([
             'message' => 'کد تایید با موفقیت ارسال شد',
-            'expires_in' => 180,
+            'expires_in' => OtpChallenge::remainingSeconds($key),
         ]);
     }
 

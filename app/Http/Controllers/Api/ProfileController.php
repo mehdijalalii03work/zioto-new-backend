@@ -175,7 +175,7 @@ class ProfileController extends Controller
 
         if ($code === null) {
             return response()->json([
-                'message' => 'کد تایید قبلی هنوز معتبر است، لطفاً پس از ۳ دقیقه دوباره تلاش کنید',
+                'message' => 'کد تایید قبلی هنوز معتبر است، لطفاً پس از ۱۲۰ ثانیه دوباره تلاش کنید',
                 'error_code' => 'OTP_STILL_VALID',
             ], 429);
         }
@@ -187,12 +187,15 @@ class ProfileController extends Controller
             'user_id' => $user->id,
             'platform' => $user->platform,
             'token_hash' => $user->api_token_hash,
-        ], 180);
+        ], max(1, OtpChallenge::remainingSeconds($key)));
 
         try {
             $result = $this->delivery->sendOtp($newPhone, $code, $channel, (string) Str::uuid());
             $sent = $result === 'accepted';
         } catch (Throwable $exception) {
+            if ($switchToken !== null) {
+                OtpChallenge::restoreChannel($key, $code, $channel);
+            }
             try {
                 Log::warning('Change-phone OTP SMS delivery outcome is unknown', [
                     'phone_hash' => hash('sha256', $newPhone),
@@ -203,7 +206,7 @@ class ProfileController extends Controller
             }
 
             return response()->json([
-                'message' => 'نتیجه ارسال پیامک نامشخص است. اگر کد را دریافت کردید از همان استفاده کنید؛ در غیر این صورت پس از ۳ دقیقه دوباره تلاش کنید.',
+                'message' => 'نتیجه ارسال پیامک نامشخص است. اگر کد را دریافت کردید از همان استفاده کنید؛ در غیر این صورت پس از ۱۲۰ ثانیه دوباره تلاش کنید.',
                 'error_code' => 'SMS_OUTCOME_UNKNOWN',
                 'token' => $token,
             ], 503);
@@ -214,13 +217,17 @@ class ProfileController extends Controller
                 'message' => 'دریافت کد با پیامک امکان‌پذیر است',
                 'fallback_available' => true,
                 'token' => $token,
-                'expires_in' => 180,
+                'expires_in' => OtpChallenge::remainingSeconds($key),
             ]);
         }
 
         if (! $sent) {
-            OtpChallenge::discard($key, $code);
-            Cache::forget($tokenKey);
+            if ($switchToken !== null) {
+                OtpChallenge::restoreChannel($key, $code, $channel);
+            } else {
+                OtpChallenge::discard($key, $code);
+                Cache::forget($tokenKey);
+            }
 
             return response()->json([
                 'message' => 'ارسال پیامک با مشکل مواجه شد، لطفا دقایقی دیگر تلاش کنید',
@@ -231,6 +238,7 @@ class ProfileController extends Controller
         return response()->json([
             'message' => 'کد تایید با موفقیت ارسال شد',
             'token' => $token,
+            'expires_in' => OtpChallenge::remainingSeconds($key),
         ]);
     }
 
