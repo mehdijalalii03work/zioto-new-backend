@@ -562,6 +562,7 @@ class ApiClientService
         try {
             $pending = Http::timeout(15)
                 ->retry(2, 200, throw: false)
+                ->when(! config('zioto-pricing.persian_api.verify_ssl', true), fn ($http) => $http->withoutVerifying())
                 ->withHeaders(['Accept' => 'application/json'])
                 ->when($token !== '', fn ($http) => $http->withToken($token))
                 ->get($url);

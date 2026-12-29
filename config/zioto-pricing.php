@@ -12,6 +12,7 @@ return [
         'enabled' => env('ZIOTO_PERSIAN_API_ENABLED', true),
         'url' => env('ZIOTO_PERSIAN_API_URL', ''),
         'token' => env('ZIOTO_PERSIAN_API_TOKEN', ''),
+        'verify_ssl' => env('ZIOTO_PERSIAN_API_VERIFY_SSL', true),
     ],
 
     /*
