@@ -142,13 +142,20 @@ class HesabfaObserver
         $result = $this->hesabfa->saveContact($contactData);
 
         if (! $result['success'] && str_contains((string) ($result['error'] ?? ''), 'Address-Must-Be-Less-Than-250-Chars')) {
-            $snapshot = json_decode((string) $order->shipping_address_snapshot, true);
+            $rawSnapshot = (string) $order->shipping_address_snapshot;
+            $snapshot = json_decode($rawSnapshot, true);
 
             if (is_array($snapshot) && ! empty($snapshot['address'])) {
                 $contactData['Address'] = $snapshot['address'];
                 $contactData['State'] = $snapshot['province'] ?? '';
                 $contactData['City'] = $snapshot['city'] ?? '';
                 $contactData['PostalCode'] = $snapshot['postal_code'] ?? '';
+                $result = $this->hesabfa->saveContact($contactData);
+            } elseif (trim($rawSnapshot) !== '' && json_last_error() !== JSON_ERROR_NONE) {
+                $contactData['Address'] = $rawSnapshot;
+                $result = $this->hesabfa->saveContact($contactData);
+            } elseif (blank($rawSnapshot) && filled($order->address?->address_line) && mb_strlen($order->address->address_line) < 250) {
+                $contactData['Address'] = $order->address->address_line;
                 $result = $this->hesabfa->saveContact($contactData);
             }
         }

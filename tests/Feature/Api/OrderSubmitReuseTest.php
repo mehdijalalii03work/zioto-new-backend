@@ -41,6 +41,9 @@ class OrderSubmitReuseTest extends TestCase
             'user_id' => $user->id,
             'province_id' => $province->id,
             'city_id' => $city->id,
+            'district' => null,
+            'plate' => null,
+            'unit' => null,
         ]);
         $product = Product::create([
             'name' => 'Gold bar',
@@ -99,6 +102,10 @@ class OrderSubmitReuseTest extends TestCase
             ->assertJsonPath('order.total_amount', '234072800');
 
         $order = Order::withoutTenantScope()->with('shipping')->findOrFail($orderId);
+        $snapshot = json_decode($order->shipping_address_snapshot, true);
+        $this->assertSame($address->address_line, $snapshot['address']);
+        $this->assertSame($province->name, $snapshot['province']);
+        $this->assertSame($city->name, $snapshot['city']);
         $this->assertSame(1_650_000, (int) $order->shipping->shipping_cost);
         $this->assertSame(150_000, (int) $order->shipping->tax_amount);
         $this->assertSame(223_420_000, (int) $order->items->sum('subtotal'));

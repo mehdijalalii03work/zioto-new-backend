@@ -40,6 +40,27 @@ class OrderSubmitController extends Controller
         private readonly DigiExpressShippingAvailability $shippingAvailability,
     ) {}
 
+    private function buildShippingAddressSnapshot(?UserAddress $address): ?string
+    {
+        if (! $address) {
+            return null;
+        }
+
+        $addressParts = [
+            $address->district,
+            $address->address_line,
+            $address->plate ? 'پلاک '.$address->plate : null,
+            $address->unit ? 'واحد '.$address->unit : null,
+        ];
+
+        return json_encode([
+            'address' => implode('، ', array_filter($addressParts)),
+            'province' => $address->province?->name,
+            'city' => $address->city?->name,
+            'postal_code' => $address->postal_code,
+        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $orders = Order::with(['shipping.shippingMethod', 'items.rahkaranSerials', 'address.province', 'address.city'])
@@ -445,6 +466,7 @@ class OrderSubmitController extends Controller
             'payment_method' => $orderData['payment_method'],
             'payment_status' => 'pending',
             'user_address_id' => $address?->id,
+            'shipping_address_snapshot' => $this->buildShippingAddressSnapshot($address),
             'notes' => json_encode($notesData),
         ]);
 
@@ -641,6 +663,7 @@ class OrderSubmitController extends Controller
                     'total_amount' => $orderData['total_amount'],
                     'payment_method' => $orderData['payment_method'],
                     'user_address_id' => $address?->id,
+                    'shipping_address_snapshot' => $this->buildShippingAddressSnapshot($address),
                     'notes' => json_encode($notesData),
                 ]);
                 $order->shipping()->updateOrCreate([], [
