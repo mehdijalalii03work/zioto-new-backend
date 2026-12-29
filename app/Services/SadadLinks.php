@@ -134,6 +134,8 @@ class SadadLinks
         $transaction = $result['LinkTransaction'] ?? null;
         $summary = [
             'HTTP' => $response->status(),
+            'JSON response' => is_array($response->json()),
+            'response_bytes' => strlen($response->body()),
             'ResCode' => PaymentLinkLog::code($response->json('ResCode')),
             'LinkStatus' => PaymentLinkLog::code($result['LinkStatus'] ?? null),
             'AllowPayment' => is_bool($result['AllowPayment'] ?? null) ? $result['AllowPayment'] : PaymentLinkLog::code($result['AllowPayment'] ?? null),
@@ -149,6 +151,9 @@ class SadadLinks
             if (! is_string($summary[$field]) || ! preg_match('/^[0-9T: +.\/-]{1,40}$/D', $summary[$field])) {
                 $summary[$field] = null;
             }
+        }
+        if (! $response->successful()) {
+            PaymentLinkLog::response('sadad.test.inquiry.invalid', $request->id, $response, false, 'ResCode');
         }
         PaymentLinkLog::write('test.inquiry', $request->id, $summary);
 
