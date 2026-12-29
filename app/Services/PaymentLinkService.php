@@ -60,7 +60,7 @@ class PaymentLinkService
                 return;
             }
             PaymentLinkLog::write('sms.started', $link->id);
-            $url = config('payment.links.prefix').$link->link;
+            $url = str_starts_with($link->link, 'https://') ? $link->link : config('payment.links.prefix').$link->link;
             $expiry = $link->expires_at->timezone('Asia/Tehran')->format('H:i:s');
             $eventId = 'payment-link:'.$link->id.':'.($link->sent_at?->timestamp ?? 'initial');
             if ($this->delivery->sendService(

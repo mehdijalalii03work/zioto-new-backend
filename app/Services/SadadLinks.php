@@ -55,21 +55,22 @@ class SadadLinks
             'SignData' => base64_encode($signature), 'LinkExpDate' => $request->expires_at->timezone('Asia/Tehran')->format(config('payment.links.date_format')),
             'ReturnUrl' => config('payment.links.return_url'), 'LinkType' => 1, 'IsAutoVerify' => true,
         ]);
-        $token = $response->json('Result');
-        if ($request->is_test && $response->successful() && in_array($response->json('ResCode'), [0, '0'], true) && is_string($token) && filter_var($token, FILTER_VALIDATE_URL) && str_starts_with($token, 'https://') && str_ends_with('.'.strtolower(parse_url($token, PHP_URL_HOST)), '.shaparak.ir')) {
+        $result = $response->json('Result');
+        $token = is_array($result) ? ($result['Link'] ?? null) : $result;
+        if ($response->successful() && in_array($response->json('ResCode'), [0, '0'], true) && is_string($token) && filter_var($token, FILTER_VALIDATE_URL) && str_starts_with($token, 'https://') && str_ends_with('.'.strtolower(parse_url($token, PHP_URL_HOST)), '.shaparak.ir')) {
             PaymentLinkLog::response('sadad.generate.success', $request->id, $response, true, 'ResCode');
 
             return $token;
         }
         if (! $response->successful() || ! in_array($response->json('ResCode'), [0, '0'], true) || ! is_string($token) || ! preg_match('/^[a-zA-Z0-9_+=\/-]+$/D', $token)) {
             PaymentLinkLog::write('sadad.generate.result_shape', $request->id, [
-                'result_type' => get_debug_type($token),
-                'result_keys' => is_array($token) ? array_values(array_filter(array_map(
+                'result_type' => get_debug_type($result),
+                'result_keys' => is_array($result) ? array_values(array_filter(array_map(
                     static fn ($key): ?string => is_string($key) && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,39}$/D', $key) ? $key : null,
-                    array_slice(array_keys($token), 0, 20)
+                    array_slice(array_keys($result), 0, 20)
                 ))) : [],
-                'is_https_url' => is_string($token) && str_starts_with($token, 'https://') && filter_var($token, FILTER_VALIDATE_URL) !== false,
-                'string_length' => is_string($token) ? strlen($token) : null,
+                'is_https_url' => is_string($result) && str_starts_with($result, 'https://') && filter_var($result, FILTER_VALIDATE_URL) !== false,
+                'string_length' => is_string($result) ? strlen($result) : null,
             ], 'warning');
             PaymentLinkLog::response('sadad.generate.invalid', $request->id, $response, false, 'ResCode');
 

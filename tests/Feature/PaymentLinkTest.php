@@ -181,12 +181,25 @@ class PaymentLinkTest extends TestCase
     {
         $handler = new TestHandler;
         Log::channel('payment_links')->getLogger()->setHandlers([$handler]);
-        Http::fake(['*/GeneratePurchaseLink' => Http::response(['ResCode' => 0, 'Result' => ['Link' => 'privateSecretToken', 'OrderId' => 1]])]);
+        Http::fake(['*/GeneratePurchaseLink' => Http::response(['ResCode' => 0, 'Result' => ['Unexpected' => 'privateSecretToken', 'OrderId' => 1]])]);
         $link = app(PaymentLinkService::class)->issue('Sara', 'Test', '09120000000', 1000, 1);
         $record = collect($handler->getRecords())->firstWhere('message', 'sadad.generate.result_shape');
         $this->assertSame('array', $record->context['result_type']);
-        $this->assertSame(['Link', 'OrderId'], $record->context['result_keys']);
+        $this->assertSame(['Unexpected', 'OrderId'], $record->context['result_keys']);
         $this->assertStringNotContainsString('privateSecretToken', json_encode($handler->getRecords(), JSON_THROW_ON_ERROR));
         $this->assertSame('pending', $link->status);
+    }
+
+    public function test_nested_link_is_accepted_for_admin_test(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $admin = User::factory()->create()->assignRole(Role::Admin->value);
+        $this->actingAs($admin);
+        config(['payment.links.test_enabled' => true]);
+        Http::fake(['*/GeneratePurchaseLink' => Http::response(['ResCode' => 0, 'Result' => ['Link' => 'https://sadad.shaparak.ir/exampleToken']])]);
+        $link = app(PaymentLinkService::class)->issue('Test', 'Admin', '', 1000, $admin->id, true);
+        $this->assertSame('active', $link->status);
+        $this->assertSame('https://sadad.shaparak.ir/exampleToken', $link->testUrl());
+        $this->assertNull($link->sent_at);
     }
 }
