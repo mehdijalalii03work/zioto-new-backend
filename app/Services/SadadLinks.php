@@ -62,6 +62,15 @@ class SadadLinks
             return $token;
         }
         if (! $response->successful() || ! in_array($response->json('ResCode'), [0, '0'], true) || ! is_string($token) || ! preg_match('/^[a-zA-Z0-9_+=\/-]+$/D', $token)) {
+            PaymentLinkLog::write('sadad.generate.result_shape', $request->id, [
+                'result_type' => get_debug_type($token),
+                'result_keys' => is_array($token) ? array_values(array_filter(array_map(
+                    static fn ($key): ?string => is_string($key) && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,39}$/D', $key) ? $key : null,
+                    array_slice(array_keys($token), 0, 20)
+                ))) : [],
+                'is_https_url' => is_string($token) && str_starts_with($token, 'https://') && filter_var($token, FILTER_VALIDATE_URL) !== false,
+                'string_length' => is_string($token) ? strlen($token) : null,
+            ], 'warning');
             PaymentLinkLog::response('sadad.generate.invalid', $request->id, $response, false, 'ResCode');
 
             return null;

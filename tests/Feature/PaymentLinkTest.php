@@ -176,4 +176,17 @@ class PaymentLinkTest extends TestCase
         Livewire::actingAs($admin, 'web')->test(PaymentLinks::class)->assertDontSee('abcToken')->call('issueTest')->assertForbidden();
         Http::assertSentCount(2);
     }
+
+    public function test_unexpected_generate_result_logs_shape_without_values(): void
+    {
+        $handler = new TestHandler;
+        Log::channel('payment_links')->getLogger()->setHandlers([$handler]);
+        Http::fake(['*/GeneratePurchaseLink' => Http::response(['ResCode' => 0, 'Result' => ['Link' => 'privateSecretToken', 'OrderId' => 1]])]);
+        $link = app(PaymentLinkService::class)->issue('Sara', 'Test', '09120000000', 1000, 1);
+        $record = collect($handler->getRecords())->firstWhere('message', 'sadad.generate.result_shape');
+        $this->assertSame('array', $record->context['result_type']);
+        $this->assertSame(['Link', 'OrderId'], $record->context['result_keys']);
+        $this->assertStringNotContainsString('privateSecretToken', json_encode($handler->getRecords(), JSON_THROW_ON_ERROR));
+        $this->assertSame('pending', $link->status);
+    }
 }
