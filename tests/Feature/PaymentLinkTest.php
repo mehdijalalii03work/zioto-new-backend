@@ -184,6 +184,7 @@ class PaymentLinkTest extends TestCase
         Http::fake(['*/GeneratePurchaseLink' => Http::response(['ResCode' => 0, 'Result' => ['Unexpected' => 'privateSecretToken', 'OrderId' => 1]])]);
         $link = app(PaymentLinkService::class)->issue('Sara', 'Test', '09120000000', 1000, 1);
         $record = collect($handler->getRecords())->firstWhere('message', 'sadad.generate.result_shape');
+        $this->assertSame('null', $record->context['link_type']);
         $this->assertSame('array', $record->context['result_type']);
         $this->assertSame(['Unexpected', 'OrderId'], $record->context['result_keys']);
         $this->assertStringNotContainsString('privateSecretToken', json_encode($handler->getRecords(), JSON_THROW_ON_ERROR));
