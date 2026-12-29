@@ -122,7 +122,13 @@ class SadadLinks
 
     private function fetchInquiry(PaymentLink $request): Response
     {
-        return Http::timeout(8)->get(rtrim(config('payment.links.api'), '/').'/LinkInquiry', ['LinkString' => $request->link]);
+        $link = $request->link;
+        if (str_starts_with($link, 'https://') && $this->allowedLinkHost($link)) {
+            $link = ltrim((string) parse_url($link, PHP_URL_PATH), '/');
+        }
+
+        return Http::timeout(8)->withHeaders(['Content-Type' => 'application/json'])
+            ->get(rtrim(config('payment.links.api'), '/').'/LinkInquiry', ['LinkString' => $link]);
     }
 
     /** @return array<string,string|int|bool|null> */

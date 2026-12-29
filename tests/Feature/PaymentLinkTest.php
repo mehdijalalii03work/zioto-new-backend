@@ -7,6 +7,7 @@ use App\Filament\Pages\PaymentLinks;
 use App\Models\PaymentLink;
 use App\Models\User;
 use App\Services\PaymentLinkService;
+use App\Services\SadadLinks;
 use App\Services\SmsIrService;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
@@ -202,5 +203,8 @@ class PaymentLinkTest extends TestCase
         $this->assertSame('active', $link->status);
         $this->assertSame('https://lp.sadadpsp.ir/exampleToken', $link->testUrl());
         $this->assertNull($link->sent_at);
+        Http::fake(['*/LinkInquiry*' => Http::response(['ResCode' => 0, 'Result' => []])]);
+        app(SadadLinks::class)->inspectTest($link);
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'LinkString=exampleToken'));
     }
 }
