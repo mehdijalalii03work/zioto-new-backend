@@ -197,10 +197,10 @@ class PaymentLinkTest extends TestCase
         $admin = User::factory()->create()->assignRole(Role::Admin->value);
         $this->actingAs($admin);
         config(['payment.links.test_enabled' => true]);
-        Http::fake(['*/GeneratePurchaseLink' => Http::response(['ResCode' => 0, 'Result' => ['Link' => 'https://sadad.shaparak.ir/exampleToken']])]);
+        Http::fake(['*/GeneratePurchaseLink' => Http::response(['ResCode' => 0, 'Result' => ['Link' => 'https://lp.sadadpsp.ir/exampleToken']])]);
         $link = app(PaymentLinkService::class)->issue('Test', 'Admin', '', 1000, $admin->id, true);
         $this->assertSame('active', $link->status);
-        $this->assertSame('https://sadad.shaparak.ir/exampleToken', $link->testUrl());
+        $this->assertSame('https://lp.sadadpsp.ir/exampleToken', $link->testUrl());
         $this->assertNull($link->sent_at);
     }
 }

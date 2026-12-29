@@ -57,7 +57,7 @@ class SadadLinks
         ]);
         $result = $response->json('Result');
         $token = is_array($result) ? ($result['Link'] ?? null) : $result;
-        if ($response->successful() && in_array($response->json('ResCode'), [0, '0'], true) && is_string($token) && filter_var($token, FILTER_VALIDATE_URL) && str_starts_with($token, 'https://') && str_ends_with('.'.strtolower(parse_url($token, PHP_URL_HOST)), '.shaparak.ir')) {
+        if ($response->successful() && in_array($response->json('ResCode'), [0, '0'], true) && is_string($token) && filter_var($token, FILTER_VALIDATE_URL) && str_starts_with($token, 'https://') && $this->allowedLinkHost($token)) {
             PaymentLinkLog::response('sadad.generate.success', $request->id, $response, true, 'ResCode');
 
             return $token;
@@ -70,7 +70,7 @@ class SadadLinks
                 'link_type' => get_debug_type($token),
                 'link_length' => is_string($token) ? strlen($token) : null,
                 'link_is_https_url' => is_string($token) && str_starts_with($token, 'https://') && filter_var($token, FILTER_VALIDATE_URL) !== false,
-                'link_host_allowed' => is_string($token) && str_starts_with($token, 'https://') && str_ends_with('.'.strtolower((string) parse_url($token, PHP_URL_HOST)), '.shaparak.ir'),
+                'link_host_allowed' => is_string($token) && str_starts_with($token, 'https://') && $this->allowedLinkHost($token),
                 'result_type' => get_debug_type($result),
                 'result_keys' => is_array($result) ? array_values(array_filter(array_map(
                     static fn ($key): ?string => is_string($key) && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,39}$/D', $key) ? $key : null,
@@ -87,6 +87,13 @@ class SadadLinks
         PaymentLinkLog::response('sadad.generate.success', $request->id, $response, true, 'ResCode');
 
         return $token;
+    }
+
+    private function allowedLinkHost(string $url): bool
+    {
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+
+        return $host === 'lp.sadadpsp.ir' || $host === 'shaparak.ir' || str_ends_with($host, '.shaparak.ir');
     }
 
     /** @return array<string,mixed>|null */
