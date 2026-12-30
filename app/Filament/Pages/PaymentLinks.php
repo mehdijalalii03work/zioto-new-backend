@@ -36,6 +36,8 @@ class PaymentLinks extends Page
 
     public string $testAmount = '';
 
+    public string $testMobile = '';
+
     #[Locked]
     public array $inquiries = [];
 
@@ -48,9 +50,10 @@ class PaymentLinks extends Page
     {
         abort_unless(self::canTest(), 403);
         $this->testAmount = str_replace([',', '٬'], '', $this->digits($this->testAmount));
-        $this->validate(['testAmount' => 'required|integer|min:1|max:999999999999999']);
-        $link = $service->issue('تست', 'مدیر', '', (int) $this->testAmount, auth()->id(), true);
-        $this->reset('testAmount', 'search');
+        $this->testMobile = $this->digits($this->testMobile);
+        $this->validate(['testAmount' => 'required|integer|min:1|max:999999999999999', 'testMobile' => 'required|regex:/^09[0-9]{9}$/D']);
+        $link = $service->issue('تست', 'مدیر', $this->testMobile, (int) $this->testAmount, auth()->id(), true);
+        $this->reset('testAmount', 'testMobile', 'search');
         $this->resetPage();
         Notification::make()->title($link->link ? 'لینک واقعی صادر شد؛ پیامک ارسال نشد' : 'صدور تأیید نشد؛ لاگ سداد را بررسی کنید')->send();
     }

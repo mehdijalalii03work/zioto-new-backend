@@ -156,7 +156,7 @@ class PaymentLinkTest extends TestCase
         $this->mock(SmsIrService::class)->shouldNotReceive('sendPaymentLink');
         Http::fake(['*/GeneratePurchaseLink' => Http::response(['ResCode' => 0, 'Result' => 'abcToken']),
             '*/LinkInquiry*' => Http::response(['ResCode' => 0, 'Result' => ['TerminalId' => '123', 'OrderId' => 1, 'Amount' => 10000, 'LinkStatus' => 2, 'AllowPayment' => false, 'LinkTransaction' => ['TransactionStatus' => 5, 'ResponseCode' => 0, 'RetrivalRefNo' => 'hiddenReference']]])]);
-        $page = Livewire::actingAs($admin, 'web')->test(PaymentLinks::class)->set('testAmount', '۱۰٬۰۰۰')->call('issueTest')->assertHasNoErrors()->assertSee('abcToken');
+        $page = Livewire::actingAs($admin, 'web')->test(PaymentLinks::class)->set('testAmount', '۱۰٬۰۰۰')->set('testMobile', '۰۹۱۲۰۰۰۰۰۰۰')->call('issueTest')->assertHasNoErrors()->assertSee('abcToken');
         $link = PaymentLink::firstOrFail();
         $this->assertTrue($link->is_test);
         $this->assertNull($link->open_mobile);
@@ -165,7 +165,7 @@ class PaymentLinkTest extends TestCase
         $page->call('inspectTest', $link->id)->assertSet('inquiries.1.query.TransactionStatus', '5')->assertSet('inquiries.1.header.TransactionStatus', '5')->assertSee('https://test.example/p/abcToken')->assertDontSee('hiddenReference');
         $this->assertSame('active', $link->refresh()->status);
         Http::assertSentCount(3);
-        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && $request['ReturnUrl'] === 'https://shop.example/return' && $request['Amount'] === 10000);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && $request['ReturnUrl'] === 'https://shop.example/return' && $request['Amount'] === 10000 && $request['Mobile'] === '09120000000');
         Http::assertSent(fn (Request $request): bool => $request->method() === 'GET' && $request->hasHeader('LinkString', 'abcToken') && ! str_contains($request->url(), 'LinkString='));
         Http::assertSent(fn (Request $request): bool => $request->method() === 'GET' && str_contains($request->url(), 'LinkString=abcToken'));
         $this->post('/api/payment/link/return', ['ResCode' => 0])->assertOk();
@@ -200,7 +200,7 @@ class PaymentLinkTest extends TestCase
         $this->actingAs($admin);
         config(['payment.links.test_enabled' => true]);
         Http::fake(['*/GeneratePurchaseLink' => Http::response(['ResCode' => 0, 'Result' => ['Link' => 'https://lp.sadadpsp.ir/exampleToken']])]);
-        $link = app(PaymentLinkService::class)->issue('Test', 'Admin', '', 1000, $admin->id, true);
+        $link = app(PaymentLinkService::class)->issue('Test', 'Admin', '09120000000', 1000, $admin->id, true);
         $this->assertSame('active', $link->status);
         $this->assertSame('https://lp.sadadpsp.ir/exampleToken', $link->testUrl());
         $this->assertNull($link->sent_at);

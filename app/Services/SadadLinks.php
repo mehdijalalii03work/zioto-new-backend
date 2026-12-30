@@ -52,7 +52,7 @@ class SadadLinks
         PaymentLinkLog::write('sadad.generate.started', $request->id, ['expires_at' => $request->expires_at->toIso8601String()]);
         $response = Http::timeout(10)->post(rtrim(config('payment.links.api'), '/').'/GeneratePurchaseLink', [
             'MerchantId' => config('payment.drivers.sadad.merchantId'),
-            'TerminalId' => $terminal, 'OrderId' => $request->id, 'Amount' => $request->amount,
+            'TerminalId' => $terminal, 'OrderId' => $request->id, 'Amount' => $request->amount, 'Mobile' => $request->mobile,
             'SignData' => base64_encode($signature), 'LinkExpDate' => $request->expires_at->timezone('Asia/Tehran')->format(config('payment.links.date_format')),
             'ReturnUrl' => config('payment.links.return_url'), 'LinkType' => 1, 'IsAutoVerify' => true,
         ]);

@@ -5,6 +5,9 @@
     @if ($this::canTest())
         <x-filament::section heading="تست مدیر · پرداخت واقعی بدون پیامک">
             <form wire:submit="issueTest" class="grid gap-4">
+                <label>موبایل تست
+                    <x-filament::input.wrapper><x-filament::input wire:model="testMobile" required /></x-filament::input.wrapper>
+                </label>
                 <label>مبلغ واقعی (ریال)
                     <x-filament::input.wrapper><x-filament::input wire:model="testAmount" required /></x-filament::input.wrapper>
                 </label>
