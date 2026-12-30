@@ -162,11 +162,12 @@ class PaymentLinkTest extends TestCase
         $this->assertNull($link->open_mobile);
         $this->assertNull($link->sent_at);
         config(['payment.links.prefix' => 'https://test.example/p/']);
-        $page->call('inspectTest', $link->id)->assertSet('inquiries.1.TransactionStatus', '5')->assertSee('https://test.example/p/abcToken')->assertDontSee('hiddenReference');
+        $page->call('inspectTest', $link->id)->assertSet('inquiries.1.query.TransactionStatus', '5')->assertSet('inquiries.1.header.TransactionStatus', '5')->assertSee('https://test.example/p/abcToken')->assertDontSee('hiddenReference');
         $this->assertSame('active', $link->refresh()->status);
-        Http::assertSentCount(2);
+        Http::assertSentCount(3);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && $request['ReturnUrl'] === 'https://shop.example/return' && $request['Amount'] === 10000);
-        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET' && $request['LinkString'] === 'abcToken');
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET' && $request->hasHeader('LinkString', 'abcToken') && ! str_contains($request->url(), 'LinkString='));
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET' && str_contains($request->url(), 'LinkString=abcToken'));
         $this->post('/api/payment/link/return', ['ResCode' => 0])->assertOk();
         $this->get('/api/payment/link/return')->assertOk();
         $this->assertSame('active', $link->refresh()->status);
@@ -175,7 +176,7 @@ class PaymentLinkTest extends TestCase
         Livewire::actingAs($operator, 'web')->test(PaymentLinks::class)->call('issueTest')->assertForbidden();
         config(['payment.links.test_enabled' => false]);
         Livewire::actingAs($admin, 'web')->test(PaymentLinks::class)->assertDontSee('abcToken')->call('issueTest')->assertForbidden();
-        Http::assertSentCount(2);
+        Http::assertSentCount(3);
     }
 
     public function test_unexpected_generate_result_logs_shape_without_values(): void

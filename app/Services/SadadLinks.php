@@ -121,14 +121,14 @@ class SadadLinks
         return $result;
     }
 
-    private function fetchInquiry(PaymentLink $request): Response
+    private function fetchInquiry(PaymentLink $request, bool $header = false): Response
     {
         $link = $request->link;
         if (str_starts_with($link, 'https://') && $this->allowedLinkHost($link)) {
             $link = ltrim((string) parse_url($link, PHP_URL_PATH), '/');
         }
 
-        $client = Http::timeout(8)->withHeaders(['Content-Type' => 'application/json']);
+        $client = Http::timeout(8)->withoutRedirecting()->withHeaders(['Content-Type' => 'application/json']);
         if (config('payment.links.log_inquiry_curl')) {
             $client->beforeSending(function (Request $outgoing) use ($request): void {
                 $parts = ['curl', '--request', escapeshellarg($outgoing->method()), '--url', escapeshellarg($outgoing->url())];
@@ -146,19 +146,25 @@ class SadadLinks
             });
         }
 
-        return $client
-            ->get(rtrim(config('payment.links.api'), '/').'/LinkInquiry', ['LinkString' => $link]);
+        $url = rtrim(config('payment.links.api'), '/').'/LinkInquiry';
+        if ($header) {
+            return $client->withHeaders(['LinkString' => $link])->get($url);
+        }
+
+        return $client->get($url, ['LinkString' => $link]);
     }
 
     /** @return array<string,string|int|bool|null> */
-    public function inspectTest(PaymentLink $request): array
+    public function inspectTest(PaymentLink $request, bool $header = false): array
     {
         abort_unless($request->is_test && config('payment.links.test_enabled') && auth()->user()?->isAdmin(), 403);
-        $response = $this->fetchInquiry($request);
+        $response = $this->fetchInquiry($request, $header);
         $result = $response->json('Result');
         $transaction = $result['LinkTransaction'] ?? null;
         $summary = [
+            'placement' => $header ? 'header' : 'query',
             'HTTP' => $response->status(),
+            'redirect_path' => $response->redirect() ? parse_url((string) $response->header('Location'), PHP_URL_PATH) : null,
             'JSON response' => is_array($response->json()),
             'response_bytes' => strlen($response->body()),
             'ResCode' => PaymentLinkLog::code($response->json('ResCode')),

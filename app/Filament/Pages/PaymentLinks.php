@@ -60,7 +60,8 @@ class PaymentLinks extends Page
         abort_unless(self::canTest(), 403);
         $link = PaymentLink::where('is_test', true)->whereNotNull('link')->findOrFail($id);
         try {
-            $this->inquiries[$id] = $gateway->inspectTest($link);
+            $this->inquiries[$id] = ['query' => $gateway->inspectTest($link)];
+            $this->inquiries[$id]['header'] = $gateway->inspectTest($link, true);
         } catch (ConnectionException) {
             $this->inquiries[$id] = ['error' => 'اتصال به سداد برقرار نشد'];
             PaymentLinkLog::write('test.inquiry.connection_failed', $id, [], 'error');
