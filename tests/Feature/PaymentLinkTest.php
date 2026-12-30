@@ -204,7 +204,14 @@ class PaymentLinkTest extends TestCase
         $this->assertSame('https://lp.sadadpsp.ir/exampleToken', $link->testUrl());
         $this->assertNull($link->sent_at);
         Http::fake(['*/LinkInquiry*' => Http::response(['ResCode' => 0, 'Result' => []])]);
+        $handler = new TestHandler;
+        Log::channel('payment_links')->getLogger()->setHandlers([$handler]);
+        config(['payment.links.log_inquiry_curl' => true]);
         app(SadadLinks::class)->inspectTest($link);
+        $record = collect($handler->getRecords())->firstWhere('message', 'sadad.inquiry.curl');
+        $this->assertNotNull($record);
+        $this->assertStringContainsString('LinkString=exampleToken', $record->context['curl']);
+        $this->assertStringContainsString('Content-Type: application/json', $record->context['curl']);
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'LinkString=exampleToken'));
     }
 }

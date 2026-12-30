@@ -11,6 +11,7 @@ $packageConfig = require dirname(__DIR__).'/vendor/shetabit/multipay/config/paym
 
 $customConfig = [
     'links' => [
+        'log_inquiry_curl' => env('SADAD_LINK_LOG_INQUIRY_CURL', false),
         'test_enabled' => env('SADAD_LINK_TEST_ENABLED', false),
         'enabled' => env('SADAD_LINKS_ENABLED', false),
         'api' => env('SADAD_LINK_API'),

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\PaymentLink;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
@@ -127,7 +128,25 @@ class SadadLinks
             $link = ltrim((string) parse_url($link, PHP_URL_PATH), '/');
         }
 
-        return Http::timeout(8)->withHeaders(['Content-Type' => 'application/json'])
+        $client = Http::timeout(8)->withHeaders(['Content-Type' => 'application/json']);
+        if (config('payment.links.log_inquiry_curl')) {
+            $client->beforeSending(function (Request $outgoing) use ($request): void {
+                $parts = ['curl', '--request', escapeshellarg($outgoing->method()), '--url', escapeshellarg($outgoing->url())];
+                foreach ($outgoing->headers() as $name => $values) {
+                    foreach ($values as $value) {
+                        $parts[] = '--header';
+                        $parts[] = escapeshellarg($name.': '.$value);
+                    }
+                }
+                if ($outgoing->body() !== '') {
+                    $parts[] = '--data-raw';
+                    $parts[] = escapeshellarg($outgoing->body());
+                }
+                PaymentLinkLog::write('sadad.inquiry.curl', $request->id, ['curl' => implode(' ', $parts)]);
+            });
+        }
+
+        return $client
             ->get(rtrim(config('payment.links.api'), '/').'/LinkInquiry', ['LinkString' => $link]);
     }
 
