@@ -24,7 +24,7 @@ class OrdersRelationManager extends RelationManager
             TextColumn::make('total_amount')->label('مبلغ')->numeric(decimalPlaces: 0)->suffix(' ریال'),
             TextColumn::make('platform')->label('پلتفرم')->formatStateUsing(fn (?string $state): string => $state === 'nopay' ? 'نوپی' : ($state === 'main' ? 'زیوتو' : ($state ?: '—')))->badge(),
             TextColumn::make('status')->label('وضعیت سفارش')->badge()->formatStateUsing(fn (?string $state): string => match ($state) {
-                'pending' => 'در انتظار', 'processing' => 'در حال پردازش', 'completed' => 'تکمیل‌شده', 'cancelled' => 'لغو‌شده', 'shipped' => 'ارسال‌شده', default => $state ?: '—',
+                'pending' => 'در انتظار', 'confirmed' => 'تایید شده', 'processing' => 'در حال پردازش', 'completed' => 'تکمیل‌شده', 'cancelled' => 'لغو‌شده', 'shipped' => 'ارسال‌شده', default => $state ?: '—',
             })->color(fn (?string $state): string => $state === 'cancelled' ? 'danger' : ($state === 'completed' ? 'success' : 'gray')),
             TextColumn::make('payment_status')->label('وضعیت پرداخت')->badge()->formatStateUsing(fn (?string $state): string => match ($state) {
                 'pending' => 'در انتظار پرداخت', 'paid' => 'پرداخت‌شده', 'failed' => 'ناموفق', 'refunded' => 'مستردشده', default => $state ?: '—',
