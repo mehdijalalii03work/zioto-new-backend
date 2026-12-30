@@ -13,6 +13,25 @@ class SyncDuelSalesTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_reconcile_updates_a_historical_pending_order(): void
+    {
+        $this->travelTo(now()->setDate(2026, 6, 1)->startOfDay());
+        config(['tapsi.enabled' => true, 'tapsi.auth_token' => 'test-token', 'tapsi.order_detail_delay' => 0]);
+        $summary = ['id' => '9010', 'stateCode' => '9', 'finalPrice' => 100, 'createdOn' => '2026-05-23T10:00:00Z'];
+        $order = app(TapsiOrderProjector::class)->apply($summary, ['data' => ['items' => []]]);
+        $order->update(['status' => 'pending']);
+        Setting::updateOrCreate(['key' => 'tapsi_duel_backfill_complete'], ['value' => '1', 'type' => 'string', 'category' => 'tapsi', 'label' => 'Backfill complete']);
+        Http::preventStrayRequests();
+        Http::fake([
+            '*/orders' => Http::response(['success' => true, 'data' => ['totalItems' => 1, 'items' => [$summary]]]),
+            '*/orders/9010' => Http::response(['success' => true, 'data' => ['items' => []]]),
+        ]);
+
+        $this->artisan('tapsi:sync-duel --mode=reconcile')->assertExitCode(0);
+
+        $this->assertSame('completed', $order->refresh()->status);
+    }
+
     public function test_projector_uses_customer_name_from_order_details_for_existing_order(): void
     {
         $summary = [
@@ -99,6 +118,10 @@ class SyncDuelSalesTest extends TestCase
         $this->artisan('tapsi:sync-duel --mode=backfill --max-pages=1')->assertExitCode(0);
 
         $this->assertDatabaseHas('orders', ['tapsi_order_id' => '9001']);
+        $this->assertNull(Setting::getValue('tapsi_duel_backfill_complete'));
+        $this->assertSame('0', Setting::getValue('tapsi_duel_backfill_page'));
+
+        $this->artisan('tapsi:sync-duel --mode=backfill --max-pages=10')->assertExitCode(0);
         $this->assertSame('1', Setting::getValue('tapsi_duel_backfill_complete'));
     }
 
@@ -135,6 +158,7 @@ class SyncDuelSalesTest extends TestCase
         $this->artisan('tapsi:sync-duel --mode=backfill')->assertExitCode(0);
 
         Http::assertSentCount(1);
-        $this->assertSame('1', Setting::getValue('tapsi_duel_backfill_complete'));
+        $this->assertSame('0', Setting::getValue('tapsi_duel_backfill_page'));
+        $this->assertNotNull(Setting::getValue('tapsi_duel_backfill_window_end'));
     }
 }

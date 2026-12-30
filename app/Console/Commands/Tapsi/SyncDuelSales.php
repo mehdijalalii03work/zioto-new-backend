@@ -45,13 +45,25 @@ class SyncDuelSales extends Command
             $page = $mode === 'recent' ? 0 : (int) Setting::getValue("tapsi_duel_{$mode}_page", 0);
             $maxPages = $mode === 'recent' ? PHP_INT_MAX : max(1, (int) $this->option('max-pages'));
             for ($processed = 0; $processed < $maxPages; $processed++) {
-                $totalPages = $this->syncPage($tapsi, $projector, $page, $mode, $from, $recentFrom);
+                $windowEnd = $mode === 'recent'
+                    ? now()
+                    : Carbon::parse(Setting::getValue("tapsi_duel_{$mode}_window_end") ?: now());
+                $windowStart = max($from, $windowEnd->copy()->subDays(6)->startOfDay());
+                $totalPages = $this->syncPage($tapsi, $projector, $page, $mode, $from, $recentFrom, $windowStart, $windowEnd);
                 $page++;
                 if ($page >= $totalPages) {
+                    if ($mode !== 'recent' && $windowStart->gt($from)) {
+                        $this->saveSetting("tapsi_duel_{$mode}_window_end", $windowStart->copy()->subSecond()->toIso8601String());
+                        $this->saveSetting("tapsi_duel_{$mode}_page", '0');
+                        $page = 0;
+
+                        continue;
+                    }
                     if ($mode === 'backfill') {
                         $this->saveSetting('tapsi_duel_backfill_complete', '1');
                     } elseif ($mode === 'reconcile') {
                         $this->saveSetting('tapsi_duel_reconcile_page', '0');
+                        $this->saveSetting('tapsi_duel_reconcile_window_end', '');
                     }
                     break;
                 }
@@ -74,12 +86,12 @@ class SyncDuelSales extends Command
         }
     }
 
-    private function syncPage(TapsiShopService $tapsi, TapsiOrderProjector $projector, int $page, string $mode, Carbon $from, Carbon $recentFrom): int
+    private function syncPage(TapsiShopService $tapsi, TapsiOrderProjector $projector, int $page, string $mode, Carbon $from, Carbon $recentFrom, Carbon $windowStart, Carbon $windowEnd): int
     {
         $pageSize = 50;
         $response = $tapsi->getOrders($page, $pageSize, [
-            'fromDate' => now()->subDays(6)->startOfDay()->toIso8601String(),
-            'toDate' => now()->toIso8601String(),
+            'fromDate' => $windowStart->toIso8601String(),
+            'toDate' => $windowEnd->toIso8601String(),
             'orderStatusId' => ['4', '6', '9'],
         ]);
         if (! ($response['success'] ?? false)) {
@@ -108,7 +120,7 @@ class SyncDuelSales extends Command
             if ($mode === 'recent' && $createdOn->lt($recentFrom) && ($existing === null || $existing->tapsi_synced_at)) {
                 continue;
             }
-            if ($mode !== 'reconcile' && $existing?->tapsi_synced_at
+            if ($mode !== 'reconcile' && $existing?->status !== 'pending' && $existing?->tapsi_synced_at
                 && $existing->tapsi_order_status_id === (string) $summary['stateCode']
                 && (int) $existing->total_amount === (int) ($summary['finalPrice'] ?? -1)) {
                 continue;
